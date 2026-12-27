@@ -1,0 +1,57 @@
+"""Build the Klipper module and, given a stock display file, the firmware.
+
+Usage:
+  build.py                       only klipper/e3v3se_ui.py
+  build.py STOCK.tft [orange|green]   also build/<color>/TJC_SET/tjc.tft
+
+TJC_TOOLS must point to a checkout of
+https://github.com/eduard-sukharev/TJC-firmware-reverse-engineering
+"""
+import json
+import os
+import subprocess
+import sys
+import textwrap
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def module():
+    with open(ROOT + "/src/image_map.json") as f:
+        images = json.load(f)
+    with open(ROOT + "/src/big_digits.json") as f:
+        digits = json.load(f)
+    with open(ROOT + "/src/e3v3se_ui.template.py") as f:
+        source = f.read()
+    entries = ", ".join('"%s":~(%d,~%d)' % (k, v[0], v[1])
+                        for k, v in sorted(images.items()))
+    table = "{\n" + textwrap.fill(
+        entries, 78, initial_indent="    ", subsequent_indent="    ",
+        break_long_words=False, break_on_hyphens=False).replace("~", " ") + "}"
+    clock = "{\n"
+    for char, (width, data) in digits.items():
+        clock += '    "%s": (%d,\n' % (char, width)
+        clock += "\n".join('        "%s"' % p for p in textwrap.wrap(data, 64))
+        clock += "),\n"
+    source = source.replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
+    with open(ROOT + "/klipper/e3v3se_ui.py", "w") as f:
+        f.write(source)
+
+
+def firmware(stock, theme):
+    tools = os.environ["TJC_TOOLS"]
+    stock = os.path.abspath(stock)
+    images = "%s/build/%s/images" % (ROOT, theme)
+    target = "%s/build/%s/TJC_SET" % (ROOT, theme)
+    os.makedirs(target, exist_ok=True)
+    env = dict(os.environ, STOCK_TFT=stock, THEME=theme)
+    subprocess.run([sys.executable, ROOT + "/tools/make_images.py", images],
+                   env=env, check=True)
+    subprocess.run([sys.executable, tools + "/build_firmware.py", "-f", stock,
+                    "-a", images, "-o", target + "/tjc.tft"], cwd=tools, check=True)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        firmware(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "orange")
+    module()

@@ -1,0 +1,2027 @@
+# Tile-style UI for the stock Ender-3 V3 SE display.
+# Needs the matching display firmware (ender3-se-ui-display.tft).
+#
+# This file may be distributed under the terms of the GNU GPLv3 license.
+import base64, bisect, collections, json, logging, os, re, struct
+import socket, subprocess, sys, tempfile, textwrap, threading, time, urllib.request, zlib
+from . import e3v3se_display
+from .TJC3224 import TJC3224_LCD
+
+IMAGES = @@MAP@@
+
+# Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
+BIG_DIGITS = @@BIG@@
+
+PERCENT_LIB, PERCENT_BASE = 27, 145
+
+
+def rgb(r, g, b):
+    return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+
+
+BLACK, WHITE = 0x0000, 0xFFFF
+ORANGE = rgb(255, 110, 16)
+GREY = rgb(150, 150, 150)
+PANEL = rgb(34, 34, 34)
+LINE = rgb(60, 60, 60)
+
+ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
+BLUE = rgb(70, 160, 255)
+
+ROWS = 8
+ROW_Y = 34
+ROW_H = 32
+TILE_X = (16, 88, 160)
+CHAR_W = 8
+
+
+def ascii_text(text):
+    return str(text).encode("ascii", "replace").decode()
+
+
+def hhmm(seconds):
+    minutes = int(seconds) // 60
+    return "%02d:%02d" % (min(minutes // 60, 99), minutes % 60)
+
+
+THUMB = 114
+PREVIEW_WAIT = 4.
+CONTROLS_TIMEOUT = 15.
+
+
+
+def shades(base, low):
+    result = []
+    for n in range(7):
+        k = low + (1. - low) * n / 6
+        result.append(rgb(*[int(c * k) for c in base]))
+    return result
+
+
+def model_palette(base):
+    """Colors for: empty, to be printed, printed, current layer, skipped."""
+    light = tuple(c + (255 - c) * 6 // 10 for c in base)
+    return ([0] + shades((112, 120, 132), .35) + shades(base, .35)
+            + shades(light, .45) + shades((130, 40, 44), .35))
+
+
+def readable(color):
+    """Lift dark filament colors so that they show up on black."""
+    peak = max(color)
+    if peak < 40:
+        return (150, 150, 158)
+    if peak < 170:
+        return tuple(c * 170 // peak for c in color)
+    return color
+
+
+MESH_COLORS = [0] + [rgb(*c) for c in (
+    (40, 70, 220), (30, 130, 235), (30, 190, 220), (40, 200, 140), (90, 205, 70),
+    (185, 210, 50), (245, 190, 40), (250, 125, 30), (235, 50, 40))] + [
+        rgb(58, 62, 70)]
+
+
+def render_mesh(matrix, width, height):
+    """Bed mesh as an isometric height map, scaled up in Z."""
+    ny, nx = len(matrix), len(matrix[0])
+    low = min(min(row) for row in matrix)
+    span = max(max(max(row) for row in matrix) - low, .02)
+    lift = min(26., max(8., span * 60.))
+    pixels = bytearray(width * height)
+    half = 101.
+
+    def height_at(x, y):
+        gx, gy = x * (nx - 1), y * (ny - 1)
+        ix, iy = min(int(gx), max(0, nx - 2)), min(int(gy), max(0, ny - 2))
+        fx, fy = gx - ix, gy - iy
+        jx, jy = min(ix + 1, nx - 1), min(iy + 1, ny - 1)
+        a = matrix[iy][ix] * (1 - fx) + matrix[iy][jx] * fx
+        b = matrix[jy][ix] * (1 - fx) + matrix[jy][jx] * fx
+        return ((a * (1 - fy) + b * fy) - low) / span
+    for sx in range(3, width - 3):
+        side = (sx - width / 2.) / half
+        reach = 1. - abs(side)
+        if reach <= 0:
+            continue
+        steps = max(1, int(reach * 110))
+        last = 0
+        for n in range(steps + 1):
+            depth = -reach + 2. * reach * n / steps
+            x, y = (1 + side + depth) / 2, (1 + side - depth) / 2
+            level = height_at(min(1., max(0., x)), min(1., max(0., y)))
+            sy = int(78 + depth * 52 - level * lift)
+            value = 1 + min(8, int(level * 9))
+            for row in range(max(0, sy), min(height, sy + 3)):
+                pixels[row * width + sx] = value
+            last = sy + 3
+        for row in range(last, min(height, int(78 + reach * 52) + 8)):
+            pixels[row * width + sx] = 10
+    return bytes(pixels)
+
+
+MOVIE_X, MOVIE_Y = 16, 53
+
+
+class Movie:
+    """Layer frames made by e3v3se_layers.py."""
+
+    def __init__(self, path):
+        with open(path, "rb") as f:
+            size = struct.unpack(">I", f.read(4))[0]
+            head = json.loads(f.read(size).decode())
+            self.blob = f.read()
+        self.names = head.get("names", [])
+        offset, size = head.get("owners", (0, 0))
+        self.owners = (zlib.decompress(self.blob[offset:offset + size])
+                       if size else b"")
+        self.width, self.height = head["width"], head["height"]
+        self.layers, self.frames = head["layers"], head["frames"]
+        self.firsts = [frame[0] for frame in self.frames]
+
+    def find(self, position=None, layer=None):
+        if layer is None:
+            layer = bisect.bisect_right(self.layers, position) - 1
+        return layer, bisect.bisect_right(self.firsts, layer) - 1
+
+    def image(self, frame):
+        first, offset, size = self.frames[frame]
+        return zlib.decompress(self.blob[offset:offset + size])
+
+    def changes(self, old, new, colors):
+        rows, width = [], self.width
+        for start in range(0, len(new), width):
+            a, b = old[start:start + width], new[start:start + width]
+            rows.append([] if a == b else [
+                colors[q] if q != p and q else None for p, q in zip(a, b)])
+        return find_rects(rows, 0)
+
+
+def make_movie(source, options):
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "e3v3se_layers.py")
+    handle, out = tempfile.mkstemp(".layers")
+    os.close(handle)
+    try:
+        job = subprocess.run([sys.executable, script, source, out] + options,
+                             timeout=900,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if job.returncode:
+            raise ValueError(job.stderr.decode("utf-8", "ignore")[-300:])
+        return Movie(out)
+    finally:
+        os.unlink(out)
+
+
+def read_png(data):
+    """Decode an 8-bit RGB(A) PNG into (width, height, channels, rows)."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos, packed, head = 8, b"", None
+    while pos + 8 <= len(data):
+        size, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + size]
+        if kind == b"IHDR":
+            head = struct.unpack(">IIBBBBB", chunk)
+        elif kind == b"IDAT":
+            packed += chunk
+        pos += size + 12
+    if head is None or head[2] != 8 or head[3] not in (2, 6) or head[6]:
+        return None
+    width, height = head[0], head[1]
+    if width * height > 1024 * 1024:
+        return None
+    bpp = 3 if head[3] == 2 else 4
+    raw = zlib.decompress(packed)
+    stride, rows, last = width * bpp, [], bytearray(width * bpp)
+    for y in range(height):
+        start = y * (stride + 1)
+        mode, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        if mode == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 255
+        elif mode == 2:
+            for i in range(stride):
+                line[i] = (line[i] + last[i]) & 255
+        elif mode == 3:
+            for i in range(stride):
+                left = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + (left + last[i]) // 2) & 255
+        elif mode == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                c = last[i - bpp] if i >= bpp else 0
+                b = last[i]
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                best = a if pa <= pb and pa <= pc else b if pb <= pc else c
+                line[i] = (line[i] + best) & 255
+        rows.append(line)
+        last = line
+    return width, height, bpp, rows
+
+
+def load_thumbnail(path):
+    """PNG preview of a G-code file cropped and scaled."""
+    with open(path, "rb") as f:
+        text = f.read(1024 * 1024).decode("latin-1")
+    found = []
+    for match in re.finditer(r"; thumbnail begin (\d+)[x ](\d+)[^\n]*\n(.*?)"
+                             r"; thumbnail end", text, re.S):
+        found.append((min(int(match.group(1)), int(match.group(2))),
+                      match.group(3)))
+    found.sort(key=lambda t: t[0])
+    big = [t for t in found if t[0] >= THUMB]
+    if not found:
+        return None
+    body = (big[0] if big else found[-1])[1]
+    image = read_png(base64.b64decode(re.sub(r"[;\s]", "", body)))
+    if image is None:
+        return None
+    width, height, bpp, rows = image
+
+    def solid(row, x):
+        return bpp == 3 or row[x * 4 + 3] > 100
+    ys = [y for y in range(height) if any(solid(rows[y], x) for x in range(width))]
+    xs = [x for x in range(width) if any(solid(row, x) for row in rows)]
+    if not xs or not ys:
+        return None
+    x0, x1, y0, y1 = xs[0], xs[-1] + 1, ys[0], ys[-1] + 1
+    box = (x0, x1, y0, y1)
+    return scale_image(rows, bpp, box, THUMB)
+
+
+def scale_image(rows, bpp, box, size):
+    x0, x1, y0, y1 = box
+    scale = max(x1 - x0, y1 - y0) / float(size)
+    out_w = max(1, int((x1 - x0) / scale))
+    out_h = max(1, int((y1 - y0) / scale))
+    out = []
+    for y in range(out_h):
+        top = y0 + int(y * scale)
+        bottom = min(y1, max(top + 1, y0 + int((y + 1) * scale)))
+        line = []
+        for x in range(out_w):
+            left = x0 + int(x * scale)
+            right = min(x1, max(left + 1, x0 + int((x + 1) * scale)))
+            total, count, area = [0, 0, 0], 0, 0
+            for row in rows[top:bottom]:
+                for i in range(left * bpp, right * bpp, bpp):
+                    area += 1
+                    if bpp == 3 or row[i + 3] > 100:
+                        count += 1
+                        total[0] += row[i]
+                        total[1] += row[i + 1]
+                        total[2] += row[i + 2]
+            line.append(tuple(t // count for t in total)
+                        if count * 2 >= area else None)
+        out.append(line)
+    return Thumbnail(out_w, out_h, out)
+
+
+class Thumbnail:
+    LEVELS = 7
+
+    def __init__(self, width, height, pixels):
+        self.width, self.height, self.pixels = width, height, pixels
+        light = sorted(sum(p) for row in pixels for p in row if p)
+        low, high = light[len(light) // 50], light[-1 - len(light) // 50]
+        span = max(1, high - low)
+        self.shade = [[None if p is None else max(0, min(
+            self.LEVELS - 1, (sum(p) - low) * self.LEVELS // span))
+            for p in row] for row in pixels]
+
+    def _tint(self, level, base):
+        k = 0.35 + 0.65 * level / (self.LEVELS - 1)
+        return rgb(*[int(c * k) for c in base])
+
+    def progress(self, top, bottom, line, base):
+        """Rectangles for some rows; rows from `line` down are printed."""
+        grey = [self._tint(n, (190, 196, 204)) for n in range(self.LEVELS)]
+        done = [self._tint(n, base) for n in range(self.LEVELS)]
+        return find_rects([[None if v is None else (done if y >= line else grey)[v]
+                             for v in self.shade[y]]
+                            for y in range(top, bottom)], top)
+
+    def preview(self):
+        peak = sorted(max(p) for row in self.pixels for p in row if p)
+        gain = max(1., 235. / max(1, peak[len(peak) * 9 // 10]))
+
+        def color(p):
+            return rgb(*[min(255, int(c * gain / 42.5 + .5) * 42) for c in p])
+        return find_rects([[p and color(p) for p in row]
+                            for row in self.pixels], 0)
+
+
+def find_rects(rows, top):
+    groups, active = {}, {}
+    for n, row in enumerate(rows + [[]]):
+        runs, x = {}, 0
+        while x < len(row):
+            start, value = x, row[x]
+            while x < len(row) and row[x] == value:
+                x += 1
+            if value is not None:
+                runs[(start, x - 1, value)] = active.get(
+                    (start, x - 1, value), n)
+        for key, first in active.items():
+            if key not in runs:
+                groups.setdefault(key[2], []).append(
+                    (key[0], top + first, key[1], top + n - 1))
+        active = runs
+    return [(value, rect) for value, rects in groups.items()
+            for rect in rects]
+
+
+def seconds(text):
+    units = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+    return sum(int(n) * units[u] for n, u in re.findall(r"(\d+) *([dhms])", text))
+
+
+def short_time(text):
+    parts = text.split()
+    return " ".join(parts[:2] if len(parts) > 2 else parts)
+
+
+class PacedLCD(TJC3224_LCD):
+    """Queues frames and sends them no faster than the display link allows."""
+
+    def __init__(self, serial, reactor, on_idle):
+        super().__init__(serial)
+        self.data_frame = self.data_frame_head
+        self.reactor = reactor
+        self.on_idle = on_idle
+        self.queue = collections.deque()
+        self.timer = reactor.register_timer(self._pump)
+        self.running = False
+        self.dirty = False
+        self.art = collections.deque()
+        self.palette = None
+
+    def send(self):
+        self.queue.append(bytes(self.data_frame))
+        self.data_frame = self.data_frame_head
+        self.kick()
+
+    def clear(self):
+        self.queue.clear()
+        self.art.clear()
+
+    def redraw(self):
+        self.dirty = True
+        self.kick()
+
+    def kick(self):
+        if not self.running:
+            self.running = True
+            self.reactor.update_timer(self.timer, self.reactor.NOW)
+
+    def _pump(self, eventtime):
+        try:
+            if not self.queue and self.dirty:
+                self.dirty = False
+                self.on_idle()
+            floor = 0.004
+            if self.queue:
+                frame = self.queue.popleft()
+            elif self.art:
+                color, rect = self.art[0]
+                palette = struct.pack(">BBHH", 0xAA, self.cmd_set_palette,
+                                      color, WHITE)
+                if palette != self.palette:
+                    frame = palette
+                else:
+                    self.art.popleft()
+                    frame = struct.pack(">BB4H", 0xAA, self.cmd_fill_rectangle,
+                                        *rect)
+                floor = 0.003
+            else:
+                self.running = False
+                return self.reactor.NEVER
+            if frame[1] == self.cmd_set_palette:
+                self.palette = frame
+            self.serial.write(frame)
+            self.serial.write(self.data_frame_tail)
+            size = len(frame) + len(self.data_frame_tail)
+            return self.reactor.monotonic() + max(floor, size / 11000. + 0.0015)
+        except Exception:
+            logging.exception("e3v3se_ui: display write failed")
+            self.clear()
+            self.running = False
+            return self.reactor.NEVER
+
+
+def network_info():
+    address = "no connection"
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("10.255.255.255", 1))
+        address = probe.getsockname()[0]
+    except OSError:
+        pass
+    finally:
+        probe.close()
+    wifi = "not used"
+    try:
+        with open("/proc/net/wireless") as f:
+            for line in f.readlines()[2:]:
+                level = float(line.split()[3])
+                word = ("strong" if level > -60 else
+                        "good" if level > -70 else "weak")
+                wifi = "%s (%d dBm)" % (word, level)
+    except (OSError, IndexError, ValueError):
+        pass
+    return address, wifi
+
+
+def part_name(name):
+    name = re.sub(r"(?i)[_ ]*id[_:]*\d+", "", name)
+    copy = re.search(r"(?i)[_ ]*copy[_ ]*(\d+)$", name)
+    if copy:
+        name = name[:copy.start()]
+    name = re.sub(r"(?i)\.(stl|3mf|obj|step|stp)$", "", name).strip("_ ")
+    name = name.replace("_", " ").capitalize()
+    if copy and int(copy.group(1)):
+        name += " #%d" % (int(copy.group(1)) + 1)
+    return name or "Part"
+
+
+def parse_color(text):
+    match = re.match(r"#?([0-9a-fA-F]{6})", text or "")
+    if not match:
+        return None
+    value = int(match.group(1), 16)
+    return value >> 16, value >> 8 & 255, value & 255
+
+
+class Value:
+    """A setting that can be edited with the knob."""
+
+    def __init__(self, get, apply, step, fast, low, high, fmt="%d", live=False):
+        self.get, self.apply = get, apply
+        self.step, self.fast = step, fast
+        self.low, self.high = low, high
+        self.fmt, self.live = fmt, live
+
+
+class Row:
+    def __init__(self, icon, label=None, text=None, action=None, value=None,
+                 note=None, more=False, swatch=None):
+        self.icon, self.label, self.text = icon, label, text
+        self.action, self.value, self.note = action, value, note
+        self.more, self.swatch = more, swatch
+
+
+class Screen:
+    def __init__(self, kind, title, icon, rows=(), lines=(), first_row=0):
+        self.kind, self.title, self.icon = kind, title, icon
+        self.rows, self.lines = list(rows), list(lines)
+        self.first_row = first_row
+        self.sel = self.top = 0
+        self.edit = None
+        self.path = None
+        self.created = 0.
+        self.tick = None
+        self.scrub = None
+
+
+class E3v3seUI(e3v3se_display.E3v3seDisplay):
+    def __init__(self, config):
+        super().__init__(config)
+        global ORANGE
+        self.accent = ACCENTS[config.getchoice(
+            "accent", {name: name for name in ACCENTS}, "orange")]
+        ORANGE = rgb(*self.accent)
+        self.spool_color = config.getboolean("spool_color", True)
+        self.dim_after = config.getint("dim_after", 300, minval=0)
+        self.screensaver = config.getboolean("screensaver", True)
+        self.load_length = config.getfloat("load_length", 60., above=0.)
+        self.unload_length = config.getfloat("unload_length", 60., above=0.)
+        self.estimates = {}
+        self.history = collections.deque(maxlen=112)
+        self.ticks = 0
+        self.save_z = None
+        self.filament_heat = False
+        self.marquee = 0
+        self.presets = [
+            (name, config.getintlist("preheat_" + name, default, count=2))
+            for name, default in (("pla", (200, 60)), ("petg", (230, 80)),
+                                  ("tpu", (220, 50)))]
+        self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
+        self.screen = Screen("home", "main", "home")
+        self.last_input = 0.
+        self.drawn = {}
+        self.message = None
+        self.progress = 0
+        self.subdir = ""
+        self.z_target = None
+        self.z_busy = False
+        self.homing = False
+        self.started = False
+        self.thumbs = collections.OrderedDict()
+        self.thumb_jobs = set()
+        self.movie = (None, None)
+        self.movie_job = None
+        self.movie_options = [str(v) for v in (
+            config.getfloat("model_zoom", 1., above=0.),) + tuple(
+                config.getintlist("bed_size", (220, 220), count=2))]
+        self.canvas = None
+        self.spool = None
+        self.spool_due = 0.
+        self.spool_busy = False
+        self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
+        self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
+                                    desc="Try to rotate the display")
+
+    # ---- helpers ----
+
+    def _now(self):
+        return self.reactor.monotonic()
+
+    def _status(self, name):
+        obj = self.printer.lookup_object(name, None)
+        return obj.get_status(self._now()) if obj is not None else {}
+
+    def _job_active(self):
+        return self.pd.status in ("printing", "paused")
+
+    def _homed(self, axes="xyz"):
+        homed = self._status("toolhead").get("homed_axes", "")
+        return all(a in homed for a in axes)
+
+    def _run(self, script, done=None):
+        def callback(eventtime):
+            error = None
+            try:
+                self.gcode.run_script(script)
+            except self.printer.command_error as e:
+                error = str(e)
+            try:
+                if done is not None:
+                    done()
+                if error:
+                    self.show_popup(error)
+            except Exception:
+                logging.exception("e3v3se_ui: callback failed")
+        self.reactor.register_callback(callback)
+
+    def _background(self, work, done):
+        def finish(result):
+            try:
+                done(result)
+            except Exception:
+                logging.exception("e3v3se_ui: background result failed")
+
+        def run():
+            try:
+                result = work()
+            except Exception as e:
+                logging.info("e3v3se_ui: background job: %s", e)
+                result = None
+            self.reactor.register_async_callback(lambda e: finish(result))
+        thread = threading.Thread(target=run)
+        thread.daemon = True
+        thread.start()
+
+    def _thumb(self, path):
+        if not path:
+            return None
+        if path in self.thumbs:
+            return self.thumbs[path]
+        if path in self.thumb_jobs:
+            return None
+        self.thumb_jobs.add(path)
+        root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+
+        def done(thumb):
+            self.thumb_jobs.discard(path)
+            self.thumbs[path] = thumb
+            while len(self.thumbs) > 4:
+                self.thumbs.popitem(last=False)
+            self.refresh()
+        self._background(lambda: load_thumbnail(os.path.join(root, path)), done)
+        return None
+
+    def _movie(self, path):
+        """Layer frames of a file; None while unknown, False if impossible."""
+        if not path:
+            return None
+        if self.movie[0] == path:
+            return self.movie[1]
+        if self.movie_job is None:
+            self.movie_job = path
+            root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+
+            def done(movie):
+                self.movie_job = None
+                self.movie = (path, movie or False)
+                self.refresh()
+            self._background(lambda: make_movie(
+                os.path.join(root, path), self.movie_options), done)
+        return None
+
+    def _fetch(self, path, body=None):
+        request = urllib.request.Request(
+            self.moonraker + path, json.dumps(body).encode() if body else None,
+            {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=5) as reply:
+            return json.loads(reply.read().decode())["result"]
+
+    def _model_base(self):
+        color = (self.spool or {}).get("color") if self.spool_color else None
+        return readable(color) if color else self.accent
+
+    def _poll_spool(self):
+        if self.spool_busy or self._now() < self.spool_due:
+            return
+        self.spool_busy = True
+
+        fetch = self._fetch
+
+        def work():
+            spool_id = fetch("/server/spoolman/status").get("spool_id")
+            if spool_id is None:
+                return {}
+            spool = fetch("/server/spoolman/proxy", {
+                "request_method": "GET", "path": "/v1/spool/%d" % spool_id})
+            filament = spool.get("filament") or {}
+            return {"id": spool_id, "material": filament.get("material") or "",
+                    "name": filament.get("name") or "",
+                    "color": parse_color(filament.get("color_hex")),
+                    "left": spool.get("remaining_weight")}
+
+        def done(result):
+            self.spool_busy = False
+            self.spool = result or None
+            self.spool_due = self._now() + (600 if result is None else 30)
+            self.refresh()
+        self._background(work, done)
+
+    def _spool_left(self):
+        if not self.spool or self.spool["left"] is None:
+            return ""
+        return "%dg" % self.spool["left"]
+
+    def _heater_max(self, name, margin, fallback):
+        try:
+            obj = self.printer.lookup_object(name)
+            heater = obj.get_heater() if hasattr(obj, "get_heater") else obj.heater
+            return int(heater.max_temp - margin)
+        except Exception:
+            return fallback
+
+    def show(self, screen):
+        self.screen = screen
+        screen.created = self._now()
+        self.drawn = {}
+        self.lcd.clear()
+        self.lcd.draw_rectangle(1, BLACK, 0, 0, 239, 319)
+        self.lcd.redraw()
+
+    def refresh(self):
+        self.lcd.redraw()
+
+    # ---- drawing ----
+
+    def _image(self, name, x, y):
+        lib, pic = IMAGES[name]
+        self.lcd.draw_icon(True, lib, pic, x, y)
+
+    def _text(self, x, y, text, color=WHITE, background=BLACK):
+        if text:
+            self.lcd.draw_string(True, self.lcd.font_8x8, color, background, x, y,
+                                 ascii_text(text))
+
+    def _centered(self, y, text, color=GREY):
+        self._text(8, y, ascii_text(text)[:28].center(28), color)
+
+    def _put(self, key, signature, draw):
+        if self.drawn.get(key) != signature:
+            self.drawn[key] = signature
+            draw()
+            return True
+        return False
+
+    def _flush(self):
+        if not self.started or self.checkkey == self.IconFinder:
+            return
+        s = self.screen
+        if s.kind == "rotate":
+            return
+        if s.kind == "saver":
+            self._draw_saver(s)
+            return
+        if s.kind in ("view", "print"):
+            s.title = "paused" if self.pd.status == "paused" else "printing"
+        if self._put("header", (s.icon, s.title), lambda: self._draw_header(s)):
+            self.drawn.pop("clock", None)
+        clock = time.strftime("%H:%M")
+        self._put("clock", clock, lambda: self._text(192, 8, clock))
+        getattr(self, "_draw_" + s.kind)(s)
+        self._draw_footer()
+
+    def _draw_header(self, s):
+        self._image("i_" + s.icon, 8, 6)
+        self._image("t_" + s.title, 35, 5)
+        self.lcd.draw_rectangle(1, ORANGE, 0, 31, 239, 32)
+
+    def _draw_footer(self):
+        def frame():
+            self.lcd.draw_rectangle(1, LINE, 0, 291, 239, 291)
+            for x, icon in ((4, "nozzle"), (90, "bed"), (176, "speed")):
+                self._image("i_" + icon, x, 296)
+        self._put("footer", 1, frame)
+        hot = self.pd.thermalManager["temp_hotend"][0]
+        bed = self.pd.thermalManager["temp_bed"]
+        texts = (
+            (27, 7, "%d/%d" % (hot["celsius"], hot["target"])),
+            (113, 7, "%d/%d" % (bed["celsius"], bed["target"])),
+            (199, 5, "%d%%" % round(self.pd.feedrate_percentage)))
+        for x, width, text in texts:
+            text = text[:width].ljust(width)
+            self._put(("footer", x), text, lambda x=x, t=text: self._text(x, 298, t))
+
+    def _draw_tiles(self, y, strip, labels, sel, first):
+        images = self._put(("strip", y), strip, lambda: self._image(strip, 16, y))
+        for n, label in enumerate(labels):
+            on = sel == first + n
+            x = TILE_X[n]
+
+            def draw(x=x, on=on, label=label):
+                for k in range(3):
+                    self.lcd.draw_rectangle(0, ORANGE if on else PANEL,
+                                            x + k, y + k, x + 63 - k, y + 63 - k)
+                self._image(("c_" if on else "b_") + label, x - 2, y + 65)
+            if images:
+                self.drawn.pop(("tile", y, n), None)
+            self._put(("tile", y, n), (on, label), draw)
+
+    def _draw_home(self, s):
+        self._draw_tiles(46, "r_home1", ("print", "preheat", "move"), s.sel, 0)
+        self._draw_tiles(150, "r_home2", ("macros", "settings", "info"), s.sel, 3)
+        text = self._message_text() or (
+            "Heating" if self.pd.nozzleIsHeating() or self.pd.bedIsHeating()
+            else "Printer ready")
+        self._put("status", text, lambda: self._centered(256, text))
+        spool = ""
+        if self.spool:
+            spool = " ".join(t for t in (self.spool["material"], self.spool["name"])
+                             if t)[:20] + "  " + self._spool_left()
+        if spool or "spool" in self.drawn:
+            self._put("spool", spool, lambda: self._centered(273, spool, WHITE))
+
+    def _message_text(self):
+        if self.display_status is not None:
+            return self.display_status.message
+        return self.message
+
+    def _job(self):
+        card = self._status("virtual_sdcard")
+        if card.get("file_size"):
+            self.progress = card.get("progress", 0.)
+        percent = max(0, min(100, int(self.progress * 100)))
+        return percent, self._status("print_stats").get("print_duration", 0.)
+
+    def _estimate(self, elapsed):
+        """Time left and end time from the slicer estimate and file progress."""
+        path, done = self.pd.file_name, self.progress
+        if path and path not in self.estimates:
+            if len(self.estimates) > 20:
+                self.estimates.clear()
+            self.estimates[path] = self._file_info(path).get("seconds")
+        total = self.estimates.get(path)
+        measured = None
+        if done > 0.01 and elapsed > 30:
+            measured = elapsed / done - elapsed
+        if total:
+            left = total * (1. - done)
+            if measured is not None:
+                left = left * (1. - done) + measured * done
+        elif measured is not None:
+            left = measured
+        else:
+            return "--:--", "--:--"
+        return hhmm(left), time.strftime(
+            "%H:%M", time.localtime(time.time() + left))
+
+    def _digits(self, x, y, text):
+        for n, char in enumerate(text):
+            if self.drawn.get(("digit", x, n)) != char:
+                for m in range(n, len(text)):
+                    self.drawn[("digit", x, m)] = text[m]
+                    image = "d_%d" % "0123456789:-".index(text[m])
+                    self._image(image, x + 13 * m, y)
+                break
+
+    # The print screens share one grid: header, file name, model on the bed,
+    # one text row, progress bar, and a block that depends on the screen.
+
+    def _switch(self, kind):
+        self.screen.kind = kind
+        self.screen.sel = 1
+        for key in list(self.drawn):
+            if isinstance(key, tuple) and key[0] in ("block", "digit"):
+                del self.drawn[key]
+        self.lcd.draw_rectangle(1, BLACK, 0, 197, 239, 290)
+        self.refresh()
+
+    def _draw_stage(self, s, path, live):
+        """Model on the bed; returns the layer as text when it is known."""
+        name = os.path.splitext(os.path.basename(path or ""))[0]
+        if live:
+            name = self._message_text() or name
+        self._put("name", name, lambda: self._centered(36, name))
+        movie = self._movie(path)
+        thumb = None
+        if not movie and (live or movie is False or
+                          self._now() - s.created > PREVIEW_WAIT):
+            thumb = self._thumb(path)
+        mode = "movie" if movie else "thumb" if thumb else "empty"
+        base = self._model_base()
+        if not live and self.drawn.get("bed", ("",))[0] == "thumb":
+            mode = "thumb"
+
+        def bed():
+            self.canvas = None
+            self.lcd.art.clear()
+            self.lcd.draw_rectangle(1, BLACK, 0, 53, 239, 196)
+            self._image("r_bed", 16, 80)
+        if self._put("bed", (mode, base), bed):
+            self.drawn.pop("model", None)
+            self.drawn.pop("hint", None)
+        if mode == "movie":
+            return self._draw_movie(movie, live, s.scrub)
+        if mode == "thumb":
+            thumb = self._thumb(path)
+            if live or s.kind == "done":
+                self._draw_progress(thumb, self.progress if live else 1.)
+            else:
+                self._put("model", 1, lambda: self._paint(thumb.preview(), thumb))
+        elif movie is False and path in self.thumbs:
+            self._put("hint", 1, lambda: self._centered(60, "No preview in file"))
+        else:
+            self._put("hint", 0, lambda: self._centered(60, "Reading file..."))
+        return "", ""
+
+    def _draw_movie(self, movie, live, scrub=None):
+        layer, frame = len(movie.layers) - 1, len(movie.frames) - 1
+        if scrub is not None:
+            layer, frame = movie.find(layer=scrub)
+        elif live:
+            layer, frame = movie.find(
+                self._status("virtual_sdcard").get("file_position", 0))
+        if self.canvas is None:
+            self.canvas = (None, bytes(movie.width * movie.height))
+        if self.canvas[0] != frame and not self.lcd.art:
+            self._paint_canvas(movie, frame, movie.image(frame))
+        return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
+
+    def _paint_canvas(self, movie, key, image):
+        colors = model_palette(self._model_base())
+        self.lcd.art.extend(
+            (color, (MOVIE_X + a, MOVIE_Y + b, MOVIE_X + c, MOVIE_Y + d))
+            for color, (a, b, c, d) in movie.changes(self.canvas[1], image, colors))
+        self.canvas = (key, image)
+
+    def _draw_progress(self, thumb, progress):
+        line = int(round(thumb.height * (1. - progress)))
+        last = self.drawn.get("model")
+        if line == last:
+            return
+        self.drawn["model"] = line
+        if last is None:
+            top, bottom = 0, thumb.height
+        else:
+            top, bottom = min(line, last), max(line, last)
+        self._paint(thumb.progress(top, bottom, line, self._model_base()), thumb)
+
+    def _block_row(self, left, right, left_color=GREY, right_color=GREY):
+        left, right = left[:14].ljust(14), right[:14].rjust(14)
+        self._put(("block", "left"), (left, left_color),
+                  lambda: self._text(8, 197, left, left_color))
+        self._put(("block", "right"), (right, right_color),
+                  lambda: self._text(120, 197, right, right_color))
+
+    def _draw_bar(self, percent):
+        self.lcd.draw_rectangle(1, PANEL, 8, 214, 231, 221)
+        if percent:
+            self.lcd.draw_rectangle(1, ORANGE, 8, 214,
+                                    8 + 223 * percent // 100, 221)
+
+    def _draw_percent(self, percent, caption, digits, note):
+        def picture():
+            self.lcd.draw_icon(True, PERCENT_LIB, PERCENT_BASE + percent, 146, 201)
+            self.lcd.draw_rectangle(1, LINE, 0, 291, 239, 291)
+            self._draw_bar(percent)
+        if self._put(("block", "percent"), percent, picture):
+            self.drawn.pop(("block", "right"), None)
+            self.drawn.pop(("block", "spool"), None)
+        self._put(("block", "caption"), caption,
+                  lambda: self._image("g_" + caption, 8, 227))
+        self._digits(4, 247, digits)
+        self._put(("block", "note"), note, lambda: self._text(8, 270, note, GREY))
+        if self.spool:
+            spool = " ".join((self.spool["material"][:5], self._spool_left()))
+            self._put(("block", "spool"), spool, lambda: self._text(
+                144, 270, spool[:11].rjust(11), GREY))
+
+    def _draw_tile_frames(self, count, sel):
+        for n in range(count):
+            on = n == sel
+
+            def frame(x=TILE_X[n], color=ORANGE if on else PANEL):
+                for k in range(3):
+                    self.lcd.draw_rectangle(0, color, x + k, 225 + k,
+                                            x + 63 - k, 288 - k)
+            self._put(("block", "tile", n), on, frame)
+
+    def _draw_view(self, s):
+        percent, elapsed = self._job()
+        remain, ends = self._estimate(elapsed)
+        row = self._draw_stage(s, self.pd.file_name, True)
+        self._draw_percent(percent, "remaining", remain, "Ends " + ends)
+        self._block_row(*row)
+
+    def _draw_done(self, s):
+        elapsed = self._status("print_stats").get("print_duration", 0.)
+        self._draw_stage(s, s.path, False)
+        self._draw_percent(100, "elapsed", hhmm(elapsed), "Click: options")
+        self._block_row("Finished", "", ORANGE)
+
+    def _draw_again(self, s):
+        self._draw_stage(s, s.path, False)
+        self._put(("block", "bar"), 100, lambda: self._draw_bar(100))
+        self._put(("block", "strip"), 1, lambda: self._image("r_again", 16, 225))
+        self._draw_tile_frames(2, s.sel)
+        self._block_row(("Print again", "Close")[s.sel], "Finished", ORANGE)
+
+    def _draw_print(self, s):
+        percent, elapsed = self._job()
+        self._draw_stage(s, self.pd.file_name, True)
+        paused = self.pd.status == "paused"
+        self._put(("block", "bar"), percent, lambda: self._draw_bar(percent))
+        strip = "r_paused" if paused else "r_print"
+        if self._put(("block", "strip"), strip, lambda: self._image(strip, 16, 225)):
+            for n in range(3):
+                self.drawn.pop(("block", "tile", n), None)
+        self._draw_tile_frames(3, s.sel)
+        self._block_row(("Tune", "Resume" if paused else "Pause", "Stop")[s.sel],
+                        "%s  %d%%" % (self._estimate(elapsed)[0], percent), ORANGE)
+
+    def _draw_start(self, s):
+        self._draw_stage(s, s.path, False)
+
+        def tiles():
+            self._draw_bar(0)
+            self._image("r_home1", 16, 225)
+            self.lcd.draw_rectangle(1, BLACK, 80, 225, 239, 288)
+            self.lcd.draw_rectangle(1, PANEL, 88, 225, 151, 288)
+            self.lcd.draw_rectangle(1, WHITE, 116, 254, 137, 259)
+            for k in range(14):
+                self.lcd.draw_rectangle(1, WHITE, 104 + k, 256 - k, 104 + k, 257 + k)
+        self._put(("block", "strip"), 1, tiles)
+        self._draw_tile_frames(2, s.sel)
+        info, left = s.info, self.spool["left"] if self.spool else None
+        short = left is not None and info.get("grams", 0) > left
+        grams = "%dg" % round(info["grams"]) if "grams" in info else ""
+        lines = ((info.get("time", ""), WHITE),
+                 (" ".join(t for t in (info.get("type", ""), grams) if t), WHITE),
+                 (self._spool_left() and self._spool_left() + " left",
+                  ORANGE if short else GREY))
+        for n, (text, color) in enumerate(lines):
+            text = text[:9].rjust(9)
+            self._put(("block", "info", n), (text, color),
+                      lambda y=229 + 20 * n, t=text, c=color:
+                      self._text(160, y, t, c))
+
+        def info_frame(color=ORANGE if s.sel == 2 else BLACK):
+            self.lcd.draw_rectangle(0, color, 156, 225, 236, 288)
+        self._put(("block", "info frame"), s.sel == 2, info_frame)
+        if s.scrub is not None:
+            total = len(self.movie[1].layers)
+            self._put(("block", "bar"), s.scrub, lambda: self._draw_bar(
+                100 * (s.scrub + 1) // total))
+            self._block_row("Layer %d" % (s.scrub + 1), "of %d" % total, ORANGE)
+            return
+        if self.drawn.pop(("block", "bar"), None) is not None:
+            self._draw_bar(0)
+        self._block_row(("Print", "Back", "Show layers")[s.sel],
+                        "Not enough!" if short else info.get("layer", ""),
+                        ORANGE, ORANGE if short else GREY)
+
+    def _paint(self, rects, thumb):
+        x, y = 120 - thumb.width // 2, 170 - thumb.height
+        self.lcd.art.extend((color, (x + a, y + b, x + c, y + d))
+                            for color, (a, b, c, d) in rects)
+
+    def _draw_menu(self, s):
+        for n, line in enumerate(s.lines):
+            self._put(("line", n), line,
+                      lambda n=n, t=line: self._text(
+                          8, 40 + 18 * n, t[:28].ljust(28) if s.tick else t[:28]))
+        visible = ROWS - s.first_row
+        if s.sel < s.top:
+            s.top = s.sel
+        elif s.sel >= s.top + visible:
+            s.top = s.sel - visible + 1
+        for slot in range(visible):
+            index = s.top + slot
+            y = ROW_Y + ROW_H * (s.first_row + slot)
+            if index >= len(s.rows):
+                self._put(("row", slot), None if not self.drawn.get(("row", slot))
+                          else "", lambda y=y: self.lcd.draw_rectangle(
+                              1, BLACK, 0, y, 239, y + 31))
+                continue
+            row = s.rows[index]
+            on = index == s.sel
+            editing = on and s.edit is not None
+            value = ""
+            if row.value is not None:
+                value = row.value.fmt % (s.edit if editing else row.value.get())
+            elif row.note:
+                value = row.note() if callable(row.note) else row.note
+            signature = (index, on, editing, value)
+            if self._put(("row", slot), signature,
+                         lambda a=(y, row, on, editing, value): self._draw_row(*a)):
+                self.drawn.pop("scroll", None)
+                if on:
+                    self.drawn.pop("marquee", None)
+            limit = self._text_limit(row, value)
+            if on and row.text and len(row.text) > limit:
+                text = ascii_text(row.text) + "   "
+                start = self.marquee * 3 % len(text)
+                part = (text + text)[start:start + limit]
+                self._put("marquee", part, lambda y=y, t=part: self._text(
+                    35, y + 7, t, BLACK, ORANGE))
+        if len(s.rows) > visible:
+            def scrollbar():
+                top = ROW_Y + ROW_H * s.first_row
+                size = ROW_H * visible - 2
+                self.lcd.draw_rectangle(1, PANEL, 237, top, 239, top + size)
+                self.lcd.draw_rectangle(
+                    1, GREY, 237, top + size * s.top // len(s.rows), 239,
+                    top + size * (s.top + visible) // len(s.rows))
+            self._put("scroll", s.top, scrollbar)
+
+    def _text_limit(self, row, value):
+        if row.more:
+            return 22
+        return 25 - (len(value) + 1 if value else 0)
+
+    def _draw_row(self, y, row, on, editing, value):
+        back = ORANGE if on else BLACK
+        self.lcd.draw_rectangle(1, back, 0, y, 239, y + 30)
+        self._image(("s_" if on else "i_") + row.icon, 8, y + 5)
+        if row.swatch is not None:
+            self.lcd.draw_rectangle(1, WHITE, 8, y + 5, 27, y + 24)
+            self.lcd.draw_rectangle(1, row.swatch, 10, y + 7, 25, y + 22)
+        if row.label:
+            self._image(("m_" if on else "l_") + row.label, 35, y)
+        else:
+            self._text(35, y + 7, ascii_text(row.text)[:self._text_limit(row, value)],
+                       BLACK if on else WHITE, back)
+        if value:
+            x = 232 - CHAR_W * len(value)
+            if editing:
+                self.lcd.draw_rectangle(1, BLACK, x - 6, y + 3, 237, y + 27)
+                self._text(x, y + 7, value, WHITE, BLACK)
+            else:
+                self._text(x, y + 7, value, BLACK if on else GREY, back)
+        elif row.more:
+            self._image("s_more" if on else "i_more", 214, y + 5)
+        self.lcd.draw_rectangle(1, BLACK if on else PANEL, 8, y + 31, 231, y + 31)
+
+    def _draw_saver(self, s):
+        clock = time.strftime("%H:%M")
+        x = 120 - sum(BIG_DIGITS[c][0] for c in clock) // 2
+        old = self.drawn.get("saver", " " * 5)
+        for n, char in enumerate(clock):
+            width, rects = BIG_DIGITS[char]
+            if old[n] != char:
+                self.lcd.art.append((BLACK, (x, 100, x + width - 1, 163)))
+                data = bytes.fromhex(rects)
+                for k in range(0, len(data), 4):
+                    a, b, c, d = data[k:k + 4]
+                    self.lcd.art.append((WHITE, (x + a, 100 + b, x + c, 100 + d)))
+            x += width
+        self.drawn["saver"] = clock
+        date = time.strftime("%A, %d %B")
+        self._put("date", date, lambda: self._centered(184, date))
+        self._put("rule", 1, lambda: self.lcd.draw_rectangle(
+            1, ORANGE, 100, 172, 139, 173))
+        hot = self.pd.thermalManager["temp_hotend"][0]["celsius"]
+        bed = self.pd.thermalManager["temp_bed"]["celsius"]
+        temps = "Nozzle %d  Bed %d" % (hot, bed)
+        self._put("temps", temps, lambda: self._centered(296, temps))
+
+    def _draw_graph(self, s):
+        data = list(self.history)
+        hot = self.pd.thermalManager["temp_hotend"][0]
+        bed = self.pd.thermalManager["temp_bed"]
+        peak = max([60, hot["target"], bed["target"]] + [max(p) for p in data])
+        scale = (int(peak) // 50 + 1) * 50
+
+        def y_of(value):
+            return 194 - int(148 * max(0., min(1., value / float(scale))))
+        if self._put("graph", scale, lambda: self.lcd.draw_rectangle(
+                1, BLACK, 0, 36, 239, 196)):
+            for column in range(112):
+                self.drawn.pop(("column", column), None)
+            self._text(8, 36, str(scale), GREY)
+        layers, steps = ([], [], [], []), (scale // 2, 0)
+        for n in range(len(data)):
+            column = 112 - len(data) + n
+            now, before = data[n], data[max(0, n - 1)]
+            spans = tuple((min(y_of(a), y_of(b)) - 1, max(y_of(a), y_of(b)))
+                          for a, b in zip(now, before))
+            key = ("column", column)
+            if self.drawn.get(key) == spans:
+                continue
+            x = 8 + 2 * column
+            if key in self.drawn:
+                layers[0].append((BLACK, (x, 53, x + 1, 194)))
+            self.drawn[key] = spans
+            layers[1].extend((LINE, (x, y_of(v), x + 1, y_of(v))) for v in steps)
+            layers[2].append((BLUE, (x, spans[1][0], x + 1, spans[1][1])))
+            layers[3].append((ORANGE, (x, spans[0][0], x + 1, spans[0][1])))
+        if not self.lcd.art:
+            for layer in layers:
+                self.lcd.art.extend(layer)
+        else:
+            for n in range(112):
+                self.drawn.pop(("column", n), None)
+        self._block_row("Nozzle %d/%d" % (hot["celsius"], hot["target"]),
+                        "Bed %d/%d" % (bed["celsius"], bed["target"]), ORANGE, BLUE)
+        self._put("hint", 1, lambda: (
+            self._centered(228, "Last 7 minutes"),
+            self._centered(262, "Click: back")))
+
+    def _draw_mesh(self, s):
+        status = self._status("bed_mesh")
+        matrix = status.get("probed_matrix") or [[]]
+        if not matrix[0]:
+            self._put("name", "", lambda: self._centered(36, "No mesh loaded"))
+            self._put("bed", 1, lambda: self._image("r_bed", 16, 80))
+            low = high = None
+        else:
+            low = min(min(row) for row in matrix)
+            high = max(max(row) for row in matrix)
+            name = "Profile: " + (status.get("profile_name") or "unsaved")
+            self._put("name", name, lambda: self._centered(36, name))
+            copy = [list(row) for row in matrix]
+            if self.drawn.get("bed") != copy:
+                self.drawn["bed"] = copy
+
+                def done(pixels):
+                    if pixels is None or self.screen is not s:
+                        return
+                    rows = [[MESH_COLORS[v] if v else None
+                             for v in pixels[k:k + 208]]
+                            for k in range(0, len(pixels), 208)]
+                    self.lcd.art.clear()
+                    self.lcd.draw_rectangle(1, BLACK, 0, 53, 239, 196)
+                    self.lcd.art.extend(
+                        (color, (MOVIE_X + a, MOVIE_Y + b, MOVIE_X + c, MOVIE_Y + d))
+                        for color, (a, b, c, d) in find_rects(rows, 0))
+                    self.refresh()
+                self._background(lambda: render_mesh(copy, 208, 144), done)
+
+            def legend():
+                for n in range(9):
+                    self.lcd.draw_rectangle(1, MESH_COLORS[n + 1], 8 + 25 * n, 214,
+                                            32 + 25 * n if n < 8 else 231, 221)
+            self._put(("block", "legend"), 1, legend)
+        self._put(("block", "strip"), 1, lambda: self._image("r_mesh", 16, 225))
+        self._draw_tile_frames(2, s.sel)
+        lines = ("", "", "") if low is None else (
+            "High", "%+.3f" % high, "Low %+.2f" % low)
+        for n, text in enumerate(lines):
+            self._put(("block", "info", n), text, lambda y=229 + 20 * n, t=text:
+                      self._text(160, y, t[:9].rjust(9), GREY if t == "High" else WHITE))
+        self._block_row(("Measure bed", "Back")[s.sel],
+                        "" if low is None else "%.3f mm" % (high - low), ORANGE)
+
+    def _draw_skip(self, s):
+        """Whole model with the chosen part highlighted."""
+        movie = self.movie[1]
+        gone = self._status("exclude_object").get("excluded_objects", [])
+        name = s.parts[s.sel] if s.sel < len(s.parts) else None
+        self._put("name", 1, lambda: self._centered(36, "Turn to choose a part"))
+
+        def bed():
+            self.canvas = (None, bytes(movie.width * movie.height))
+            self._image("r_bed", 16, 80)
+        self._put("bed", 1, bed)
+        key = (name, len(gone))
+        if self.canvas[0] != key and not self.lcd.art:
+            shift = [0] * 256
+            for n, part in enumerate(movie.names):
+                shift[n + 1] = 14 if part in gone else 0 if part == name else -7
+            shift[0] = -7
+            full = movie.image(len(movie.frames) - 1)
+            image = bytes(v and v + shift[o] for v, o in zip(full, movie.owners))
+            self._paint_canvas(movie, key, image)
+        title = "Back" if name is None else part_name(name)
+        count = "" if name is None else "%d of %d" % (s.sel + 1, len(s.parts))
+        self._block_row(title, count, ORANGE)
+        hint = ("Click: go back" if name is None else
+                "Already skipped" if name in gone else "Click: skip this part")
+        self._put(("block", "hint"), hint, lambda: self._centered(236, hint, WHITE))
+
+    def _draw_probe(self, s):
+        status = self.manual_probe.status
+        z = status.get("z_position")
+        text = "Z %.3f" % z if z is not None else "Z ---"
+        step = "Step %.2f mm" % self.MANUAL_PROBE_STEPS[self.manual_probe_step_index]
+        self._put("z", text, lambda: self._centered(90, text, WHITE))
+        self._put("step", step, lambda: self._centered(130, step, ORANGE))
+
+        def hints():
+            for n, hint in enumerate(("Turn: move nozzle", "Click: change step",
+                                      "Hold: save position")):
+                self._centered(190 + 22 * n, hint)
+        self._put("hints", 1, hints)
+
+    # ---- screens ----
+
+    def _base_screen(self):
+        if self.pd.status == "paused":
+            return self._controls_screen()
+        if self._job_active():
+            screen = Screen("view", "printing", "print")
+        else:
+            screen = Screen("home", "main", "home")
+        return screen
+
+    def _controls_screen(self):
+        screen = Screen("print", "printing", "print")
+        screen.sel = 1
+        return screen
+
+    def _controls(self):
+        if self._job_active():
+            self.show(self._controls_screen())
+        else:
+            self.Goto_MainMenu()
+
+    def Goto_MainMenu(self):
+        self.checkkey = self.MainMenu
+        if self.save_z is not None and not self._job_active():
+            offset, self.save_z = self.save_z, None
+            self._ask_save_z(offset)
+            return
+        self.show(self._base_screen())
+
+    def Goto_PrintProcess(self):
+        self.Goto_MainMenu()
+
+    def _home_at(self, sel):
+        self.Goto_MainMenu()
+        if self.screen.kind == "home":
+            self.screen.sel = sel
+
+    def _back(self, sel):
+        return Row("back", "back", action=lambda: self._home_at(sel))
+
+    def _temp_value(self, name):
+        if name == "nozzle":
+            data = self.pd.thermalManager["temp_hotend"][0]
+            limit = self._heater_max("extruder", 15, self.pd.MAX_E_TEMP)
+            command = "M104 S%d"
+        else:
+            data = self.pd.thermalManager["temp_bed"]
+            limit = self._heater_max("heater_bed", 10, self.pd.BED_MAX_TARGET)
+            command = "M140 S%d"
+        return Value(lambda: data["target"], lambda v: self._run(command % v),
+                     1, 10, 0, limit)
+
+    def _z_value(self):
+        def apply(v):
+            self.z_target = v
+            if not self.z_busy:
+                self._apply_z()
+        return Value(lambda: self._status("gcode_move")["homing_origin"][2],
+                     apply, 0.01, 0.02, -5., 5., "%.2f", live=True)
+
+    def _apply_z(self):
+        target = self.z_target
+        self.z_busy = True
+
+        if self.save_z is not None:
+            self.save_z = target
+
+        def done():
+            self.z_busy = False
+            if self.z_target != target:
+                self._apply_z()
+        move = 1 if self._homed() else 0
+        self._run("SET_GCODE_OFFSET Z=%.3f MOVE=%d" % (target, move), done)
+
+    def _cooldown(self):
+        self._run("TURN_OFF_HEATERS")
+
+    def _preheat(self, temps):
+        self._run("M104 S%d\nM140 S%d" % tuple(temps))
+
+    def _menu_preheat(self):
+        rows = [self._back(1)]
+        for name, temps in self.presets:
+            rows.append(Row("preheat", name, note="%d/%d" % tuple(temps),
+                            action=lambda t=temps: self._preheat(t)))
+        rows += [Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
+                 Row("bed", "bed", value=self._temp_value("bed")),
+                 Row("cool", "cool", action=self._cooldown),
+                 Row("load", "filament", more=True, action=lambda: (
+                     self._menu_filament(self._menu_preheat)))]
+        self.show(Screen("menu", "preheat", "preheat", rows))
+
+    def _home_axes(self):
+        origin = self.screen
+
+        def done():
+            self.homing = False
+            if self.screen.title == "wait":
+                self.show(origin)
+        self.homing = True
+        self.show(Screen("menu", "wait", "home", lines=["Homing all axes..."]))
+        self._run("G28", done)
+
+    def _axis_value(self, axis):
+        index = "xyz".index(axis)
+        toolhead = self._status("toolhead")
+
+        def apply(v):
+            if not self._homed():
+                self.show_popup("Home the printer first (Auto home).")
+                return
+            self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nG90\nG1 %s%.2f F%d\n"
+                      "RESTORE_GCODE_STATE NAME=_e3v3se_ui"
+                      % (axis.upper(), v, 600 if axis == "z" else 5000))
+        step, fast = (0.1, 1.) if axis == "z" else (1., 10.)
+        low = max(0., toolhead["axis_minimum"][index])
+        return Value(lambda: self._status("gcode_move")["gcode_position"][index],
+                     apply, step, fast, low, toolhead["axis_maximum"][index],
+                     "%.1f")
+
+    def _extrude(self, v):
+        if not v:
+            return
+        if not self._status("extruder").get("can_extrude"):
+            self.show_popup("Nozzle is too cold. Preheat it first.")
+            return
+        self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nM83\nG1 E%d F300\n"
+                  "RESTORE_GCODE_STATE NAME=_e3v3se_ui" % v)
+
+    def _menu_move(self):
+        rows = [self._back(2), Row("home", "home", action=self._home_axes)]
+        for axis, icon in (("x", "x"), ("y", "y"), ("z", "zaxis")):
+            rows.append(Row(icon, "m" + axis, value=self._axis_value(axis)))
+        rows += [Row("e", "me", value=Value(lambda: 0, self._extrude, 1, 5,
+                                            -50, 50, "%dmm")),
+                 Row("motor", "motor", action=lambda: self._run("M84"))]
+        self.show(Screen("menu", "move", "move", rows))
+
+    def _menu_macros(self):
+        rows = [self._back(3)]
+        for macro in self.custom_macros:
+            rows.append(Row("macro", text=macro["label"],
+                            action=lambda m=macro: self._run(m["gcode"])))
+        self.show(Screen("menu", "macros", "macro", rows))
+        if not self.custom_macros:
+            self.screen.first_row = 6
+            self.screen.lines = ["No macros yet.", "", "Add sections named",
+                                 "[e3v3se_display MACRO1]", "to printer.cfg."]
+
+    def _menu_settings(self):
+        self.show(Screen("menu", "settings", "settings", [
+            self._back(4),
+            Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
+            Row("bed", "bed", value=self._temp_value("bed")),
+            Row("z", "zoff", value=self._z_value()),
+            Row("home", "home", action=self._home_axes),
+            Row("motor", "motor", action=lambda: self._run("M84")),
+            Row("cool", "cool", action=self._cooldown),
+            Row("info", "info", action=self._menu_info, more=True),
+            Row("save", "savez", action=self._save_z),
+            Row("spool", "spool", action=self._menu_spools, more=True)]))
+
+    def _menu_info(self):
+        self.show(Screen("menu", "info", "info", [
+            self._back(5),
+            Row("graph", "graph", more=True, action=self._show_graph),
+            Row("mesh", "mesh", more=True, action=self._show_mesh),
+            Row("stats", "stats", more=True, action=self._show_stats),
+            Row("info", "system", more=True, action=self._show_system)]))
+
+    def _info_page(self, title, icon, lines):
+        screen = Screen("menu", title, icon, [
+            Row("back", "back", action=self._menu_info)], lines, first_row=7)
+        self.show(screen)
+        return screen
+
+    def _show_graph(self):
+        screen = Screen("graph", "graph", "graph",
+                        [Row("back", "back", action=self._menu_info)])
+        self.show(screen)
+
+    def _show_mesh(self):
+        self.show(Screen("mesh", "mesh", "mesh", [
+            Row("mesh", action=self._measure_bed),
+            Row("back", action=self._menu_info)]))
+        self.screen.sel = 1
+
+    def _measure_bed(self):
+        waiting = Screen("menu", "wait", "mesh", lines=[
+            "Measuring the bed...", "", "This takes a few minutes."])
+        self.show(waiting)
+
+        def done():
+            if self.screen is waiting:
+                if self._status("configfile").get("save_config_pending"):
+                    self._ask_save(["Save the new bed mesh?", "",
+                                    "Klipper restarts to save it."],
+                                   "SAVE_CONFIG", self._show_mesh)
+                else:
+                    self._show_mesh()
+        home = "" if self._homed() else "G28\n"
+        self._run(home + "BED_MESH_CALIBRATE", done)
+
+    def _show_stats(self):
+        screen = self._info_page("stats", "stats", ["Loading..."])
+
+        def done(totals):
+            if self.screen is not screen:
+                return
+            if not totals:
+                self._info_page("stats", "stats", ["No statistics available."])
+                return
+            hours = totals.get("total_print_time", 0) / 3600.
+            longest = totals.get("longest_print", 0) / 3600.
+            meters = totals.get("total_filament_used", 0) / 1000.
+            self._info_page("stats", "stats", [
+                "Prints", "  %d" % totals.get("total_jobs", 0), "",
+                "Print time", "  %.1f hours" % hours, "",
+                "Longest print", "  %.1f hours" % longest, "",
+                "Filament used", "  %.1f m" % meters])
+        self._background(lambda: self._fetch(
+            "/server/history/totals")["job_totals"], done)
+
+    def _show_system(self):
+        self.pd.get_additional_values()
+        version = str(self.printer.get_start_args().get("software_version", "?"))
+        address, wifi = network_info()
+        self._info_page("system", "info", [
+            "Creality Ender-3 V3 SE", "  Bed " + self.pd.MACHINE_SIZE, "",
+            "Klipper", "  " + version[:26], "",
+            "Network", "  " + socket.gethostname()[:26], "  " + address, "",
+            "Wi-Fi", "  " + wifi])
+
+    # ---- filament ----
+
+    def _menu_filament(self, back):
+        self.show(Screen("menu", "filament", "load", [
+            Row("back", "back", action=back),
+            Row("load", "load", action=lambda: self._filament_heat("load", back)),
+            Row("unload", "unload",
+                action=lambda: self._filament_heat("unload", back))]))
+
+    def _filament_heat(self, mode, back, temp=None):
+        def again():
+            self._menu_filament(back)
+        hot = self.pd.thermalManager["temp_hotend"][0]
+        if temp is None and hot["target"] < self.pd.EXTRUDE_MINTEMP:
+            rows = [Row("back", "back", action=again)]
+            for name, temps in self.presets:
+                rows.append(Row("preheat", name, note="%d" % temps[0],
+                                action=lambda t=temps[0]:
+                                self._filament_heat(mode, back, t)))
+            self.show(Screen("menu", "filament", "load", rows))
+            return
+
+        def cancel():
+            self._filament_cool()
+            again()
+        goal = temp or hot["target"]
+        if temp is not None:
+            self.filament_heat = True
+            self._run("M104 S%d" % temp)
+        screen = Screen("menu", "filament", "load",
+                        [Row("back", "cancel", action=cancel)], first_row=7)
+
+        def tick():
+            screen.lines = ["Heating the nozzle...", "",
+                            "  %d / %d" % (hot["celsius"], goal)]
+            if hot["celsius"] >= goal - 3 and hot["target"] >= goal - 3:
+                if mode == "load":
+                    self._filament_insert(back, cancel)
+                else:
+                    self._filament_move("unload", back)
+        screen.tick = tick
+        self.show(screen)
+        tick()
+
+    def _filament_cool(self):
+        """Only switch the heater off if this menu switched it on."""
+        if self.filament_heat and not self._job_active():
+            self._run("M104 S0")
+        self.filament_heat = False
+
+    def _filament_insert(self, back, cancel):
+        self.show(Screen("menu", "filament", "load", [
+            Row("load", "continue", action=lambda: self._filament_move("load", back)),
+            Row("back", "cancel", action=cancel)],
+            ["Push the filament in until", "it stops, then continue."], first_row=6))
+
+    def _filament_move(self, mode, back):
+        def split(length, speed):
+            moves = []
+            while abs(length) > .01:
+                part = max(-25., min(25., length))
+                moves.append("G1 E%.2f F%d" % (part, speed))
+                length -= part
+            return moves
+        if mode == "load":
+            text, moves = "Loading...", split(self.load_length, 300)
+        elif mode == "more":
+            text, moves = "Loading...", split(20., 300)
+        else:
+            text = "Unloading..."
+            moves = split(10., 300) + split(-self.unload_length - 10., 1500)
+        waiting = Screen("menu", "wait", "load", lines=[text])
+        self.show(waiting)
+
+        def finish():
+            self._filament_cool()
+            back()
+
+        def done():
+            if self.screen is not waiting:
+                return
+            if mode == "unload":
+                rows = [Row("load", "load",
+                            action=lambda: self._filament_heat("load", back)),
+                        Row("ok", "done", action=finish)]
+                lines = ["Pull the filament out."]
+            else:
+                rows = [Row("ok", "done", action=finish),
+                        Row("load", "more",
+                            action=lambda: self._filament_move("more", back))]
+                lines = ["Is the new color coming out", "clean?"]
+            self.show(Screen("menu", "filament", "load", rows, lines, first_row=6))
+        self._run("\n".join(["SAVE_GCODE_STATE NAME=_e3v3se_ui", "M83"] + moves + [
+            "RESTORE_GCODE_STATE NAME=_e3v3se_ui", "M400"]), done)
+
+    # ---- spools ----
+
+    def _menu_spools(self):
+        screen = Screen("menu", "spool", "spool", [
+            Row("back", "back", action=self._menu_settings)], ["Loading spools..."],
+            first_row=7)
+        self.show(screen)
+
+        def choose(spool_id):
+            def done(result):
+                self.spool_due = 0.
+                self.spool = None
+                self._poll_spool()
+                self._menu_settings()
+            self._background(lambda: self._fetch(
+                "/server/spoolman/spool_id", {"spool_id": spool_id}), done)
+
+        def loaded(spools):
+            if self.screen is not screen:
+                return
+            if not spools:
+                screen.lines = ["No spools found."]
+                self.show(screen)
+                return
+            active = self.spool["id"] if self.spool else None
+            spools.sort(key=lambda s: (s["id"] != active, -s["id"]))
+            rows = [Row("back", "back", action=self._menu_settings)]
+            for spool in spools:
+                filament = spool.get("filament") or {}
+                name = " ".join(t for t in (filament.get("material"),
+                                            filament.get("name")) if t)
+                left = spool.get("remaining_weight")
+                color = parse_color(filament.get("color_hex"))
+                rows.append(Row(
+                    "ok" if spool["id"] == active else "spool", text=name,
+                    note="" if left is None else "%dg" % left,
+                    swatch=None if color is None or spool["id"] == active
+                    else rgb(*color), action=lambda n=spool["id"]: choose(n)))
+            self.show(Screen("menu", "spool", "spool", rows))
+        self._background(lambda: self._fetch("/server/spoolman/proxy", {
+            "request_method": "GET", "path": "/v1/spool"}), loaded)
+
+    # ---- saving ----
+
+    def _ask_save(self, lines, script, back):
+        def save():
+            self.show(Screen("menu", "wait", "save", lines=[
+                "Saving...", "", "Klipper will restart."]))
+            self._run(script)
+        self.show(Screen("menu", "save", "save", [
+            Row("back", "later", action=back),
+            Row("save", "savenow", action=save)], lines, first_row=6))
+
+    def _save_z(self):
+        offset = self._status("gcode_move")["homing_origin"][2]
+        if self._job_active():
+            self.save_z = offset
+            self.show_popup("You will be asked to save the Z offset when the "
+                            "print is finished.")
+        else:
+            self._ask_save_z(offset)
+
+    def _ask_save_z(self, offset):
+        if abs(offset) < 0.0005:
+            self.show_popup("Nothing to save: the Z offset is not changed.")
+            return
+        commands = self.gcode.ready_gcode_handlers
+        apply = "Z_OFFSET_APPLY_PROBE"
+        if apply not in commands and "Z_OFFSET_APPLY_ENDSTOP" in commands:
+            apply = "Z_OFFSET_APPLY_ENDSTOP"
+        self._ask_save(["Save this Z offset change?", "", "  %+.3f mm" % offset, "",
+                        "Klipper restarts to save it."],
+                       "SET_GCODE_OFFSET Z=%.3f\n%s\nSAVE_CONFIG" % (offset, apply),
+                       self.Goto_MainMenu)
+
+    # ---- skipping parts ----
+
+    def _parts(self):
+        return [o["name"] for o in self._status("exclude_object").get("objects", [])]
+
+    def _menu_skip(self):
+        parts, movie = self._parts(), self.movie[1]
+        known = movie and movie.owners and all(p in movie.names for p in parts)
+        if known:
+            screen = Screen("skip", "skip", "skip")
+            screen.parts = parts
+            self.show(screen)
+            return
+        rows = [Row("back", "back", action=self._menu_tune)]
+        for part in parts:
+            rows.append(Row("skip", text=part_name(part),
+                            action=lambda p=part: self._confirm_skip(p)))
+        self.show(Screen("menu", "skip", "skip", rows))
+
+    def _confirm_skip(self, part):
+        if part in self._status("exclude_object").get("excluded_objects", []):
+            return
+
+        def skip():
+            self._run("EXCLUDE_OBJECT NAME=%s" % part)
+            self._controls()
+        self.show(Screen("menu", "skip", "skip", [
+            Row("back", "back", action=self._menu_skip),
+            Row("skip", "skip", action=skip)],
+            textwrap.wrap(part_name(part), 28)[:3] + [
+                "", "Stop printing this part?", "This cannot be undone."],
+            first_row=6))
+
+    def _menu_tune(self):
+        def factor(name, command):
+            return Value(lambda: round(self._status("gcode_move")[name] * 100),
+                         lambda v: self._run(command % v), 1, 10, 10, 300, "%d%%")
+        fan = Value(lambda: round(self._status("fan").get("speed", 0) * 100),
+                    lambda v: self._run("M106 S%d" % round(v * 2.55)),
+                    1, 10, 0, 100, "%d%%")
+        rows = [
+            Row("back", "back", action=self._controls),
+            Row("speed", "speed", value=factor("speed_factor", "M220 S%d")),
+            Row("flow", "flow", value=factor("extrude_factor", "M221 S%d")),
+            Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
+            Row("bed", "bed", value=self._temp_value("bed")),
+            Row("fan", "fan", value=fan),
+            Row("z", "zoff", value=self._z_value()),
+            Row("save", "savez", action=self._save_z)]
+        if self.pd.status == "paused":
+            rows.append(Row("load", "filament", more=True, action=lambda: (
+                self._menu_filament(self._menu_tune))))
+        if len(self._parts()) > 1:
+            rows.append(Row("skip", "skip", more=True, action=self._menu_skip))
+        self.show(Screen("menu", "tune", "tune", rows))
+
+    def _menu_files(self, subdir=""):
+        self.subdir = subdir
+        card = self.printer.lookup_object("virtual_sdcard", None)
+        files = [f[0] for f in card.get_file_list(True)] if card else []
+        folders, names = set(), []
+        for path in files:
+            if path.startswith(subdir):
+                name, sep, rest = path[len(subdir):].partition("/")
+                if sep:
+                    folders.add(name)
+                else:
+                    names.append(name)
+        if subdir:
+            parent = subdir.rstrip("/").rpartition("/")[0]
+            parent = parent + "/" if parent else ""
+            rows = [Row("back", "back", action=lambda: self._menu_files(parent))]
+        else:
+            rows = [self._back(0)]
+        for name in sorted(folders, key=str.lower):
+            rows.append(Row("folder", text=name, more=True,
+                            action=lambda n=name: self._menu_files(subdir + n + "/")))
+        root = card.sdcard_dirname if card else ""
+
+        def age(name):
+            try:
+                return -os.path.getmtime(os.path.join(root, subdir + name))
+            except OSError:
+                return 0
+        for name in sorted(names, key=lambda n: (age(n), n.lower())):
+            rows.append(Row("print", text=os.path.splitext(name)[0],
+                            action=lambda n=name: self._menu_start(subdir + n)))
+        self.show(Screen("menu", "files", "folder", rows))
+        if not files:
+            self.screen.first_row = 6
+            self.screen.lines = ["No files found."]
+
+    def _menu_start(self, path):
+        def start():
+            self._run('SDCARD_PRINT_FILE FILENAME="%s"' % path)
+            self.show(Screen("menu", "wait", "print", lines=["Starting print..."]))
+        screen = Screen("start", "start", "print", [
+            Row("print", "start", action=start),
+            Row("back", "back", action=lambda: self._menu_files(self.subdir))])
+        self._movie(path)
+        screen.path, screen.info = path, self._file_info(path)
+        self.show(screen)
+
+    def _file_info(self, path):
+        try:
+            root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+            with open(os.path.join(root, path), "rb") as f:
+                text = f.read(65536)
+                size = f.seek(0, os.SEEK_END)
+                f.seek(max(0, size - 65536))
+                text = (text + b"\n" + f.read()).decode("utf-8", "ignore")
+        except Exception:
+            return {}
+        info = {}
+        match = re.search(r"estimated printing time \(normal mode\) *= *([^\n]+)", text)
+        if not match:
+            match = re.search(r"total estimated time: *([^\n;]+)", text)
+        if match:
+            info["time"] = short_time(match.group(1))
+            info["seconds"] = seconds(match.group(1))
+        else:
+            match = re.search(r"^;TIME:(\d+)", text, re.M)
+            if match:
+                info["time"] = hhmm(int(match.group(1)))
+                info["seconds"] = int(match.group(1))
+        match = re.search(r"^; *filament_type *= *([^\s;,]+)", text, re.M)
+        if match:
+            info["type"] = match.group(1).strip('"')[:5]
+        match = re.search(r"filament used \[g\] *= *([\d.]+)", text)
+        if match:
+            info["grams"] = float(match.group(1))
+        match = re.search(r"^; *layer_height *= *([\d.]+)", text, re.M | re.I)
+        if not match:
+            match = re.search(r"^;Layer height: *([\d.]+)", text, re.M)
+        if match:
+            info["layer"] = match.group(1) + " mm"
+        return info
+
+    def _menu_stop(self):
+        def stop():
+            self._run("CANCEL_PRINT")
+            self.show(Screen("menu", "wait", "stop", lines=["Stopping print..."]))
+        self.show(Screen("menu", "stop", "stop", [
+            Row("back", "keep", action=self.Goto_MainMenu),
+            Row("stop", "stop", action=stop)],
+            ["The print will be cancelled.", "This cannot be undone."],
+            first_row=6))
+
+    def show_popup(self, message=""):
+        if not message:
+            return
+        previous = self.screen
+        if previous.title == "message":
+            previous = previous.previous
+
+        def close():
+            if previous.title == "wait" and not self.homing:
+                self.Goto_MainMenu()
+            else:
+                previous.edit = None
+                self.show(previous)
+        lines = []
+        for part in ascii_text(message).split("\n"):
+            lines += textwrap.wrap(part, 28)
+        screen = Screen("menu", "message", "info", [Row("ok", "ok", action=close)],
+                        lines[:12], first_row=7)
+        screen.previous = previous
+        self._wake()
+        self.show(screen)
+
+    def _wake(self):
+        self.last_input = self._now()
+        if self.is_dimmed:
+            self.lcd.set_backlight_brightness(40)
+            self.is_dimmed = False
+
+    def cmd_M117(self, gcmd):
+        self.message = gcmd.get_raw_command_parameters() or None
+        self.refresh()
+
+    def cmd_ROTATE_TEST(self, gcmd):
+        if self._job_active():
+            raise gcmd.error("Not available while printing")
+        direction = gcmd.get_int("DIR", 1, minval=0, maxval=3)
+        self.show(Screen("rotate", "message", "info"))
+        for value in (0x34, 0x5A, 0xA5, direction):
+            self.lcd.byte(value)
+        self.lcd.send()
+        self.lcd.draw_rectangle(1, BLACK, 0, 0, 239, 239)
+        self.lcd.draw_rectangle(0, ORANGE, 4, 4, 235, 235)
+        self.lcd.draw_rectangle(1, ORANGE, 4, 4, 30, 30)
+        self._text(40, 40, "Rotation test DIR=%d" % direction)
+        self._image("t_main", 40, 80)
+        self._image("i_home", 40, 120)
+        if not direction:
+            self.Goto_MainMenu()
+
+    def _draw_rotate(self, s):
+        pass
+
+    # ---- manual probe (step logic comes from the original module) ----
+
+    def Goto_ManualProbe_Menu(self):
+        self.checkkey = self.ManualProbeProcess
+        self.show(Screen("probe", "probe", "z"))
+
+    def Draw_Manual_Probe_Menu(self, draw_static_elements=False, draw_error=False):
+        self.refresh()
+
+    # ---- input ----
+
+    def key_event(self, key, eventtime):
+        self.marquee = 0
+        asleep = self.is_dimmed
+        self._wake()
+        try:
+            if asleep:
+                if self.screen.kind == "saver":
+                    self.Goto_MainMenu()
+                return
+            if self.checkkey in (self.ManualProbeProcess, self.IconFinder):
+                super().key_event(key, eventtime)
+            elif key == "click":
+                self._click()
+            elif key in ("up", "fast_up"):
+                self._turn(-1, key == "fast_up")
+            elif key in ("down", "fast_down"):
+                self._turn(1, key == "fast_down")
+        except self.printer.command_error as e:
+            self.show_popup(str(e))
+        except Exception:
+            logging.exception("e3v3se_ui: input failed")
+
+    def _turn(self, direction, fast):
+        s = self.screen
+        if s.kind == "view":
+            self._switch("print")
+            return
+        if s.kind == "done":
+            self._switch("again")
+            return
+        if s.kind == "graph":
+            return
+        if s.scrub is not None:
+            last = len(self.movie[1].layers) - 1
+            s.scrub = max(0, min(last, s.scrub + direction * (10 if fast else 1)))
+            self.refresh()
+            return
+        if s.edit is not None:
+            value = s.rows[s.sel].value
+            step = value.fast if fast else value.step
+            s.edit = min(value.high, max(value.low, s.edit + direction * step))
+            if value.live:
+                value.apply(s.edit)
+        else:
+            count = {"home": 6, "print": 3, "again": 2}.get(s.kind, len(s.rows))
+            if s.kind == "skip":
+                count = len(s.parts) + 1
+            elif s.kind == "start" and self.movie[0] == s.path and self.movie[1]:
+                count = 3
+            s.sel = max(0, min(count - 1, s.sel + direction))
+        self.refresh()
+
+    def _click(self):
+        s = self.screen
+        if s.kind == "home":
+            (self._menu_files, self._menu_preheat, self._menu_move,
+             self._menu_macros, self._menu_settings, self._menu_info)[s.sel]()
+        elif s.kind == "view":
+            self._switch("print")
+        elif s.kind == "done":
+            self._switch("again")
+        elif s.kind == "again":
+            if s.sel == 0:
+                self._menu_start(s.path)
+            else:
+                self.Goto_MainMenu()
+        elif s.kind == "start" and s.sel == 2:
+            s.scrub = None if s.scrub is not None else (
+                len(self.movie[1].layers) // 2)
+        elif s.kind == "skip":
+            if s.sel < len(s.parts):
+                self._confirm_skip(s.parts[s.sel])
+            else:
+                self._menu_tune()
+        elif s.kind == "print":
+            if s.sel == 0:
+                self._menu_tune()
+            elif s.sel == 1:
+                self._run("RESUME" if self.pd.status == "paused" else "PAUSE")
+            else:
+                self._menu_stop()
+        elif s.kind == "rotate":
+            for value in (0x34, 0x5A, 0xA5, 0):
+                self.lcd.byte(value)
+            frame = bytes(self.lcd.data_frame)
+            self.lcd.data_frame = self.lcd.data_frame_head
+            self.Goto_MainMenu()
+            self.lcd.queue.appendleft(frame)
+            return
+        elif s.rows:
+            row = s.rows[s.sel]
+            if s.edit is not None:
+                result, s.edit = s.edit, None
+                if not row.value.live:
+                    row.value.apply(result)
+            elif row.value is not None:
+                s.edit = min(row.value.high, max(row.value.low, row.value.get()))
+            elif row.action is not None:
+                row.action()
+        self.refresh()
+
+    # ---- periodic update ----
+
+    def EachMomentUpdate(self, eventtime):
+        try:
+            self._tick()
+        except Exception:
+            logging.exception("e3v3se_ui: update failed")
+        return eventtime + self._update_interval
+
+    def _tick(self):
+        self.pd.update_variable()
+        status, last = self.pd.status, self.last_status
+        if not self.started:
+            self.started = True
+            self.last_status = status
+            self.Goto_MainMenu()
+        elif status != last:
+            self.last_status = status
+            self._wake()
+            if status == "printing" and last != "paused":
+                self.progress = 0
+                self.Goto_MainMenu()
+            elif status == "complete":
+                self._show_done()
+            elif status == "error":
+                self.Goto_MainMenu()
+                self.show_popup(self._status("print_stats").get("message")
+                                or "Print failed.")
+            elif status in ("cancelled", "standby"):
+                self.Goto_MainMenu()
+        if self.is_manual_probe_active():
+            if self.checkkey != self.ManualProbeProcess:
+                self.Goto_ManualProbe_Menu()
+        elif self.checkkey == self.ManualProbeProcess:
+            self.Goto_MainMenu()
+        if self.screen.kind == "print" and status == "printing" and (
+                self._now() - self.last_input > CONTROLS_TIMEOUT):
+            self._switch("view")
+        self._poll_spool()
+        self.ticks += 1
+        self.marquee += 1
+        if self.ticks % 4 == 1:
+            self.history.append((
+                self.pd.thermalManager["temp_hotend"][0]["celsius"],
+                self.pd.thermalManager["temp_bed"]["celsius"]))
+        if self.screen.tick is not None:
+            self.screen.tick()
+        idle = self._now() - self.last_input
+        if (self.dim_after and idle >= self.dim_after and not self.is_dimmed
+                and status != "printing" and self.checkkey == self.MainMenu
+                and self.screen.title != "wait"):
+            self.lcd.set_backlight_brightness(5)
+            self.is_dimmed = True
+            if self.screensaver and not self._job_active():
+                self.show(Screen("saver", "main", "home"))
+        if self.checkkey != self.IconFinder:
+            self.refresh()
+
+    def _show_done(self):
+        screen = Screen("done", "done", "ok")
+        screen.path = self._status("print_stats").get("filename")
+        self.show(screen)
+
+
+def load_config(config):
+    ui = E3v3seUI(config)
+    config.get_printer().add_object("e3v3se_display", ui)
+    return ui

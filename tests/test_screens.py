@@ -1,0 +1,283 @@
+"""Run the real module against a fake printer and an emulated display.
+
+The emulator decodes the bytes the module sends and uses the pictures of the
+built firmware. Environment: TJC_TOOLS, KLIPPER (checkout of the display fork),
+ACCENT (orange or green). Run tools/build.py with a stock file first.
+Screenshots end up in build/screens-<accent>/.
+"""
+import threading,http.server,json,sys,os,heapq,struct,subprocess,shutil,time as T
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));os.chdir(ROOT)
+R=os.environ['TJC_TOOLS'];K=os.environ['KLIPPER']+'/klippy'
+[shutil.copy('klipper/'+n,K+'/extras/') for n in('e3v3se_ui.py','e3v3se_layers.py')];sys.path[:0]=[K,R]
+T.sleep=lambda s:None
+import logging;errs=[]
+class H(logging.Handler):
+    def emit(s,r): errs.append(r.getMessage()+' '+(str(r.exc_info[1]) if r.exc_info else ''))
+logging.getLogger().addHandler(H())
+from PIL import Image,ImageDraw,ImageFont
+ACC=os.environ.get('ACCENT','orange');DEC=f'{ROOT}/build/{ACC}/decoded'
+shutil.rmtree(DEC,ignore_errors=True);subprocess.run([sys.executable,R+'/extract_all.py','-f',f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft','-o',DEC],check=True,stdout=subprocess.DEVNULL)
+import glob,re
+IM={int(re.search(r'id(\d+)',f)[1]):f for f in glob.glob(DEC+'/*.png')}
+BASE={0:1,4:382,6:582,9:782,12:982,15:1182,17:1382,27:2382}
+F=ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',13.33)
+c565=lambda v:((v>>11)<<3,((v>>5)&63)<<2,(v&31)<<3)
+class Panel:
+    def __init__(s):s.i=Image.new('RGB',(240,320),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
+    def feed(s,b):
+        s.b+=bytes(b)
+        while b'\xcc\x33\xc3\x3c' in s.b:
+            f,s.b=s.b.split(b'\xcc\x33\xc3\x3c',1);assert f[0]==0xAA,f;s.cmd(f[1:]);s.n+=1
+    def cmd(s,f):
+        o=f[0]
+        if o==0x40: s.fg,s.bg=struct.unpack('>2H',f[1:5])
+        elif o==0x34: s.rot=f[3]
+        elif o in(0x59,0x5B,0x5C):
+            assert len(f)==9;c=s.fg;x0,y0,x1,y1=struct.unpack('>4H',f[1:9]);assert x0<=x1<240 and y0<=y1<320,(x0,y0,x1,y1)
+            s.d.rectangle((x0,y0,x1,y1),fill=c565(c) if o==0x5B else None,outline=c565(c))
+        elif o==0x97:
+            x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
+        elif o==0x98:
+            x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=240,(x,t)
+            s.d.rectangle((x,y,x+8*len(t)-1,y+15),fill=c565(bg))
+            for n,ch in enumerate(t):s.d.text((x+8*n+4,y+12),ch,c565(fg),F,anchor='ms')
+        elif o in(0x5F,):pass
+        else: raise Exception(hex(o))
+P=Panel()
+class HS(http.server.BaseHTTPRequestHandler):
+    def log_message(s,*a):pass
+    def out(s,o):
+        b=json.dumps({'result':o}).encode();s.send_response(200);s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
+    def do_GET(s):
+        if s.path=='/server/history/totals':return s.out({'job_totals':{'total_jobs':128,'total_time':9e5,'total_print_time':734400.,'total_filament_used':912345.,'longest_job':9e4,'longest_print':61200.}})
+        assert s.path=='/server/spoolman/status';s.out({'spoolman_connected':True,'pending_reports':[],'spool_id':SID[0]})
+    def do_POST(s):
+        q=json.loads(s.rfile.read(int(s.headers['Content-Length'])))
+        if s.path=='/server/spoolman/spool_id':SID[0]=q['spool_id'];return s.out(q)
+        if q=={'request_method':'GET','path':'/v1/spool'}:return s.out(SP)
+        assert q=={'request_method':'GET','path':'/v1/spool/%d'%SID[0]};s.out(dict(SP[SID[0]-1],remaining_weight=LEFT[0]))
+LEFT=[640.4];SID=[2]
+SP=[{'id':n+1,'remaining_weight':w,'filament':{'name':a,'material':m,'color_hex':c}} for n,(a,m,c,w) in enumerate([('Signal Red','PETG','D21E1E',812.),('Galaxy Black','PLA',None,640.4),('Sky Blue','PLA','2F8FE0',233.),('Jet Black','PETG','101010',950.),('Very long filament name here','PLA','F2F2F2',55.)])]
+hs=http.server.HTTPServer(('127.0.0.1',7199),HS);ht=threading.Thread(target=hs.serve_forever,daemon=True);ht.keep=1;ht.start()
+class Reactor:
+    NOW=0.;NEVER=9e15
+    def __init__(s):s.t=0.;s.tm=[]
+    def monotonic(s):return s.t
+    def register_timer(s,cb,w=9e15):h=[w,cb];s.tm.append(h);return h
+    def update_timer(s,h,w):h[0]=w
+    def register_callback(s,cb,w=0.):
+        def one(e):cb(e);return s.NEVER
+        s.register_timer(one,w)
+    register_async_callback=register_callback
+    def mutex(s):return None
+    def run(s,d):
+        end=s.t+d
+        while 1:
+            for th in threading.enumerate():
+                if th is not threading.main_thread() and not getattr(th,'keep',0):th.join()
+            h=min(s.tm,key=lambda h:h[0])
+            if h[0]>end:break
+            s.t=max(s.t,h[0]);h[0]=s.NEVER;w=h[1](s.t)
+            if h[0]==s.NEVER:h[0]=w if w is not None else s.NEVER
+        s.t=end
+class Err(Exception):pass
+class O:
+    def __init__(s,**k):s.__dict__.update(k)
+class Stat:
+    def __init__(s,**k):s.s=k
+    def get_status(s,e=None):return s.s
+RE=Reactor();log=[]
+gm=Stat(homing_origin=[0,0,-0.05,0],extrude_factor=1.,absolute_coordinates=True,absolute_extrude=True,speed=50,speed_factor=1.,gcode_position=[110.,110.,10.,0.])
+bed=Stat(temperature=23.4,target=0.);bed.heater=O(max_temp=100)
+ex=Stat(temperature=24.2,target=0.,can_extrude=False);ex.get_heater=lambda:O(max_temp=300)
+ps=Stat(filename='',state='standby',print_duration=0.,message='')
+sd=Stat(progress=0.,is_active=False,file_size=0);sd.sdcard_dirname='/tmp/e3v3se-ui-test'
+shutil.rmtree('/tmp/e3v3se-ui-test',ignore_errors=True);os.makedirs('/tmp/e3v3se-ui-test/parts')
+import base64
+for k in(1,2,3,4):shutil.copy(R+f'/thumbnail_{k}.gcode',f'/tmp/e3v3se-ui-test/thumb{k}.gcode')
+for n in ['bracket_v2_PLA_2h22m','benchy_0.2mm_PLA','cable_clip_x12','fan_duct_v5_PETG','spool_holder_left','spool_holder_right','temp_tower_190_230','a_very_long_file_name_that_does_not_fit_on_screen','müller_größe','parts/gear','parts/axle']:
+    open(f'/tmp/e3v3se-ui-test/{n}.gcode','w').write('G28\n'*9+'; filament used [g] = 34.21\n; estimated printing time (normal mode) = 2h 22m 10s\n; layer_height = 0.2\n')
+sd.get_file_list=lambda x:sorted((os.path.relpath(os.path.join(r,f),'/tmp/e3v3se-ui-test'),1) for r,_,fs in os.walk('/tmp/e3v3se-ui-test') for f in fs)
+th=Stat(position=[0,0,0,0],homed_axes='',axis_minimum=[-1,-8,-3,0],axis_maximum=[230,230,250,0])
+mp=O(status={'is_active':False,'z_position':None})
+class G:
+    ready_gcode_handlers={'M117':1}
+    def register_command(s,*a,**k):pass
+    def run_script(s,x):
+        log.append(x)
+        if x=='BAD':raise Err('Unknown command:"BAD"')
+        m=re.match(r'M104 S(\d+)',x)
+        if m:ex.s['target']=float(m[1])
+        m=re.search(r'M140 S(\d+)',x)
+        if m:bed.s['target']=float(m[1])
+        if x=='G28':th.s['homed_axes']='xyz'
+        m=re.match(r'SET_GCODE_OFFSET Z=(\S+)',x)
+        if m:gm.s['homing_origin'][2]=float(m[1])
+        m=re.match(r'M220 S(\d+)',x)
+        if m:gm.s['speed_factor']=int(m[1])/100
+        if x.startswith('SDCARD'):ps.s.update(state='printing',filename='bracket_v2_PLA_2h22m.gcode');sd.s.update(file_size=9,is_active=True)
+        if x=='PAUSE':ps.s['state']='paused'
+        if 'BED_MESH_CALIBRATE' in x:
+            import math
+            BM.s.update(profile_name='default',probed_matrix=[[.12*math.sin(i*.9)+.05*j-.13 for i in range(5)] for j in range(5)]);ob['configfile'].s['save_config_pending']=True
+        m=re.match(r'EXCLUDE_OBJECT NAME=(\S+)',x)
+        if m:EO.s['excluded_objects'].append(m[1])
+        if x=='RESUME':ps.s['state']='printing'
+        if x=='CANCEL_PRINT':ps.s['state']='cancelled'
+    run_script_from_command=run_script
+EO=Stat(objects=[],excluded_objects=[],current_object=None);BM=Stat(profile_name='',mesh_min=(0,0),mesh_max=(0,0),probed_matrix=[[]],mesh_matrix=[[]],profiles={})
+ob=dict(exclude_object=EO,bed_mesh=BM,gcode=G(),gcode_move=gm,heater_bed=bed,extruder=ex,fan=Stat(speed=0.),print_stats=ps,virtual_sdcard=sd,toolhead=th,configfile=Stat(config={}),manual_probe=mp,display_status=Stat(message=None))
+ob['display_status'].message=None
+import extras.e3v3se_display as ED
+class Br:
+    def __init__(s,c):s.level=0.;s.t=0.;s.peak=0
+    def register_callback(s,c):pass
+    def write(s,b):
+        s.level=max(0,s.level-(RE.t-s.t)*11520);s.t=RE.t;s.level+=len(b);s.peak=max(s.peak,s.level);assert len(b)<=57;assert s.level<=192;P.feed(b)
+ED.E3V3SEPrinterSerialBridge=Br;ED.E3V3SEMenuKeys=lambda *a:None
+class Pr:
+    command_error=Err
+    def get_reactor(s):return RE
+    def lookup_object(s,n,default=0):
+        if n not in ob and default==0:raise Err(n)
+        return ob.get(n,default)
+    def add_object(s,n,o):ob[n]=o
+    def register_event_handler(s,*a):pass
+    def get_start_args(s):return {'software_version':'v0.12.0-450-g0f707cd'}
+    def get_state_message(s):return 'x'
+class C:
+    def __init__(s,n='e3v3se_ui',v={}):s.n=n;s.v=v
+    def get_printer(s):return Pr()
+    def get_name(s):return s.n
+    def getboolean(s,k,d=None):return d
+    def get(s,k,d=None):return 'http://127.0.0.1:7199' if k=='moonraker_url' else s.v.get(k,d)
+    def getint(s,k,d=None,minval=None):return d
+    def getchoice(s,k,ch,d=None):return ch[ACC]
+    def getfloat(s,k,d=None,above=None):return float(os.environ.get('ZOOM',d))
+    def getintlist(s,k,d=None,count=None):return d
+    def getsection(s,n):return O(getfloat=lambda k,d,note_valid=0:{'position_min':-3.,'position_max':250.}[k])
+import extras.e3v3se_ui as U
+ui=U.load_config(C());shots=[]
+def snap(n):shots.append((n,P.i.copy()))
+def key(*ks,w=.4):
+    for k in ks:ui.key_event(k,RE.t);RE.run(w)
+D='down';CL='click'
+def top():return ui.screen.title
+tb={}
+ui.handle_ready();RE.run(4);snap('Home')
+key(CL);snap('Files');assert top()=='files'
+key(*[D]*10);snap('Files scrolled');key(*['up']*12);key(D,CL);snap('Subfolder');key(CL);assert ui.subdir==''
+names=[r.text for r in ui.screen.rows];key(*[D]*names.index('bracket_v2_PLA_2h22m'));key(CL);snap('Start print')
+key(D,CL);key(CL);assert top()=='main'
+key(D,CL);key(D);snap('Preheat');key(CL);assert ex.s['target']==200 and bed.s['target']==60,log
+key(D,D,D,CL,'fast_down',D);snap('Editing nozzle');key(CL);assert ex.s['target']==211,ex.s
+key(*['up']*9);key(CL);key(D);key(CL)
+key(D,D,CL,D,CL);snap('Not homed');assert top()=='message';key(CL);assert top()=='move'
+key('up',CL);assert log[-1]=='G28';RE.run(1);assert top()=='move'
+key(D,CL,'fast_down',CL);snap('Move');assert 'G1 X120.00 F5000' in log[-1]
+key(D,D,D,CL,D,CL);assert top()=='message';key(CL)
+key(*['up']*9);key(CL);ui.custom_macros[:]=[];key(D,CL);snap('No macros');key(CL)
+C1=C('e3v3se_display MACRO1',{'gcode':'LOAD_FILAMENT','label':'Load filament'});ED.load_config_prefix(C1);ED.load_config_prefix(C('e3v3se_display MACRO2',{'gcode':'BAD','label':'Clean nozzle'}))
+key(CL,D);snap('Macros');key(CL);assert log[-1]=='LOAD_FILAMENT';key(D,CL);snap('Error');key(CL,'up','up',CL)
+key(D,CL,D,D,D);snap('Settings');key(CL,'fast_down','fast_down','up',CL);assert abs(gm.s['homing_origin'][2]-(-0.02))<1e-6,gm.s
+key(*[D]*4);key(CL);snap('Info');key(CL)
+ob['gcode'].run_script('SDCARD_PRINT_FILE');ex.s.update(temperature=215.,target=215.);bed.s.update(temperature=60.,target=60.)
+RE.run(2);sd.s['progress']=.42;ps.s['print_duration']=58*60.;RE.run(2);assert ui.screen.kind=='view';snap('Printing');key(CL);assert ui.screen.kind=='print'
+key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
+key('up',CL);key(CL);RE.run(1.5);snap('Paused');key(CL);RE.run(1.5);assert ps.s['state']=='printing'
+key(D,CL);snap('Stop print');key(CL);assert top()=='printing'
+sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(2);snap('Print done');key(CL);assert ui.screen.kind=='again';key(CL);assert ui.screen.kind=='home'
+ps.s['state']='printing';RE.run(2);key(D,D,CL,D,CL);RE.run(2);assert ps.s['state']=='cancelled' and top()=='main'
+mp.status={'is_active':True,'z_position':5.};RE.run(2);key(D);assert log[-1]=='TESTZ Z=-1.0';key(CL);snap('Z calibration');key('long_click');mp.status={'is_active':False};RE.run(2)
+assert log.count('ACCEPT')==1
+key(CL);ns=[r.text for r in ui.screen.rows];key(*[D]*ns.index('thumb3'));key(CL);t0=RE.t
+while ui.lcd.running:RE.run(.05)
+print('start screen draw %.1fs'%(RE.t-t0));snap('Start + model');LEFT[0]=1.;RE.run(35);snap('Low spool');LEFT[0]=640.;key(D);snap('Back selected');key(CL);assert top()=='files';ns=[r.text for r in ui.screen.rows];key(*[D]*ns.index('benchy_0.2mm_PLA'));key(CL);RE.run(2);snap('Start, no thumbnail');key(D,CL);RE.run(35)
+def job(f,p):
+    ps.s.update(state='printing',filename=f+'.gcode',print_duration=p*7200.);sd.s.update(file_size=os.path.getsize('/tmp/e3v3se-ui-test/'+f+'.gcode'),file_position=int(p*os.path.getsize('/tmp/e3v3se-ui-test/'+f+'.gcode')),progress=p);t0=RE.t;RE.run(1.2)
+    while ui.lcd.running:RE.run(.05)
+    print(f,p,'%.1fs'%(RE.t-t0))
+job('thumb3',.0);assert ui.movie[1],ui.movie;snap('0%');job('thumb3',.26);snap('26%');job('thumb3',.6);a=P.i.copy();snap('60%')
+key(CL);assert ui.screen.kind=='print';assert all(a.getpixel((x,291))==a.getpixel((20,291))!=(0,0,0) for x in range(240));m0=P.n;RE.run(.2);snap('After a click');RE.run(20);assert ui.screen.kind=='view'
+box=(0,30,240,196);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
+assert eq(),'incremental and full redraw differ'
+key(D);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';key(CL);assert ui.screen.kind=='print'
+key(CL);RE.run(40);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused');key(CL);RE.run(25);assert ui.screen.kind=='view' and eq()
+ps.s['state']='cancelled';RE.run(2);job('thumb2',.6);snap('60% (2)');ps.s['state']='cancelled';RE.run(2);job('thumb4',.3);snap('30%')
+ts=[]
+for m in range(30,60):
+    t0=RE.t;job('thumb4',m/100);ts.append(RE.t-t0-1.2)
+print('1%% steps: avg %.1fs max %.1fs'%(sum(ts)/30,max(ts)));snap('59%')
+b=P.i.copy();ui.show(ui._base_screen());RE.run(15);assert list(P.i.getdata())==list(b.getdata()),'layer steps differ from full redraw'
+ps.s['state']='cancelled';RE.run(2);job('thumb1',.5);snap('50%')
+ps.s['state']='cancelled';RE.run(2);job('benchy_0.2mm_PLA',.42);snap('No thumbnail');ob['display_status'].message='Layer 12/80';RE.run(2);snap('M117');ob['display_status'].message=None
+ps.s['state']='cancelled';RE.run(3)
+G.get_int=lambda s,k,d,minval=0,maxval=0:d
+ui.cmd_ROTATE_TEST(G());RE.run(1);assert P.rot==1;snap('Rotate test');key(CL);RE.run(1);assert P.rot==0 and top()=='main'
+eqd=lambda:not ui.lcd.art and ui.lcd.queue is not None
+job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert ui.screen.kind=='done';snap('Done + model');key(D);assert ui.screen.kind=='again' and eqd();snap('Done, options');key('up');snap('Print again');key(CL);assert ui.screen.kind=='start' and ui.screen.path=='thumb3.gcode';key(D,CL);key('up','up',CL)
+ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.3);job('thumb2',.6);snap('Thumb fallback');key(CL);RE.run(1);snap('Fallback, click');ps.s['state']='cancelled';RE.run(2);ui.movie=('thumb2.gcode',False);ui._menu_start('thumb2.gcode');RE.run(8);snap('Fallback, start');ui.Goto_MainMenu();RE.run(1)
+
+# ---- new features ----
+def go(*labels):
+    for l in labels:
+        rows=ui.screen.rows;n=[(x.label or x.text) for x in rows].index(l)
+        while ui.screen.sel<n:key(D,w=.1)
+        while ui.screen.sel>n:key('up',w=.1)
+        RE.run(.4);key(CL)
+def home(n):
+    ui.Goto_MainMenu();RE.run(.5);assert ui.screen.kind=='home',ui.screen.kind;key(*[D]*n,w=.1);key(CL)
+ps.s['state']='standby';ex.s.update(temperature=24.,target=0.);RE.run(2)
+home(5);snap('Info menu')
+go('stats');RE.run(1);snap('Statistics');assert '  128' in ui.screen.lines;key(CL)
+go('system');snap('System');key(CL)
+import math
+ui.history.clear()
+for k in range(112):ui.history.append((min(215,24+k*6) if k<60 else 215+3*math.sin(k/3)*(k<75),min(60,23+k*1.1)))
+ex.s.update(temperature=215.,target=215.);bed.s.update(temperature=60.,target=60.);RE.run(2)
+go('graph');RE.run(9);snap('Temperatures');g1=P.i.crop((0,50,240,196)).copy()
+RE.run(30);assert not ui.lcd.art;key(CL);assert top()=='info'
+go('graph');a1=None;RE.run(9)
+ui.drawn_check=1;b1=P.i.crop((0,53,240,195)).copy();ui.show(ui.screen);RE.run(3.2);assert ui.screen.kind=='graph';key(CL)
+go('mesh');RE.run(1);snap('No mesh');key('up');assert ui.screen.sel==0;key(CL);RE.run(1);assert top()=='save',top();snap('Save mesh?');key(CL);assert ui.screen.kind=='mesh'
+t0=RE.t
+while ui.lcd.running:RE.run(.05)
+print('mesh draw %.1fs'%(RE.t-t0));snap('Bed mesh');key(CL)
+assert top()=='info'
+n0=len(log);home(4);go('spool');RE.run(1);snap('Choose spool')
+key(D,D);RE.run(4);snap('Long name scrolls');assert ui.screen.rows[ui.screen.sel].text.startswith('PLA Very')
+names=[x.text for x in ui.screen.rows];key(*[D]*(names.index('PLA Sky Blue')-ui.screen.sel));key(CL);RE.run(2);assert SID[0]==3 and ui.spool['id']==3,ui.spool;assert top()=='settings'
+gm.s['homing_origin'][2]=0.;go('savez');assert top()=='message';snap('Nothing to save');key(CL)
+gm.s['homing_origin'][2]=-.045;go('savez');snap('Save Z offset?');go('savenow');RE.run(.5);assert log[-1]=='SET_GCODE_OFFSET Z=-0.045\nZ_OFFSET_APPLY_PROBE\nSAVE_CONFIG',log[-1]
+ui.Goto_MainMenu();ex.s.update(temperature=24.,target=0.);RE.run(1)
+home(1);snap('Preheat + filament');go('filament');snap('Filament');go('load');snap('Load: material');go('pla');assert log[-1]=='M104 S200';ex.s['temperature']=120.;RE.run(2);snap('Load: heating')
+ex.s['temperature']=199.;RE.run(2);snap('Load: insert');go('continue');RE.run(.5);snap('Load: check');s=log[-1];assert s.count('G1 E25.00 F300')==2 and 'G1 E10.00 F300' in s and s.endswith('M400'),s
+go('more');RE.run(.5);assert 'G1 E20.00' in log[-1];go('done');assert log[-1]=='M104 S0' and top()=='preheat'
+ex.s.update(target=200.);RE.run(1.2);go('filament','unload');RE.run(1.5);s=log[-1];assert s.count('E-25.00')==2 and 'E-20.00' in s,s;n1=len(log);snap('Unload: done');go('done');assert 'M104 S0' not in log[n1:],'must keep own preheat';ex.s.update(target=0.);RE.run(1)
+# blue spool, layers on the start screen
+ui._menu_start('thumb3.gcode');RE.run(8);snap('Spool colour');key(D,D);snap('Layers selected');key(CL);key(*['up']*3);RE.run(5);snap('Scrolling layers');assert ui.screen.scrub==76//2-3
+key(CL);RE.run(5);assert ui.screen.scrub is None;key('up');key(CL);assert top()=='files'
+# skipping parts
+shutil.copy('tests/data/parts.gcode','/tmp/e3v3se-ui-test/parts5.gcode')
+EO.s['objects']=[{'name':f'PART_{k}.STL_ID_{k-1}_COPY_0'} for k in range(1,6)]
+SID[0]=2;RE.run(35);ex.s.update(temperature=215.,target=215.);job('parts5',.5);assert ui.movie[1].names==[o['name'] for o in EO.s['objects']];RE.run(2);snap('Five parts')
+key(CL);key('up');key(CL);assert top()=='tune';snap('Tune, more rows');go('skip');RE.run(3);assert ui.screen.kind=='skip';snap('Skip: part 1');key(D,D);RE.run(2);snap('Skip: part 3');key(CL);snap('Skip: confirm');go('skip');RE.run(1);assert EO.s['excluded_objects']==['PART_3.STL_ID_2_COPY_0'];assert ui.screen.kind=='print'
+key('up',CL);go('skip');key(D,D);RE.run(3);snap('Skip: done');key(CL);assert ui.screen.kind=='skip';key(D,D,D);assert ui.screen.sel==5;key(CL);assert top()=='tune'
+go('savez');assert top()=='message';key(CL)
+key('up','up','up','up','up','up','up','up',CL)
+key(CL);RE.run(1.5);assert ps.s['state']=='paused';key('up',CL);assert 'filament' in [x.label for x in ui.screen.rows];snap('Tune when paused');go('filament');assert top()=='filament';go('back');assert top()=='tune';go('back')
+assert ui.screen.kind=='print';RE.run(400);assert ui.is_dimmed and ui.screen.kind=='print';key(D);assert not ui.is_dimmed;key(CL) if ui.screen.sel==1 else key('up',CL)
+RE.run(400);assert ps.s['state']=='printing' and not ui.is_dimmed,'must stay bright while printing'
+ps.s['state']='complete';RE.run(3);assert ui.screen.kind=='done';key(CL,CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
+ps.s['state']='standby';RE.run(2)
+# slicer estimate at 0%
+shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert ui._estimate(0.)[0]=='00:47',ui._estimate(0.);ps.s['state']='cancelled';RE.run(2)
+RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
+n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)
+q=RE.t;ui.Goto_MainMenu();
+while ui.lcd.running:RE.run(.01)
+print('full home redraw %.2fs'%(RE.t-q),'peak buffer',round(ui.lcd.serial.peak),'errors',len(errs),errs[:3])
+assert not errs,errs
+OUT=f'build/screens-{ACC}';shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)
+for n,(name,i) in enumerate(shots):i.save('%s/%02d %s.png'%(OUT,n,re.sub(r'[^A-Za-z0-9 %-]','',name)))
+print(len(shots),'screens OK')
