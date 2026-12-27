@@ -27,7 +27,8 @@ These pictures come from the simulator in `tests/`.
   [jpcurti's Klipper fork](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
   installed and its screen working
 - The stock display file `tjc.tft`. It belongs to Creality and is not included.
-- On your PC: Python 3, `pip install cairocffi pillow numpy`, the Open Sans font, and
+- On your PC: Python 3, `pip install cairocffi pillow numpy`, the variable Open Sans font
+  (set `OPEN_SANS` to its path if it is not found), and
   [eduard-sukharev's TJC tools](https://github.com/eduard-sukharev/TJC-firmware-reverse-engineering)
 
 ## 1. Display firmware
