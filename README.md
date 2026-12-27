@@ -5,6 +5,7 @@ look of Prusa's printers. It draws the model on the bed layer by layer while it
 prints, straight from the G-code.
 
 ![Printing](docs/printing.png)
+![Pages and pauses](docs/pages.png)
 ![Menus](docs/menus.png)
 ![Green](docs/green.png)
 
@@ -13,7 +14,9 @@ These pictures come from the simulator in `tests/`.
 ## Features
 
 - Model on the bed at its real place and size, cut open at the current layer
-- Scroll through the layers before printing
+- Scroll through the layers before printing, and pause before any of them
+- Turn the knob while printing for a temperature graph and live details
+- Heating, homing and bed mesh steps before the first line
 - Skip a single part of a print
 - Temperature graph, bed mesh map, print statistics
 - Guided filament loading and unloading

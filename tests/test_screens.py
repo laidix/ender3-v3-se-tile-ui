@@ -91,7 +91,7 @@ gm=Stat(homing_origin=[0,0,-0.05,0],extrude_factor=1.,absolute_coordinates=True,
 bed=Stat(temperature=23.4,target=0.);bed.heater=O(max_temp=100)
 ex=Stat(temperature=24.2,target=0.,can_extrude=False);ex.get_heater=lambda:O(max_temp=300)
 ps=Stat(filename='',state='standby',print_duration=0.,message='')
-sd=Stat(progress=0.,is_active=False,file_size=0);sd.sdcard_dirname='/tmp/e3v3se-ui-test'
+sd=Stat(progress=0.,is_active=False,file_size=0);sd.gcode=None;sd.sdcard_dirname='/tmp/e3v3se-ui-test'
 shutil.rmtree('/tmp/e3v3se-ui-test',ignore_errors=True);os.makedirs('/tmp/e3v3se-ui-test/parts')
 import base64
 for k in(1,2,3,4):shutil.copy(R+f'/thumbnail_{k}.gcode',f'/tmp/e3v3se-ui-test/thumb{k}.gcode')
@@ -128,6 +128,7 @@ class G:
 EO=Stat(objects=[],excluded_objects=[],current_object=None);BM=Stat(profile_name='',mesh_min=(0,0),mesh_max=(0,0),probed_matrix=[[]],mesh_matrix=[[]],profiles={})
 ob=dict(motion_report=Stat(live_velocity=183.4,live_extruder_velocity=4.8),exclude_object=EO,bed_mesh=BM,gcode=G(),gcode_move=gm,heater_bed=bed,extruder=ex,fan=Stat(speed=0.),print_stats=ps,virtual_sdcard=sd,toolhead=th,configfile=Stat(config={}),manual_probe=mp,display_status=Stat(message=None))
 ob['display_status'].message=None
+sd.gcode=ob['gcode'];sd.gcode.error=Err
 import extras.e3v3se_display as ED
 class Br:
     def __init__(s,c):s.level=0.;s.t=0.;s.peak=0
@@ -256,7 +257,10 @@ go('more');RE.run(.5);assert 'G1 E20.00' in log[-1];go('done');assert log[-1]=='
 ex.s.update(target=200.);RE.run(1.2);go('filament','unload');RE.run(1.5);s=log[-1];assert s.count('E-25.00')==2 and 'E-20.00' in s,s;n1=len(log);snap('Unload: done');go('done');assert 'M104 S0' not in log[n1:],'must keep own preheat';ex.s.update(target=0.);RE.run(1)
 # blue spool, layers on the start screen
 ui._menu_start('thumb3.gcode');RE.run(8);snap('Spool colour');key(D,D);snap('Layers selected');key(CL);key(*['up']*3);RE.run(5);snap('Scrolling layers');assert ui.screen.scrub==76//2-3
-key(CL);RE.run(5);assert ui.screen.scrub is None;key('up');key(CL);assert top()=='files'
+key(CL);snap('Layer menu');go('Pause before layer 36');RE.run(5);assert ui.screen.kind=='start' and ui.screen.scrub is None and list(ui._pauses('thumb3.gcode'))==[35];snap('Start with a pause')
+key(CL);key('up','up','up');key(CL);go('done');RE.run(3);ui._toggle_pause('thumb3.gcode',35);assert not ui._pauses('thumb3.gcode')
+while ui.screen.sel>1:key('up')
+key(CL);assert top()=='files'
 # skipping parts
 shutil.copy('tests/data/parts.gcode','/tmp/e3v3se-ui-test/parts5.gcode')
 EO.s['objects']=[{'name':f'PART_{k}.STL_ID_{k-1}_COPY_0'} for k in range(1,6)]
@@ -283,6 +287,14 @@ ps.s['state']='cancelled';RE.run(2)
 # getting ready
 ex.s.update(temperature=60.,target=200.);bed.s.update(temperature=60.,target=60.);th.s['homed_axes']='';BM.s['profile_name']=''
 job('thumb3',0.);ps.s['print_duration']=0.;RE.run(6);frame();snap('Getting ready');ex.s['temperature']=199.;th.s['homed_axes']='xyz';BM.s['profile_name']='default';RE.run(2);snap('Ready');ps.s['print_duration']=40.;RE.run(3);frame();snap('First lines');assert ('block','step',0) not in ui.drawn
+ps.s['state']='cancelled';RE.run(2)
+# pause at a layer of the running print
+job('thumb3',.3);RE.run(6);key(CL,'up',CL);go('Pause at a layer');RE.run(4);assert ui.screen.kind=='pick';snap('Pick a layer');now=ui.screen.first;key('up');assert ui.screen.scrub==now
+key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui._pauses('thumb3.gcode'))==[now+20] and ui.screen.kind=='print';snap('Pause marked');RE.run(25);assert ui.screen.kind=='view';frame();snap('Printing with a pause')
+sd.cmd_from_sd=True;sd.current_file=O(name='/tmp/e3v3se-ui-test/thumb3.gcode');n1=len(log)
+sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');assert log[n1:]==['G1 X1']
+sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
+RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert P.i.getpixel((235,105))==(0,0,0);ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)

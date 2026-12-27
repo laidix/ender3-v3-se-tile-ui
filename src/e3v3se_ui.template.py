@@ -486,6 +486,57 @@ class Screen:
         self.page = 0
 
 
+class PauseGate:
+    """Stands between the file reader and the G-code parser.
+
+    Runs PAUSE right before the first line of a chosen layer. That line is
+    not executed: the reader is told to read it again after the resume.
+    """
+
+    def __init__(self, card, on_pause):
+        self.card, self.gcode = card, card.gcode
+        self.on_pause = on_pause
+        self.path, self.targets = None, {}
+        card.gcode = self
+
+    def __getattr__(self, name):
+        return getattr(self.gcode, name)
+
+    def run_script(self, script):
+        if self.targets and self._due():
+            return
+        self.gcode.run_script(script)
+
+    def _due(self):
+        card = self.card
+        try:
+            if not card.cmd_from_sd or card.current_file is None:
+                return False
+            if card.current_file.name != self.path:
+                return False
+            passed = [n for n, at in self.targets.items() if at <= card.file_position]
+            if not passed:
+                return False
+            layer = max(passed)
+            late = card.file_position - self.targets[layer]
+            for n in passed:
+                del self.targets[n]
+            if late > 4096:
+                return False
+        except Exception:
+            logging.exception("e3v3se_ui: pause check failed")
+            self.targets = {}
+            return False
+        try:
+            self.gcode.run_script("PAUSE")
+        except self.gcode.error as e:
+            logging.warning("e3v3se_ui: could not pause: %s", e)
+            return False
+        card.next_file_position = card.file_position
+        self.on_pause(layer)
+        return True
+
+
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def __init__(self, config):
         super().__init__(config)
@@ -503,6 +554,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.ticks = 0
         self.save_z = None
         self.filament_heat = False
+        self.gate = None
+        self.paused_at = None
         self.marquee = 0
         self.presets = [
             (name, config.getintlist("preheat_" + name, default, count=2))
@@ -822,6 +875,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._set_page(0)
         self.screen.kind = kind
         self.screen.sel = 1
+        if self.drawn.pop("dots", None) is not None:
+            self.lcd.draw_rectangle(1, BLACK, 234, 104, 237, 127)
         self._clear_block()
         self.refresh()
 
@@ -848,6 +903,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         name = os.path.splitext(os.path.basename(path or ""))[0]
         if live:
             name = self._message_text() or name
+            if self.paused_at is not None and self.pd.status == "paused":
+                name = "Paused before layer %d" % (self.paused_at + 1)
         self._put("name", name, lambda: self._centered(36, name))
         movie = self._movie(path)
         thumb = None
@@ -920,18 +977,29 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._put(("block", "right"), (right, right_color),
                   lambda: self._text(120, 197, right, right_color))
 
-    def _draw_bar(self, percent):
+    def _draw_bar(self, percent, path=None):
+        """Progress bar; planned pauses of a file show as white marks."""
         self.lcd.draw_rectangle(1, PANEL, 8, 214, 231, 221)
         if percent:
             self.lcd.draw_rectangle(1, ORANGE, 8, 214,
                                     8 + 223 * percent // 100, 221)
+        for layer in self._pauses(path):
+            if self.screen.scrub is not None:
+                part = (layer + 1.) / len(self.movie[1].layers)
+            else:
+                part = self.gate.targets[layer] / float(max(
+                    1, os.path.getsize(self.gate.path)))
+            x = 8 + int(221 * min(1., part))
+            self.lcd.draw_rectangle(1, WHITE, x, 214, x + 1, 221)
 
     def _draw_percent(self, percent, caption, digits, note):
         def picture():
             self.lcd.draw_icon(True, PERCENT_LIB, PERCENT_BASE + percent, 146, 201)
             self.lcd.draw_rectangle(1, LINE, 0, 291, 239, 291)
-            self._draw_bar(percent)
-        if self._put(("block", "percent"), percent, picture):
+            self._draw_bar(percent, path)
+        path = self.pd.file_name if self._job_active() else None
+        marks = tuple(sorted(self._pauses(path)))
+        if self._put(("block", "percent"), (percent, marks), picture):
             self.drawn.pop(("block", "right"), None)
             self.drawn.pop(("block", "spool"), None)
         self._put(("block", "caption"), caption,
@@ -1050,7 +1118,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         percent, elapsed = self._job()
         self._draw_stage(s, self.pd.file_name, True)
         paused = self.pd.status == "paused"
-        self._put(("block", "bar"), percent, lambda: self._draw_bar(percent))
+        path = self.pd.file_name
+        self._put(("block", "bar"), (percent, tuple(sorted(self._pauses(path)))),
+                  lambda: self._draw_bar(percent, path))
         strip = "r_paused" if paused else "r_print"
         if self._put(("block", "strip"), strip, lambda: self._image(strip, 16, 225)):
             for n in range(3):
@@ -1063,7 +1133,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._draw_stage(s, s.path, False)
 
         def tiles():
-            self._draw_bar(0)
+            self._draw_bar(0, s.path)
             self._image("r_home1", 16, 225)
             self.lcd.draw_rectangle(1, BLACK, 80, 225, 239, 288)
             self.lcd.draw_rectangle(1, PANEL, 88, 225, 151, 288)
@@ -1091,13 +1161,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if s.scrub is not None:
             total = len(self.movie[1].layers)
             self._put(("block", "bar"), s.scrub, lambda: self._draw_bar(
-                100 * (s.scrub + 1) // total))
+                100 * (s.scrub + 1) // total, s.path))
             self._block_row("Layer %d" % (s.scrub + 1), "of %d" % total, ORANGE)
             return
         if self.drawn.pop(("block", "bar"), None) is not None:
-            self._draw_bar(0)
+            self._draw_bar(0, s.path)
+        pauses = len(self._pauses(s.path))
         self._block_row(("Print", "Back", "Show layers")[s.sel],
-                        "Not enough!" if short else info.get("layer", ""),
+                        "Not enough!" if short else
+                        "%d pause%s" % (pauses, "" if pauses == 1 else "s")
+                        if pauses else info.get("layer", ""),
                         ORANGE, ORANGE if short else GREY)
 
     def _paint(self, rects, thumb):
@@ -1740,6 +1813,81 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                        "SET_GCODE_OFFSET Z=%.3f\n%s\nSAVE_CONFIG" % (offset, apply),
                        self.Goto_MainMenu)
 
+    # ---- pausing at a layer ----
+
+    def _pauses(self, path):
+        """Layers (counted from 0) at which this file will pause."""
+        if self.gate is None or path is None:
+            return {}
+        root = self.gate.card.sdcard_dirname
+        if self.gate.path != os.path.join(root, path):
+            return {}
+        return self.gate.targets
+
+    def _toggle_pause(self, path, layer):
+        movie = self.movie[1]
+        if self.gate is None:
+            card = self.printer.lookup_object("virtual_sdcard")
+            self.gate = PauseGate(card, self._paused_by_gate)
+        full = os.path.join(self.gate.card.sdcard_dirname, path)
+        if self.gate.path != full:
+            self.gate.path, self.gate.targets = full, {}
+        if layer in self.gate.targets:
+            del self.gate.targets[layer]
+        else:
+            self.gate.targets[layer] = movie.layers[layer]
+
+    def _paused_by_gate(self, layer):
+        self.paused_at = layer
+
+    def _pick_layer(self):
+        """Choose a layer of the running print."""
+        path, movie = self.pd.file_name, self.movie[1]
+        if self.movie[0] != path or not movie:
+            self.show_popup("The layers of this file are not available.")
+            return
+        now = movie.find(self._status("virtual_sdcard").get("file_position", 0))[0]
+        if now + 2 >= len(movie.layers):
+            self.show_popup("The print is almost finished.")
+            return
+        screen = Screen("pick", "tune", "print")
+        screen.path, screen.first = path, now + 1
+        screen.scrub = now + 1
+        self.show(screen)
+
+    def _draw_pick(self, s):
+        self._draw_stage(s, s.path, False)
+        total, pauses = len(self.movie[1].layers), self._pauses(s.path)
+        back = s.scrub == s.first
+        chosen = s.scrub in pauses
+        self._put(("block", "bar"), (s.scrub, tuple(sorted(pauses))),
+                  lambda: self._draw_bar(100 * (s.scrub + 1) // total, s.path))
+        self._block_row("Back" if back else "Layer %d" % (s.scrub + 1),
+                        "of %d" % total, ORANGE)
+        hint = ("Turn to choose a layer" if back else
+                "Click: remove the pause" if chosen else "Click: pause before it")
+        self._put(("block", "hint"), hint, lambda: self._centered(236, hint, WHITE))
+        note = "%d planned" % len(pauses) if pauses else ""
+        self._put(("block", "note"), note, lambda: self._centered(262, note))
+
+    def _layer_menu(self, s):
+        """What to do with the layer found on the start screen."""
+        layer, planned = s.scrub, s.scrub in self._pauses(s.path)
+
+        def resume(scrub):
+            s.scrub = scrub
+            self.show(s)
+
+        def toggle():
+            self._toggle_pause(s.path, layer)
+            resume(None)
+        rows = [Row("back", "back", action=lambda: resume(layer))]
+        if layer > 0:
+            rows.append(Row("print", text="Remove this pause" if planned else
+                            "Pause before layer %d" % (layer + 1), action=toggle))
+        rows.append(Row("ok", "done", action=lambda: resume(None)))
+        self.show(Screen("menu", "start", "print", rows))
+
     # ---- skipping parts ----
 
     def _parts(self):
@@ -1792,6 +1940,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if self.pd.status == "paused":
             rows.append(Row("load", "filament", more=True, action=lambda: (
                 self._menu_filament(self._menu_tune))))
+        if self.movie[1] and self.movie[0] == self.pd.file_name:
+            rows.append(Row("print", text="Pause at a layer", more=True,
+                            action=self._pick_layer))
         if len(self._parts()) > 1:
             rows.append(Row("skip", "skip", more=True, action=self._menu_skip))
         self.show(Screen("menu", "tune", "tune", rows))
@@ -1987,7 +2138,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return
         if s.scrub is not None:
             last = len(self.movie[1].layers) - 1
-            s.scrub = max(0, min(last, s.scrub + direction * (10 if fast else 1)))
+            low = s.first if s.kind == "pick" else 0
+            s.scrub = max(low, min(last, s.scrub + direction * (10 if fast else 1)))
             self.refresh()
             return
         if s.edit is not None:
@@ -2020,8 +2172,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             else:
                 self.Goto_MainMenu()
         elif s.kind == "start" and s.sel == 2:
-            s.scrub = None if s.scrub is not None else (
-                len(self.movie[1].layers) // 2)
+            if s.scrub is None:
+                s.scrub = len(self.movie[1].layers) // 2
+            else:
+                self._layer_menu(s)
+        elif s.kind == "pick":
+            if s.scrub != s.first:
+                self._toggle_pause(s.path, s.scrub)
+            self._controls()
         elif s.kind == "skip":
             if s.sel < len(s.parts):
                 self._confirm_skip(s.parts[s.sel])
@@ -2073,9 +2231,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif status != last:
             self.last_status = status
             self._wake()
+            if status != "paused":
+                self.paused_at = None
+            if status in ("complete", "cancelled", "error") and self.gate:
+                self.gate.targets = {}
             if status == "printing" and last != "paused":
                 self.progress = 0
                 self.Goto_MainMenu()
+            elif status == "paused" and self.screen.kind == "view":
+                self._switch("print")
             elif status == "complete":
                 self._show_done()
             elif status == "error":
