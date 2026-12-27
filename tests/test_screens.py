@@ -126,7 +126,7 @@ class G:
         if x=='CANCEL_PRINT':ps.s['state']='cancelled'
     run_script_from_command=run_script
 EO=Stat(objects=[],excluded_objects=[],current_object=None);BM=Stat(profile_name='',mesh_min=(0,0),mesh_max=(0,0),probed_matrix=[[]],mesh_matrix=[[]],profiles={})
-ob=dict(exclude_object=EO,bed_mesh=BM,gcode=G(),gcode_move=gm,heater_bed=bed,extruder=ex,fan=Stat(speed=0.),print_stats=ps,virtual_sdcard=sd,toolhead=th,configfile=Stat(config={}),manual_probe=mp,display_status=Stat(message=None))
+ob=dict(motion_report=Stat(live_velocity=183.4,live_extruder_velocity=4.8),exclude_object=EO,bed_mesh=BM,gcode=G(),gcode_move=gm,heater_bed=bed,extruder=ex,fan=Stat(speed=0.),print_stats=ps,virtual_sdcard=sd,toolhead=th,configfile=Stat(config={}),manual_probe=mp,display_status=Stat(message=None))
 ob['display_status'].message=None
 import extras.e3v3se_display as ED
 class Br:
@@ -187,7 +187,7 @@ key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
 key('up',CL);key(CL);RE.run(1.5);snap('Paused');key(CL);RE.run(1.5);assert ps.s['state']=='printing'
 key(D,CL);snap('Stop print');key(CL);assert top()=='printing'
 sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(2);snap('Print done');key(CL);assert ui.screen.kind=='again';key(CL);assert ui.screen.kind=='home'
-ps.s['state']='printing';RE.run(2);key(D,D,CL,D,CL);RE.run(2);assert ps.s['state']=='cancelled' and top()=='main'
+ps.s['state']='printing';RE.run(2);key(CL,D,CL,D,CL);RE.run(2);assert ps.s['state']=='cancelled' and top()=='main'
 mp.status={'is_active':True,'z_position':5.};RE.run(2);key(D);assert log[-1]=='TESTZ Z=-1.0';key(CL);snap('Z calibration');key('long_click');mp.status={'is_active':False};RE.run(2)
 assert log.count('ACCEPT')==1
 key(CL);ns=[r.text for r in ui.screen.rows];key(*[D]*ns.index('thumb3'));key(CL);t0=RE.t
@@ -201,7 +201,7 @@ job('thumb3',.0);assert ui.movie[1],ui.movie;snap('0%');job('thumb3',.26);snap('
 key(CL);assert ui.screen.kind=='print';assert all(a.getpixel((x,291))==a.getpixel((20,291))!=(0,0,0) for x in range(240));m0=P.n;RE.run(.2);snap('After a click');RE.run(20);assert ui.screen.kind=='view'
 box=(0,30,240,196);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
 assert eq(),'incremental and full redraw differ'
-key(D);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';key(CL);assert ui.screen.kind=='print'
+key(CL);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';key(CL);assert ui.screen.kind=='print'
 key(CL);RE.run(40);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused');key(CL);RE.run(25);assert ui.screen.kind=='view' and eq()
 ps.s['state']='cancelled';RE.run(2);job('thumb2',.6);snap('60% (2)');ps.s['state']='cancelled';RE.run(2);job('thumb4',.3);snap('30%')
 ts=[]
@@ -272,6 +272,18 @@ ps.s['state']='complete';RE.run(3);assert ui.screen.kind=='done';key(CL,CL);asse
 ps.s['state']='standby';RE.run(2)
 # slicer estimate at 0%
 shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert ui._estimate(0.)[0]=='00:47',ui._estimate(0.);ps.s['state']='cancelled';RE.run(2)
+# pages of the print view
+def frame():
+    while ui.lcd.running:RE.run(.05)
+    return P.i.copy()
+ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2 temperatures');key(D);RE.run(1);snap('Page 3 details');key(D);assert ui.screen.page==2
+key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,34,240,290);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
+key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from page 3');RE.run(20);assert ui.screen.kind=='view'
+ps.s['state']='cancelled';RE.run(2)
+# getting ready
+ex.s.update(temperature=60.,target=200.);bed.s.update(temperature=60.,target=60.);th.s['homed_axes']='';BM.s['profile_name']=''
+job('thumb3',0.);ps.s['print_duration']=0.;RE.run(6);frame();snap('Getting ready');ex.s['temperature']=199.;th.s['homed_axes']='xyz';BM.s['profile_name']='default';RE.run(2);snap('Ready');ps.s['print_duration']=40.;RE.run(3);frame();snap('First lines');assert ('block','step',0) not in ui.drawn
+ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)
 q=RE.t;ui.Goto_MainMenu();

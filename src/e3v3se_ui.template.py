@@ -46,6 +46,7 @@ def hhmm(seconds):
 
 THUMB = 114
 PREVIEW_WAIT = 4.
+PAGES = 3
 CONTROLS_TIMEOUT = 15.
 
 
@@ -482,6 +483,7 @@ class Screen:
         self.created = 0.
         self.tick = None
         self.scrub = None
+        self.page = 0
 
 
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
@@ -816,12 +818,29 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # one text row, progress bar, and a block that depends on the screen.
 
     def _switch(self, kind):
+        if self.screen.page:
+            self._set_page(0)
         self.screen.kind = kind
         self.screen.sel = 1
+        self._clear_block()
+        self.refresh()
+
+    def _clear_block(self):
         for key in list(self.drawn):
             if isinstance(key, tuple) and key[0] in ("block", "digit"):
                 del self.drawn[key]
         self.lcd.draw_rectangle(1, BLACK, 0, 197, 239, 290)
+
+    def _set_page(self, page):
+        """Swap the upper part of the print view."""
+        self.screen.page = page
+        for key in list(self.drawn):
+            if key in ("name", "bed", "model", "hint", "graph", "dots") or (
+                    isinstance(key, tuple) and key[0] in ("column", "detail")):
+                del self.drawn[key]
+        self.canvas = None
+        self.lcd.art.clear()
+        self.lcd.draw_rectangle(1, BLACK, 0, 34, 239, 196)
         self.refresh()
 
     def _draw_stage(self, s, path, live):
@@ -936,10 +955,83 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _draw_view(self, s):
         percent, elapsed = self._job()
+        if s.page == 1:
+            row = self._draw_plot()
+        elif s.page == 2:
+            row = self._draw_details(elapsed)
+        else:
+            row = self._draw_stage(s, self.pd.file_name, True)
+        self._put("dots", (s.page, self.drawn.get("bed")), lambda: [
+            self.lcd.draw_rectangle(1, ORANGE if n == s.page else LINE,
+                                    234, 104 + 10 * n, 237, 107 + 10 * n)
+            for n in range(PAGES)])
+        ready = elapsed > 0 or self.pd.status != "printing"
+        if self.drawn.get(("block", "ready")) not in (None, ready):
+            self._clear_block()
+        self.drawn[("block", "ready")] = ready
+        if not ready:
+            self._draw_getting_ready()
+            return
         remain, ends = self._estimate(elapsed)
-        row = self._draw_stage(s, self.pd.file_name, True)
         self._draw_percent(percent, "remaining", remain, "Ends " + ends)
         self._block_row(*row)
+
+    def _draw_getting_ready(self):
+        """Heating, homing and bed mesh before the first line is printed."""
+        hot = self.pd.thermalManager["temp_hotend"][0]
+        bed = self.pd.thermalManager["temp_bed"]
+        steps, parts = [], []
+        for name, icon, heater in (("Bed", "bed", bed), ("Nozzle", "nozzle", hot)):
+            goal, now = heater["target"], heater["celsius"]
+            done = goal > 0 and now >= goal - 2
+            text = "%s %d" % (name, goal) if goal > 0 else name
+            steps.append((text, icon, done, goal > 0))
+            if goal > 0:
+                parts.append(max(0., min(1., (now - 20.) / max(1., goal - 22.))))
+        steps.append(("Homing", "home", self._homed(), False))
+        if self.printer.lookup_object("bed_mesh", None) is not None:
+            loaded = bool(self._status("bed_mesh").get("profile_name"))
+            steps.append(("Bed mesh", "mesh", loaded, False))
+        for n, (text, icon, done, active) in enumerate(steps):
+            def draw(x=8 + 116 * (n % 2), y=230 + 30 * (n // 2), text=text,
+                     icon="ok" if done else icon,
+                     color=WHITE if done or active else GREY):
+                self._image("i_" + icon, x, y)
+                self._text(x + 26, y + 2, text[:10].ljust(10), color)
+            self._put(("block", "step", n), (text, done, active), draw)
+        percent = int(100 * sum(parts) / len(parts)) if parts else 0
+        self._put(("block", "bar"), percent, lambda: self._draw_bar(percent))
+        self._block_row("Getting ready", "%d%%" % percent if parts else "", ORANGE)
+
+    def _draw_details(self, elapsed):
+        """Live numbers of the running print."""
+        move = self._status("gcode_move")
+        motion = self._status("motion_report")
+        stats = self._status("print_stats")
+        flow = max(0., motion.get("live_extruder_velocity") or 0.) * 2.405
+        position = move.get("gcode_position") or (0, 0, 0)
+        used = "%.2f m" % ((stats.get("filament_used") or 0.) / 1000.)
+        lines = (
+            ("Speed", "%d mm/s" % (motion.get("live_velocity") or 0.)),
+            ("Flow", "%.1f mm3/s" % flow),
+            ("Height", "%.2f mm" % position[2]),
+            ("Fan", "%d%%" % round((self._status("fan").get("speed") or 0) * 100)),
+            ("Speed setting", "%d%%" % round(move.get("speed_factor", 1.) * 100)),
+            ("Flow setting", "%d%%" % round(move.get("extrude_factor", 1.) * 100)),
+            ("Filament used", used),
+            ("Elapsed", hhmm(elapsed)))
+        for n, (name, value) in enumerate(lines):
+            y = 40 + 19 * n
+            self._put(("detail", n), name,
+                      lambda y=y, t=name: self._text(8, y, t, GREY))
+            value = value.rjust(11)
+            self._put(("detail", n, "value"), value,
+                      lambda y=y, t=value: self._text(136, y, t))
+        movie = self._movie(self.pd.file_name)
+        if not movie:
+            return "", ""
+        layer = movie.find(self._status("virtual_sdcard").get("file_position", 0))[0]
+        return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
 
     def _draw_done(self, s):
         elapsed = self._status("print_stats").get("print_duration", 0.)
@@ -1113,7 +1205,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         temps = "Nozzle %d  Bed %d" % (hot, bed)
         self._put("temps", temps, lambda: self._centered(296, temps))
 
-    def _draw_graph(self, s):
+    def _draw_plot(self):
         data = list(self.history)
         hot = self.pd.thermalManager["temp_hotend"][0]
         bed = self.pd.thermalManager["temp_bed"]
@@ -1149,8 +1241,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         else:
             for n in range(112):
                 self.drawn.pop(("column", n), None)
-        self._block_row("Nozzle %d/%d" % (hot["celsius"], hot["target"]),
-                        "Bed %d/%d" % (bed["celsius"], bed["target"]), ORANGE, BLUE)
+        return ("Nozzle %d/%d" % (hot["celsius"], hot["target"]),
+                "Bed %d/%d" % (bed["celsius"], bed["target"]), ORANGE, BLUE)
+
+    def _draw_graph(self, s):
+        self._block_row(*self._draw_plot())
         self._put("hint", 1, lambda: (
             self._centered(228, "Last 7 minutes"),
             self._centered(262, "Click: back")))
@@ -1881,7 +1976,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _turn(self, direction, fast):
         s = self.screen
         if s.kind == "view":
-            self._switch("print")
+            page = max(0, min(PAGES - 1, s.page + direction))
+            if page != s.page:
+                self._set_page(page)
             return
         if s.kind == "done":
             self._switch("again")
