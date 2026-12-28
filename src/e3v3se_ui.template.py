@@ -636,9 +636,9 @@ class PrintStart:
                 1., self.goals.get(step, 0.) - self.first[step])
         return self.seconds[step]
 
-    def homing(self, now, axes, finished):
+    def homing(self, now, finished):
         self.active.setdefault("homing", now)
-        if finished and 2 in axes:
+        if finished:
             self.done.setdefault("homing", now)
 
     def tap(self):
@@ -760,11 +760,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
         self.start = None
         self.homed_at = []
-        for event, handler in (
-                ("homing:home_rails_begin", lambda h, rails: self._homing(h, False)),
-                ("homing:home_rails_end", lambda h, rails: self._homing(h, True)),
-                ("homing:homing_move_end", lambda move: self._tap())):
-            self.printer.register_event_handler(event, handler)
+        self.home_command = None
+        self.printer.register_event_handler("homing:homing_move_end",
+                                            lambda move: self._tap())
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
                                     desc="Look for errors on the way to the display")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
@@ -1310,11 +1308,28 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     # ---- before the first line ----
 
-    def _homing(self, state, finished):
-        axes = list(state.get_axes())
-        self.homed_at = self.homed_at[-9:] + [(self._now(), axes, finished)]
-        if self.start is not None:
-            self.start.homing(self._now(), axes, finished)
+    def handle_ready(self):
+        # Klipper sends no event when Z is homed with a probe, so follow G28
+        if self.home_command is None:
+            self.home_command = self.gcode.register_command("G28", None)
+            if self.home_command is not None:
+                self.gcode.register_command("G28", self._cmd_home)
+        super().handle_ready()
+
+    def _cmd_home(self, gcmd):
+        self._note_homing(False)
+        self.home_command(gcmd)
+        self._note_homing(True)
+
+    def _note_homing(self, finished):
+        try:
+            if finished and not self._homed("z"):
+                return
+            self.homed_at = self.homed_at[-9:] + [(self._now(), finished)]
+            if self.start is not None:
+                self.start.homing(self._now(), finished)
+        except Exception:
+            logging.exception("e3v3se_ui: could not follow the homing")
 
     def _tap(self):
         if self.start is not None:
@@ -1364,9 +1379,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         now = self._now()
         temps = {name: value[0] for name, value in self._heaters().items()}
         self.start = PrintStart(now, steps, goals, temps, self._mesh()[0], learned)
-        for when, axes, finished in self.homed_at:
+        for when, finished in self.homed_at:
             if when > now - 2.:
-                self.start.homing(when, axes, finished)
+                self.start.homing(when, finished)
 
     def _watch_start(self):
         if self._status("print_stats").get("print_duration", 0.) <= 0.:

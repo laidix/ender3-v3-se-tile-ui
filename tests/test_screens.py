@@ -101,9 +101,12 @@ for n in ['bracket_v2_PLA_2h22m','benchy_0.2mm_PLA','cable_clip_x12','fan_duct_v
 sd.get_file_list=lambda x:sorted((os.path.relpath(os.path.join(r,f),'/tmp/e3v3se-ui-test'),1) for r,_,fs in os.walk('/tmp/e3v3se-ui-test') for f in fs)
 th=Stat(position=[0,0,0,0],homed_axes='',axis_minimum=[-1,-8,-3,0],axis_maximum=[230,230,250,0])
 mp=O(status={'is_active':False,'z_position':None})
+HOME=[]
 class G:
     ready_gcode_handlers={'M117':1}
-    def register_command(s,*a,**k):pass
+    def register_command(s,c,f,**k):
+        if f is None:return HOME.append
+        s.ready_gcode_handlers[c]=f
     def run_script(s,x):
         log.append(x)
         if x=='BAD':raise Err('Unknown command:"BAD"')
@@ -294,12 +297,12 @@ ob['configfile'].s['config']={'gcode_macro START_PRINT':{'gcode':'M140 S60\nM104
 open('/tmp/e3v3se-ui-test/begin.gcode','w').write(';TYPE:Custom\nSTART_PRINT BED_TEMP=60 EXTRUDER_TEMP=190\n'+open('tests/data/cube.gcode').read())
 def start(name=''):
     MESH[0]='old';ex.s.update(temperature=30.,target=150.);bed.s.update(temperature=30.,target=60.);th.s['homed_axes']='xyz'
-    ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);seen=[];h=O(get_axes=lambda:[0,1,2])
+    ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);seen=[];
     def step(n,w):
         for _ in range(n):RE.run(1);seen.append(ui.start.percent)
         frame();snap(w+name)
-    EV['homing:home_rails_begin'](h,[]);ex.s['temperature']=150.;step(8,'Getting ready');assert not ui.start.done,ui.start.done
-    EV['homing:home_rails_end'](h,[]);bed.s['temperature']=50.;step(10,'Homed');assert set(ui.start.done)=={'homing'}
+    ui._note_homing(False);ex.s['temperature']=150.;step(8,'Getting ready');assert not ui.start.done,ui.start.done
+    th.s['homed_axes']='xy';ui._note_homing(True);RE.run(1);assert not ui.start.done;th.s['homed_axes']='xyz';ui._note_homing(True);bed.s['temperature']=50.;step(10,'Homed');assert set(ui.start.done)=={'homing'}
     bed.s['temperature']=60.;RE.run(2);MESH[0]=None;RE.run(2)
     for _ in range(12):EV['homing:homing_move_end'](None);RE.run(3);seen.append(ui.start.percent)
     step(1,'Leveling');assert set(ui.start.done)=={'homing','bed'}

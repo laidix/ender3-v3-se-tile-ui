@@ -30,13 +30,13 @@ def run(learned,old_mesh='old'):
     """Bed 25-60 at .35/s, nozzle 2/s; returns percents, lessons and real length."""
     steps,goals=P(['START_PRINT BED_TEMP=60 EXTRUDER_TEMP=190']);bed=noz=25.;t=100.;mesh=old_mesh
     s=U.PrintStart(t,steps,goals,{'bed':bed,'nozzle':noz},mesh,learned);out=[];state='home';left=20;n=0;log=[]
-    s.homing(t,[0,1,2],False)
+    s.homing(t,False)
     while 1:
         t+=1;target=190 if state in('final','purge') else 150
         bed=min(60,bed+.35);noz=min(target,noz+2)
         if state=='home':
             left-=1
-            if not left:s.homing(t,[2],True);state='bed'
+            if not left:s.homing(t,True);state='bed'
         elif state=='bed' and bed>=60:state='mesh';mesh=None;s.update(t,{'bed':(bed,60),'nozzle':(noz,target)},mesh,25)
         elif state=='mesh':
             n+=1
@@ -54,3 +54,31 @@ for o in(first,second):assert o==sorted(o) and o[-1]<=99
 worst=lambda o:max(abs(p-100*(k+1)/length) for k,p in enumerate(o))
 print('start OK: off by at most %d%% at first, %d%% once learned'%(worst(first),worst(second)));assert worst(second)<=18,worst(second)
 run({},None)
+
+# G28 with Klipper's own parser: finished only once Z is homed, errors pass through
+import gcode
+class R:
+    def mutex(s):return __import__('contextlib').nullcontext()
+    def register_callback(s,*a):pass
+class Pr:
+    command_error=gcode.CommandError
+    def get_reactor(s):return R()
+    def register_event_handler(s,*a):pass
+    def get_start_args(s):return {}
+    def send_event(s,*a):pass
+    def invoke_shutdown(s,*a):raise AssertionError(a)
+g=gcode.GCodeDispatch(Pr());axes=[''];seen=[]
+def g28(c):
+    seen.append(dict(c.get_command_parameters()));which=[a for a in 'XYZ' if c.get(a,None) is not None] or 'XYZ'
+    if 'FAIL' in axes:raise g.error('no trigger')
+    axes[0]+=''.join(which).lower()
+g.register_command('G28',g28);ui=U.E3v3seUI.__new__(U.E3v3seUI);ui.gcode=g;ui.home_command=None;ui.homed_at=[];ui.start=None;ui._now=lambda:1.;ui._homed=lambda a:a in axes[0]
+ready=U.e3v3se_display.E3v3seDisplay.handle_ready;U.e3v3se_display.E3v3seDisplay.handle_ready=lambda s:None
+ui.handle_ready();ui.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
+g.is_printer_ready=True;g.gcode_handlers=g.ready_gcode_handlers;done=lambda:[f for _,f in ui.homed_at]
+g._process_commands(['G28 X Y'],need_ack=False);assert done()==[False],done()
+g._process_commands(['G28 Z0 ; probe'],need_ack=False);assert done()==[False,False,True] and seen==[{'G':'28','X':'','Y':''},{'G':'28','Z':'0'}],(done(),seen)
+axes[:]=['','FAIL']
+try:g._process_commands(['G28'],need_ack=False);raise AssertionError('error was swallowed')
+except gcode.CommandError as e:assert 'no trigger' in str(e)
+assert done()[-1] is False;print('homing OK')
