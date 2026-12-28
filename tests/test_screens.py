@@ -20,7 +20,7 @@ shutil.rmtree(DEC,ignore_errors=True);subprocess.run([sys.executable,R+'/extract
 import glob,re
 IM={int(re.search(r'id(\d+)',f)[1]):f for f in glob.glob(DEC+'/*.png')}
 BASE={0:1,4:382,6:582,9:782,12:982,15:1182,17:1382,27:2382}
-F=ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',13.33)
+import tjc_fonts;FONTS=tjc_fonts.read(open(f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft','rb').read())
 c565=lambda v:((v>>11)<<3,((v>>5)&63)<<2,(v&31)<<3)
 class Panel:
     def __init__(s):s.i=Image.new('RGB',(240,320),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
@@ -39,8 +39,9 @@ class Panel:
             x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
         elif o==0x98:
             x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=240,(x,t)
-            s.d.rectangle((x,y,x+8*len(t)-1,y+15),fill=c565(bg))
-            for n,ch in enumerate(t):s.d.text((x+8*n+4,y+12),ch,c565(fg),F,anchor='ms')
+            font=FONTS[f[7]&15];a,b=c565(fg),c565(bg)
+            for n,ch in enumerate(t):
+                for k,v in enumerate(tjc_fonts.unpack(font.glyphs[ord(ch)-32][3])[:8*font.height]):s.i.putpixel((x+8*n+k%8,y+k//8),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b)))
         elif o in(0x5F,):pass
         else: raise Exception(hex(o))
 P=Panel()

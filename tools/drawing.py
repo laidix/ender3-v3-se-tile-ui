@@ -4,10 +4,10 @@ from PIL import Image, ImageDraw, ImageFont
 W,H=240,320
 BG=(0,0,0);OR=(255,110,16);WH=(255,255,255);GR=(150,150,150);PN=(34,34,34);LN=(60,60,60)
 MONO='/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf'
-OS=os.environ.get('OPEN_SANS','/usr/share/fonts/truetype/google-fonts/ofl/opensans/OpenSans[wdth,wght].ttf')
+INTER=os.environ.get('INTER','/usr/share/fonts/opentype/inter')
 CELL={'6x12':(6,12,10),'8x16':(8,16,13.33),'12x24':(12,24,20),'16x32':(16,32,26.67),'24x48':(24,48,40)}
 def sans(sz,wg=600):
-    f=ImageFont.truetype(OS,sz); f.set_variation_by_axes([100,wg] if f.get_variation_axes()[0]['name'] in (b'Width','Width') else [wg,100]); return f
+    return ImageFont.truetype(f"{INTER}/Inter-{'Bold' if wg>=700 else 'SemiBold'}.otf",sz)
 def label(t,w,h,fg=WH,bg=BG,sz=14,al='l',wg=600):
     i=Image.new('RGB',(w,h),bg);d=ImageDraw.Draw(i);f=sans(sz,wg)
     assert d.textlength(t,f)<=w,(t,w)

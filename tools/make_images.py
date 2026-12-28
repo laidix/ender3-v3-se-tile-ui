@@ -1,6 +1,8 @@
 """Draw every image and assign it to a slot of the stock firmware.
 
-Images already listed in src/image_map.json keep their slot.
+Images already listed in src/image_map.json keep their slot. With MOVE=1, those
+that no longer fit get a new one: then flash the display and update the module
+together, and build the other color afterwards without MOVE.
 Usage: make_images.py OUTPUT_DIR (called by build.py)
 """
 import sys,os,json,shutil,glob
@@ -65,7 +67,7 @@ im['i_more']=glyph('more',GR,BG,OR);im['s_more']=glyph('more',BG,OR,BG)
 for k,t in LABELS.items(): im['l_'+k]=label(t,143,30,WH,BG,14);im['m_'+k]=label(t,143,30,BG,OR,14)
 for k,t in TITLES.items(): im['t_'+k]=label(t,183,22,WH,BG,15,wg=700)
 for k,t in TL.items(): im['b_'+k]=label(t,68,22,WH,BG,13,'c');im['c_'+k]=label(t,68,22,OR,BG,13,'c')
-for k in('Remaining','Elapsed','Ends at'): im['g_'+k.split()[0].lower()]=label(k,68,22,GR,BG,13)
+for k in('Remaining','Elapsed','Ends at'): im['g_'+k.split()[0].lower()]=label(k,68,22,GR,BG,12.5)
 im['r_home1']=strip(['print','preheat','move']);im['r_home2']=strip(['macro','settings','info'])
 im['r_print']=strip(['tune','pause','stop']);im['r_paused']=strip(['tune','resume','stop'])
 def big(n):
@@ -100,7 +102,7 @@ def bed():
 im['r_bed']=bed()
 ring={}
 for p in range(101):
-    i=Image.new('RGB',(92,92),BG);ImageDraw.Draw(i).text((46,64),f'{p}%',WH,sans(38 if p<100 else 34,600),anchor='ms');ring[p]=i
+    i=Image.new('RGB',(92,92),BG);ImageDraw.Draw(i).text((46,64),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i
 fw=open(os.environ['STOCK_TFT'],'rb').read();idx=resource_index(fw)
 libs=[(0,1,range(9,110)),(6,582,range(1,177)),(9,782,range(1,177)),(12,982,range(1,177)),(15,1182,range(1,177)),(17,1382,range(1,177))]
 pool={}
@@ -115,19 +117,22 @@ shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT);M={}
 def need(i): 
     px=image_to_rgb565(i,*i.size);return len(encode_for_slot(px,*i.size,10**9)[0]),px
 old=json.load(open(MAP));B={0:1,6:582,9:782,12:982,15:1182,17:1382,27:2382}
+MOVE=os.environ.get('MOVE');moved=[]
 for k,(l,p) in old.items():
     rid=B[l]+p;s=next(x for x in pool[im[k].size] if x[3]==rid)
+    if MOVE and encode_for_slot(need(im[k])[1],*im[k].size,s[0])[0] is None: moved.append(k);continue
     for colors in (0,12,8,6,5,4):
         if colors: im[k]=im[k].quantize(colors,dither=0).convert('RGB');print('simplified',k,colors)
         n,px=need(im[k])
         if encode_for_slot(px,*im[k].size,s[0])[0] is not None: break
     if encode_for_slot(px,*im[k].size,s[0])[0] is None: sys.exit(f'{k} no longer fits: {n}>{s[0]}')
     pool[im[k].size].remove(s);M[k]=(l,p);im[k].save(f'{OUT}/id{rid:04d}_{im[k].width}x{im[k].height}.png')
-todo=sorted(((need(i)[0],k) for k,i in im.items() if k not in old),reverse=True)
+todo=sorted(((need(i)[0],k) for k,i in im.items() if k not in M),reverse=True)
 for n,k in todo:
-    c=sorted(x for x in pool.get(im[k].size,[]) if x[0]>=n or encode_for_slot(need(im[k])[1],*im[k].size,x[0])[0] is not None)
+    c=sorted(x for x in pool.get(im[k].size,[]) if x[0]>=n*(1.05 if MOVE else 1) or not MOVE and encode_for_slot(need(im[k])[1],*im[k].size,x[0])[0] is not None)
     if not c: print(sorted(x[0] for x in pool.get(im[k].size,[]))[-6:]);sys.exit(f'no slot for {k} {im[k].size} needs {n}; left {len(pool.get(im[k].size,[]))}')
     s=c[0];pool[im[k].size].remove(s);M[k]=(s[1],s[2]);im[k].save(f'{OUT}/id{s[3]:04d}_{im[k].width}x{im[k].height}.png')
+print('moved',moved)
 bad=0
 for p,i in ring.items():
     n,px=need(i);a=idx[2527+p][3]

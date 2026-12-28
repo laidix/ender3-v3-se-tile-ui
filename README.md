@@ -32,9 +32,10 @@ These pictures come from the simulator in `tests/`.
   [jpcurti's Klipper fork](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
   installed and its screen working
 - The stock display file `tjc.tft`. It belongs to Creality and is not included.
-- On your PC: Python 3, `pip install cairocffi pillow numpy`, the variable Open Sans font
-  (set `OPEN_SANS` to its path if it is not found), and
-  [eduard-sukharev's TJC tools](https://github.com/eduard-sukharev/TJC-firmware-reverse-engineering)
+- On your PC: Python 3, `pip install cairocffi pillow numpy`, the
+  [Inter](https://rsms.me/inter/) font (set `INTER` to the folder with its `.otf`
+  files if it is not found), and the `font-tool` branch of the
+  [TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/font-tool)
 
 ## 1. Display firmware
 
@@ -99,6 +100,7 @@ All are optional and go into `[e3v3se_ui]`.
   Klipper fork and display driver this module builds on
 - [eduard-sukharev](https://github.com/eduard-sukharev/TJC-firmware-reverse-engineering):
   decoding the display firmware
+- [Inter](https://rsms.me/inter/) by Rasmus Andersson, SIL Open Font License
 - [Klipper](https://github.com/Klipper3d/klipper)
 
 Made by [laidix](https://github.com/laidix) together with Claude, an AI by

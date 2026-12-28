@@ -33,6 +33,7 @@ ROW_Y = 34
 ROW_H = 32
 TILE_X = (16, 88, 160)
 CHAR_W = 8
+TEXT_FONT = 0x01
 
 
 def ascii_text(text):
@@ -752,7 +753,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _text(self, x, y, text, color=WHITE, background=BLACK):
         if text:
-            self.lcd.draw_string(True, self.lcd.font_8x8, color, background, x, y,
+            self.lcd.draw_string(True, TEXT_FONT, color, background, x, y,
                                  ascii_text(text))
 
     def _centered(self, y, text, color=GREY):

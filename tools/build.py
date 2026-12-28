@@ -5,7 +5,7 @@ Usage:
   build.py STOCK.tft [orange|green]   also build/<color>/TJC_SET/tjc.tft
 
 TJC_TOOLS must point to a checkout of
-https://github.com/eduard-sukharev/TJC-firmware-reverse-engineering
+https://github.com/laidix/TJC-firmware-reverse-engineering (branch font-tool)
 """
 import json
 import os
@@ -49,6 +49,11 @@ def firmware(stock, theme):
                    env=env, check=True)
     subprocess.run([sys.executable, tools + "/build_firmware.py", "-f", stock,
                     "-a", images, "-o", target + "/tjc.tft"], cwd=tools, check=True)
+    inter = os.environ.get("INTER", "/usr/share/fonts/opentype/inter")
+    subprocess.run([sys.executable, tools + "/tjc_fonts.py", "replace",
+                    target + "/tjc.tft", target + "/tjc.tft", "1",
+                    "--ttf", inter + "/Inter-SemiBold.otf", "--size", "12.8",
+                    "--flatten", "7"], check=True)
 
 
 if __name__ == "__main__":
