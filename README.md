@@ -4,6 +4,10 @@ A new interface for the stock Creality Ender-3 V3 SE screen, inspired by the
 look of Prusa's printers. It draws the model on the bed layer by layer while it
 prints, straight from the G-code.
 
+> **Updating from a version before 28 December 2026, 21:00?** Flash the new
+> display file first, then run `install.sh`. The pictures and the font have
+> changed, so an old display file shows wrong labels.
+
 ![Printing](docs/printing.png)
 ![Pages and pauses](docs/pages.png)
 ![Close view of small models](docs/zoom.png)
