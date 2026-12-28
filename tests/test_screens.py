@@ -34,7 +34,7 @@ class Panel:
         elif o==0x34: s.rot=f[3]
         elif o in(0x59,0x5B,0x5C):
             assert len(f)==9;c=s.fg;x0,y0,x1,y1=struct.unpack('>4H',f[1:9]);assert x0<=x1<240 and y0<=y1<320,(x0,y0,x1,y1)
-            if o==0x5B and x0==y0==0 and x1>=239 and y1<319:c=0x1145 # the real display paints its title bar like this
+            if o==0x5B and x0<=1 and y0<=1 and x1>230 and y1<40:c=0x1145 # as in the program of the display
             s.d.rectangle((x0,y0,x1,y1),fill=c565(c) if o==0x5B else None,outline=c565(c))
         elif o==0x97:
             x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
@@ -312,6 +312,8 @@ def start(name=''):
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None and ('block','step','bed') not in ui.drawn;ps.s['state']='cancelled';RE.run(2);return seen
 start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again');ex.s.update(target=0.);bed.s.update(target=0.)
 # a low bar across the top must keep its color, also between other commands
+for r in((0,0,235,20),(1,0,239,10),(0,1,231,10),(0,0,239,39),(0,0,239,40)):
+    ui.lcd.draw_rectangle(1,U.ORANGE,*r);RE.run(.1);assert P.i.crop((r[0],r[1],r[2]+1,r[3]+1)).getcolors()==[((r[2]-r[0]+1)*(r[3]-r[1]+1),c565(U.ORANGE))],r
 for how in('art','queue'):
     if how=='art':ui.lcd.art.extend([(U.BLACK,(0,0,239,32)),(U.ORANGE,(0,33,239,40))])
     else:ui.lcd.draw_rectangle(1,U.BLACK,0,0,239,32);ui.lcd.draw_rectangle(1,U.ORANGE,0,33,239,40)

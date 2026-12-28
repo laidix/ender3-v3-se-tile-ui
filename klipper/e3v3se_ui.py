@@ -543,7 +543,7 @@ class PacedLCD(TJC3224_LCD):
         and paints it in the color of that.
         """
         x0, y0, x1, y1 = struct.unpack(">4H", frame[2:10])
-        if x0 or y0 or x1 < 239 or y1 >= 319:
+        if x0 > 1 or y0 > 1 or x1 <= 230 or y1 >= 40:
             return frame
         self.queue.appendleft(frame[:2] + struct.pack(">4H", 120, y0, x1, y1))
         return frame[:2] + struct.pack(">4H", x0, y0, 119, y1)
