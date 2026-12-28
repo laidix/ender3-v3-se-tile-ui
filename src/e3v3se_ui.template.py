@@ -178,6 +178,17 @@ class Movie:
         return find_rects(rows, top)
 
 
+def by_color(items, size=240):
+    """Same colors next to each other, so that they share a message.
+
+    Only for rectangles that do not overlap. Small groups keep the picture
+    growing from top to bottom.
+    """
+    items = list(items)
+    return [item for n in range(0, len(items), size)
+            for item in sorted(items[n:n + size], key=lambda item: item[0])]
+
+
 def make_movie(source, options):
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "e3v3se_layers.py")
@@ -380,6 +391,7 @@ class PacedLCD(TJC3224_LCD):
         self.palette = None
         self.pace = 0.003
         self.plain = False
+        self.fast = True
         self.idle_since = 0.
 
     def raw(self, code, *values):
@@ -387,6 +399,21 @@ class PacedLCD(TJC3224_LCD):
         self.queue.append(struct.pack(">BB", 0xAA, code)
                           + struct.pack(">%dH" % len(values), *values))
         self.kick()
+
+    def _fast_frame(self):
+        """The next rectangles of one color in the display's own fast command."""
+        color = self.art[0][0]
+        frame = struct.pack(">BBH", 0xAA, 0x09, color)
+        for count in range(12):
+            if not self.art or self.art[0][0] != color:
+                break
+            x0, y0, x1, y1 = self.art[0][1]
+            longer = frame + bytes((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+            if count and bytes(self.data_frame_tail) in longer:
+                break
+            frame = longer
+            self.art.popleft()
+        return frame
 
     def fast_fill(self, color, rects):
         """Rectangles of one color, for the changed display program only."""
@@ -435,6 +462,9 @@ class PacedLCD(TJC3224_LCD):
             floor = 0.004
             if self.queue:
                 frame = self.queue.popleft()
+            elif self.art and self.fast and not self.plain:
+                frame = self._fast_frame()
+                floor = self.pace
             elif self.art:
                 color, rect = self.art[0]
                 palette = struct.pack(">BBHH", 0xAA, self.cmd_set_palette,
@@ -802,6 +832,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             for name, default in (("pla", (200, 60)), ("petg", (230, 80)),
                                   ("tpu", (220, 50)))]
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
+        self.lcd.fast = config.getboolean("fast_drawing", True)
         self.screen = Screen("home", "main", "home")
         self.last_input = 0.
         self.drawn = {}
@@ -980,6 +1011,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         screen.created = self._now()
         self.drawn = {}
         self.lcd.clear()
+        self.lcd.plain = False
         self.lcd.draw_rectangle(1, BLACK, 0, 0, 239, 319)
         self.lcd.redraw()
 
@@ -1257,10 +1289,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _paint_canvas(self, movie, key, image):
         colors = model_palette(self._model_base())
         shift = self._stage_shift() if movie.zoomed else 0
-        self.lcd.art.extend(
+        self.lcd.art.extend(by_color(
             (color, (a, b + shift, c, d + shift)) for color, (a, b, c, d) in
             movie.changes(self.canvas[1], image, colors, self._stage_top() - shift,
-                          BAR_Y - shift))
+                          BAR_Y - shift)))
         self.canvas = (key, image)
 
     def _draw_progress(self, thumb, progress):
@@ -1644,8 +1676,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _paint(self, rects, thumb):
         x, y = 120 - thumb.width // 2, BED_Y + 90 - thumb.height
-        self.lcd.art.extend((color, (x + a, y + b, x + c, y + d))
-                            for color, (a, b, c, d) in rects)
+        self.lcd.art.extend(by_color((color, (x + a, y + b, x + c, y + d))
+                                     for color, (a, b, c, d) in rects))
 
     def _draw_menu(self, s):
         for n, line in enumerate(s.lines):
@@ -1816,9 +1848,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                             for k in range(0, len(pixels), 208)]
                     self.lcd.art.clear()
                     self.lcd.draw_rectangle(1, BLACK, 0, 53, 239, 196)
-                    self.lcd.art.extend(
+                    self.lcd.art.extend(by_color(
                         (color, (MESH_X + a, MESH_Y + b, MESH_X + c, MESH_Y + d))
-                        for color, (a, b, c, d) in find_rects(rows, 0))
+                        for color, (a, b, c, d) in find_rects(rows, 0)))
                     self.refresh()
                 self._background(lambda: render_mesh(copy, 208, 144), done)
 
@@ -2556,6 +2588,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.show(screen)
         self.lcd.dirty = False
         self.lcd.pace = 0.009 if slow else 0.003
+        self.lcd.plain = True
         self._centered(8, name + " running...", WHITE)
         self.lcd.draw_rectangle(1, ORANGE, 0, 32, 239, 159)
         dice = random.Random(1)
@@ -2613,6 +2646,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                    for x in range(0, 240, 4)]
         random.Random(1).shuffle(squares)
         times, begun = [], [self._now()]
+        self.lcd.plain = True
         self._centered(8, "1 Normal...", WHITE)
         self.lcd.art.extend((ORANGE, square) for square in squares)
         self.lcd.kick()
@@ -2760,7 +2794,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.Goto_MainMenu()
             return
         elif s.kind == "commands":
-            self.lcd.plain = False
             self.Goto_MainMenu()
             return
         elif s.kind == "link":

@@ -357,8 +357,15 @@ def seams(top):
 ui._menu_start('cube.gcode');RE.run(8);frame();seams(49);snap('Small model start');ui.Goto_MainMenu();RE.run(1)
 for m in(8,50,80):
     job('cube',m/100);RE.run(5);frame();seams(0);snap(f'Small model {m}%')
-assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');t0=RE.t;job('cube',.81);print('next layers %.1fs'%(RE.t-t0-1.2))
-z1=frame();ui.show(ui._base_screen());RE.run(1.2);t0=RE.t;z2=frame();print('close view redraw %.1fs'%(RE.t-t0+1.2));RE.run(3);z2=frame();assert list(z1.crop((0,0,240,226)).getdata())==list(z2.crop((0,0,240,226)).getdata())
+def drawing():
+    """Seconds until the model is complete, seconds for its rectangles, messages."""
+    t0=RE.t
+    while not ui.lcd.art:RE.run(.002);assert RE.t<t0+5
+    t1,n1=RE.t,P.n
+    while ui.lcd.art:RE.run(.002)
+    return RE.t-t0,RE.t-t1,P.n-n1
+assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');job('cube',.81);RE.run(3);n0=os.path.getsize('/tmp/e3v3se-ui-test/cube.gcode');sd.s.update(file_position=int(.83*n0),progress=.83);print('next layer: model drawn in %.2fs, %d messages'%drawing()[1:])
+z1=frame();ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,240,226)).getdata())==list(z2.crop((0,0,240,226)).getdata())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)

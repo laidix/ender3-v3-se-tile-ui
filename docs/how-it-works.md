@@ -30,7 +30,7 @@ English pictures stay untouched.
 
 Two things in Creality's program are changed by `tools/patch_program.py`: the title
 bar rule below is off, and a command without a use now fills up to 12 rectangles at
-once. The second one is still being tested.
+once.
 
 One oddity: a filled rectangle that starts at the top left corner, is wider than 230
 and lower than 40 pixels gets the color of Creality's title bar, whatever color was
@@ -56,7 +56,8 @@ several positions, eight pixels apart, and four pictures cover the screen.
 
 ## Speed
 
-One command takes about 3 ms. The code never sends faster than the display link
+A normal command takes 3 to 6 ms and paints one rectangle. The model uses a command
+of our own that paints up to 12 of one color at once, about four times as fast. The code never sends faster than the display link
 allows, so the printer board's small buffer cannot overflow. Text and menus go
 first, the model fills in afterwards.
 
@@ -65,8 +66,8 @@ Calculated for the link, not measured on the display:
 | What | Time |
 |---|---|
 | Menu | 0.3 s |
-| New layer | about 0.6 s |
-| Whole model, close view | about 2 s |
+| New layer | about 0.3 s |
+| Whole model, close view | about 0.5 s |
 
 ## Pause at a layer
 
