@@ -246,10 +246,12 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
                 level = 5 - int(2. * dy * dy / (dx * dx + dy * dy + 1e-9) + .5)
             else:
                 level = LEVEL[kind]
+            rank_level = level
             level += CURRENT
             wide = solid_pen if kind in (TOP, SOLID) else pen
             owner = owners[s]
-            key = base + 6 - kind
+            # Nearer walls win, then lighter ones, so that edges stay straight
+            rank = (base + 6 - kind) * 8192 + rank_level
             ax, ay = ox + (x0 + y0) * kx, oy + (x0 - y0) * ky - lift
             bx, by = ox + (x1 + y1) * kx, oy + (x1 - y1) * ky - lift
             steps = int(max(abs(bx - ax), abs(by - ay)) * 1.5) + 1
@@ -262,6 +264,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
                 if cell == seen:
                     continue
                 seen = cell
+                key = rank + int(ay + lift) * 8 if ay + lift > 0 else rank
                 for row in range(cell, cell + drop * WIDTH, WIDTH):
                     for c in range(row, row + wide):
                         if 0 <= c < size and depth[c] <= key:

@@ -2,8 +2,9 @@
 # Needs the matching display firmware (ender3-se-ui-display.tft).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import base64, bisect, collections, datetime, json, logging, os, re, struct
-import socket, subprocess, sys, tempfile, textwrap, threading, time, urllib.request, zlib
+import base64, bisect, collections, datetime, json, logging, os, random, re
+import socket, struct, subprocess, sys, tempfile, textwrap, threading, time
+import urllib.request, zlib
 from . import e3v3se_display
 from .TJC3224 import TJC3224_LCD
 
@@ -377,6 +378,7 @@ class PacedLCD(TJC3224_LCD):
         self.dirty = False
         self.art = collections.deque()
         self.palette = None
+        self.pace = 0.003
 
     def send(self):
         self.queue.append(bytes(self.data_frame))
@@ -414,15 +416,16 @@ class PacedLCD(TJC3224_LCD):
                     self.art.popleft()
                     frame = struct.pack(">BB4H", 0xAA, self.cmd_fill_rectangle,
                                         *rect)
-                floor = 0.003
+                floor = self.pace
             else:
                 self.running = False
                 return self.reactor.NEVER
             if frame[1] == self.cmd_set_palette:
                 self.palette = frame
+            # One message, so that a full buffer never drops half a command
+            frame += bytes(self.data_frame_tail)
             self.serial.write(frame)
-            self.serial.write(self.data_frame_tail)
-            size = len(frame) + len(self.data_frame_tail)
+            size = len(frame)
             return self.reactor.monotonic() + max(floor, size / 11000. + 0.0015)
         except Exception:
             logging.exception("e3v3se_ui: display write failed")
@@ -557,6 +560,155 @@ class PauseGate:
         return True
 
 
+def start_commands(path):
+    """G-code lines before the first printed line."""
+    lines = []
+    with open(path, "rb") as f:
+        for n, raw in enumerate(f):
+            if raw[:6] == b";TYPE:" or raw[:7] == b";LAYER:" or n > 20000:
+                break
+            line = raw.split(b";", 1)[0].strip()
+            if line:
+                lines.append(line.decode("utf-8", "ignore"))
+                if len(lines) > 300:
+                    break
+    return lines
+
+
+def plan_start(lines, macros):
+    """What happens before a print: steps and final temperatures.
+
+    macros: G-code of the printer's macros by upper case name.
+    """
+    text, todo, seen = [], list(lines), set()
+    while todo:
+        line = todo.pop(0).strip()
+        text.append(line.upper())
+        name = (line.split() or [""])[0].upper()
+        if name in macros and name not in seen:
+            seen.add(name)
+            todo.extend(macros[name].splitlines())
+    whole = "\n".join(text)
+    goals = {}
+    kinds = (("bed", "BED", "M1[49]0"), ("nozzle", "EXTRUDER|HOTEND|NOZZLE|TOOL",
+                                         "M10[49]"))
+    own = "\n".join(lines).upper()
+    for key, names, codes in kinds:
+        found = re.findall(r"\b\w*(?:%s)\w*=([\d.]+)" % names, own)
+        found += re.findall(r"^%s\b.*?\bS([\d.]+)" % codes, own, re.M)
+        if not found:
+            found = re.findall(r"PARAMS\.\w*(?:%s)\w*\s*\|\s*DEFAULT\(([\d.]+)"
+                               % names, whole)
+        found = [float(v) for v in found if v.count(".") < 2 and v.strip(".")]
+        if found and max(found) > 0:
+            goals[key] = max(found)
+    steps = []
+    if re.search(r"^G28\b", whole, re.M):
+        steps.append("homing")
+    if "BED_MESH_CALIBRATE" in whole:
+        steps.append("mesh")
+    elif "BED_MESH_PROFILE" in whole:
+        steps.append("load")
+    return steps, goals
+
+
+class PrintStart:
+    """Progress of heating, homing and leveling before the first line."""
+
+    USUAL = {"homing": 25., "mesh": 120., "load": 1., "bed": 2., "nozzle": .8,
+             "rest": 12.}
+
+    def __init__(self, now, steps, goals, temps, mesh, learned):
+        self.begin, self.goals, self.mesh = now, dict(goals), mesh
+        self.learned, self.seconds = bool(learned), dict(self.USUAL, **learned)
+        self.first = dict(temps)
+        self.steps = ["bed", "nozzle"] + steps
+        self.done, self.active, self.part = {}, {}, {}
+        self.taps = self.percent = 0
+        self.points = 0
+        self.left = None
+
+    def _weight(self, step):
+        if step in ("bed", "nozzle"):
+            return self.seconds[step] * max(
+                1., self.goals.get(step, 0.) - self.first[step])
+        return self.seconds[step]
+
+    def homing(self, now, axes, finished):
+        self.active.setdefault("homing", now)
+        if finished and 2 in axes:
+            self.done.setdefault("homing", now)
+
+    def tap(self):
+        if "mesh" in self.active and "mesh" not in self.done:
+            self.taps += 1
+
+    def update(self, now, heaters, mesh, points):
+        """heaters: {name: (temperature, target)}; mesh: the active mesh."""
+        self.points = points
+        for step, (value, target) in heaters.items():
+            if target > self.goals.get(step, 0.):
+                self.goals[step] = target
+            goal = self.goals.get(step, 0.)
+            if goal <= 0.:
+                continue
+            if target > 0:
+                self.active.setdefault(step, now)
+            span = max(1., goal - self.first[step])
+            self.part[step] = max(self.part.get(step, 0.),
+                                  min(1., (value - self.first[step]) / span))
+            if target >= goal and value >= goal - 2:
+                self.done.setdefault(step, now)
+        for step in ("mesh", "load"):
+            if step in self.steps and mesh is not self.mesh:
+                self.active.setdefault(step, now)
+                if mesh is not None:
+                    self.done.setdefault(step, now)
+        total = spent = 0.
+        for step in self.steps:
+            if step in ("bed", "nozzle") and not self.goals.get(step):
+                continue
+            weight = self._weight(step)
+            total += weight
+            spent += weight * self.fraction(step, now)
+        rest = self.seconds["rest"]
+        if all(step in self.done for step in self.steps if step not in (
+                "bed", "nozzle") or self.goals.get(step)) and self.done:
+            spent += min(.9 * rest, now - max(self.done.values()))
+        total += rest
+        self.percent = max(self.percent, min(99, int(100 * spent / total)))
+        self.left = total - spent
+
+    def fraction(self, step, now):
+        if step in self.done:
+            return 1.
+        if step in ("bed", "nozzle"):
+            return min(.99, self.part.get(step, 0.))
+        if step not in self.active:
+            return 0.
+        if step == "mesh" and self.taps and self.points:
+            return min(.97, self.taps / float(self.points))
+        return min(.95, (now - self.active[step]) / max(1., self.seconds[step]))
+
+    def lessons(self, now):
+        """How long each step took, for the next print."""
+        result, last = {}, self.begin
+        for step, when in sorted(self.done.items(), key=lambda item: item[1]):
+            took, last = when - last, when
+            if step in ("bed", "nozzle"):
+                span = self.goals[step] - self.first[step]
+                if span > 15:
+                    result[step] = max(.05, took / span)
+            else:
+                result[step] = max(1., took)
+        if result:
+            result["rest"] = max(2., now - last)
+        return result
+
+
+LESSONS = "~/.cache/e3v3se_ui.json"
+
+
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def __init__(self, config):
         super().__init__(config)
@@ -604,6 +756,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.spool_due = 0.
         self.spool_busy = False
         self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
+        self.start = None
+        self.homed_at = []
+        for event, handler in (
+                ("homing:home_rails_begin", lambda h, rails: self._homing(h, False)),
+                ("homing:home_rails_end", lambda h, rails: self._homing(h, True)),
+                ("homing:homing_move_end", lambda move: self._tap())):
+            self.printer.register_event_handler(event, handler)
+        self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
+                                    desc="Look for errors on the way to the display")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
                                     desc="Try to rotate the display")
 
@@ -780,7 +941,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not self.started or self.checkkey == self.IconFinder:
             return
         s = self.screen
-        if s.kind == "rotate":
+        if s.kind in ("rotate", "link"):
             return
         if s.kind == "saver":
             self._draw_saver(s)
@@ -1145,32 +1306,119 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                     234, 261 + 10 * n, 237, 264 + 10 * n)
             for n in range(PAGES)])
 
-    def _draw_getting_ready(self):
-        """Heating, homing and bed mesh before the first line is printed."""
+    # ---- before the first line ----
+
+    def _homing(self, state, finished):
+        axes = list(state.get_axes())
+        self.homed_at = self.homed_at[-9:] + [(self._now(), axes, finished)]
+        if self.start is not None:
+            self.start.homing(self._now(), axes, finished)
+
+    def _tap(self):
+        if self.start is not None:
+            self.start.tap()
+
+    def _heaters(self):
         hot = self.pd.thermalManager["temp_hotend"][0]
         bed = self.pd.thermalManager["temp_bed"]
-        steps, parts = [], []
-        for name, icon, heater in (("Bed", "bed", bed), ("Nozzle", "nozzle", hot)):
-            goal, now = heater["target"], heater["celsius"]
-            done = goal > 0 and now >= goal - 2
-            text = "%s %d" % (name, goal) if goal > 0 else name
-            steps.append((text, icon, done, goal > 0))
-            if goal > 0:
-                parts.append(max(0., min(1., (now - 20.) / max(1., goal - 22.))))
-        steps.append(("Homing", "home", self._homed(), False))
-        if self.printer.lookup_object("bed_mesh", None) is not None:
-            loaded = bool(self._status("bed_mesh").get("profile_name"))
-            steps.append(("Bed mesh", "mesh", loaded, False))
-        for n, (text, icon, done, active) in enumerate(steps):
-            def draw(x=8 + 110 * (n % 2), y=260 + 30 * (n // 2), text=text,
-                     icon="ok" if done else icon,
-                     color=WHITE if done or active else GREY):
-                self._image("i_" + icon, x, y)
-                self._text(x + 26, y + 2, text[:10].ljust(10), color)
-            self._put(("block", "step", n), (text, done, active), draw)
-        percent = int(100 * sum(parts) / len(parts)) if parts else 0
-        self._draw_bar(percent)
-        self._block_row("Getting ready", "%d%%" % percent if parts else "", ORANGE)
+        return {"bed": (bed["celsius"], bed["target"]),
+                "nozzle": (hot["celsius"], hot["target"])}
+
+    def _mesh(self):
+        """Active mesh and the number of touches a new one takes."""
+        bed_mesh = self.printer.lookup_object("bed_mesh", None)
+        try:
+            mesh = bed_mesh.get_mesh()
+        except AttributeError:
+            return None, 0
+        try:
+            points = len(bed_mesh.bmc.probe_helper.probe_points)
+        except (AttributeError, TypeError):
+            points = 0
+        settings = self._status("configfile").get("settings", {})
+        for name in ("bltouch", "probe"):
+            points *= int(settings.get(name, {}).get("samples", 1))
+        return mesh, points
+
+    def _begin_start(self):
+        """Watch a print that has just been started."""
+        steps, goals, learned = [], {}, {}
+        try:
+            config = self._status("configfile").get("config", {})
+            macros = {name[12:].strip().upper(): section.get("gcode", "")
+                      for name, section in config.items()
+                      if name.lower().startswith("gcode_macro ")}
+            root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+            steps, goals = plan_start(start_commands(
+                os.path.join(root, self.pd.file_name)), macros)
+        except Exception:
+            logging.exception("e3v3se_ui: could not read the start of the file")
+        try:
+            with open(os.path.expanduser(LESSONS)) as f:
+                learned = {key: float(value) for key, value in json.load(f).items()
+                           if key in PrintStart.USUAL and 0 < value < 3600}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        now = self._now()
+        temps = {name: value[0] for name, value in self._heaters().items()}
+        self.start = PrintStart(now, steps, goals, temps, self._mesh()[0], learned)
+        for when, axes, finished in self.homed_at:
+            if when > now - 2.:
+                self.start.homing(when, axes, finished)
+
+    def _watch_start(self):
+        if self._status("print_stats").get("print_duration", 0.) <= 0.:
+            self.start.update(self._now(), self._heaters(), *self._mesh())
+            return
+        lessons, self.start = self.start.lessons(self._now()), None
+        if not lessons:
+            return
+        try:
+            path = os.path.expanduser(LESSONS)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                json.dump(lessons, f)
+        except OSError:
+            logging.exception("e3v3se_ui: could not save the start times")
+
+    def _draw_getting_ready(self):
+        """Heating, homing and leveling before the first line is printed."""
+        if self.start is None:
+            self._begin_start()
+            self._watch_start()
+            if self.start is None:
+                return
+        start, places = self.start, []
+        for n, (step, name) in enumerate((("bed", "Bed"), ("nozzle", "Nozzle"))):
+            value, target = self._heaters()[step]
+            goal = start.goals.get(step, 0.)
+            text = "%s %d/%d" % (name, value, goal) if goal else name
+            if step in start.done:
+                text = "%s %d" % (name, goal)
+            places.append((step, step, text, 8, 260 + 30 * n, 14))
+        names = {"homing": ("home", "Homing"), "mesh": ("mesh", "Leveling"),
+                 "load": ("mesh", "Mesh")}
+        for n, step in enumerate(start.steps[2:]):
+            places.append((step,) + names[step] + (
+                148, 260 + 30 * (n if len(start.steps) == 4 else 1), 8))
+        for step, icon, text, x, y, width in places:
+            done, active = step in start.done, step in start.active
+            icon = "i_ok" if done else "i_" + icon
+            color = WHITE if done or active else GREY
+            self._put(("block", "icon", step), icon,
+                      lambda i=icon, x=x, y=y: self._image(i, x, y))
+            text = text[:width]
+            if step != "homing":
+                text = text.ljust(width)
+            self._put(("block", "step", step), (text, color),
+                      lambda x=x, y=y, t=text, c=color:
+                      self._text(x + 24, y + 2, t, c))
+        self._draw_bar(start.percent)
+        note = "%d%%" % start.percent
+        if start.learned and start.left is not None:
+            minutes = int(start.left / 60. + .5)
+            note = "%s min  %s" % ("~%d" % minutes if minutes else "<1", note)
+        self._block_row("Getting ready", note, ORANGE)
 
     def _draw_details(self, elapsed):
         """Live numbers of the running print."""
@@ -2217,6 +2465,39 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.message = gcmd.get_raw_command_parameters() or None
         self.refresh()
 
+    def cmd_LINK_TEST(self, gcmd):
+        """Repaint a plain picture many times; every error leaves a mark."""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        self._wake()
+        self._link_test(False)
+
+    def _link_test(self, slow):
+        name = "Slow test" if slow else "Fast test"
+        screen = Screen("link", "wait", "info")
+        screen.sel = int(slow)
+        self.show(screen)
+        self.lcd.dirty = False
+        self.lcd.pace = 0.009 if slow else 0.003
+        self._centered(8, name + " running...", WHITE)
+        self.lcd.draw_rectangle(1, ORANGE, 0, 32, 239, 159)
+        dice = random.Random(1)
+        for n in range(4000):
+            color, top, bottom = ((ORANGE, 32, 159), (BLACK, 160, 279))[n % 2]
+            x, y = dice.randrange(230), dice.randrange(top, bottom - 9)
+            self.lcd.art.append((color, (x, y, x + dice.randrange(1, 10),
+                                         y + dice.randrange(1, 10))))
+        self.lcd.kick()
+
+        def tick():
+            if not self.lcd.art:
+                screen.tick = None
+                self.lcd.pace = 0.003
+                self._centered(8, name + " done", WHITE)
+                self._centered(288, "Any marks above or below?", WHITE)
+                self._centered(304, "Click: back" if slow else "Click: slow test")
+        screen.tick = tick
+
     def cmd_ROTATE_TEST(self, gcmd):
         if self._job_active():
             raise gcmd.error("Not available while printing")
@@ -2338,6 +2619,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._run("RESUME" if self.pd.status == "paused" else "PAUSE")
             else:
                 self._menu_stop()
+        elif s.kind == "link":
+            self.lcd.pace = 0.003
+            if s.tick is not None or s.sel:
+                self.Goto_MainMenu()
+            else:
+                self._link_test(True)
+            return
         elif s.kind == "rotate":
             for value in (0x34, 0x5A, 0xA5, 0):
                 self.lcd.byte(value)
@@ -2383,6 +2671,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.gate.targets = {}
             if status == "printing" and last != "paused":
                 self.progress = 0
+                self._begin_start()
                 self.Goto_MainMenu()
             elif status == "paused" and self.screen.kind == "view":
                 self._switch("print")
@@ -2394,6 +2683,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                 or "Print failed.")
             elif status in ("cancelled", "standby"):
                 self.Goto_MainMenu()
+        if status not in ("printing", "paused"):
+            self.start = None
+        elif self.start is not None:
+            self._watch_start()
         if self.is_manual_probe_active():
             if self.checkkey != self.ManualProbeProcess:
                 self.Goto_ManualProbe_Menu()

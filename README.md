@@ -18,7 +18,8 @@ These pictures come from the simulator in `tests/`.
   The view moves closer for small models
 - Scroll through the layers before printing, and pause before any of them
 - Turn the knob while printing for a temperature graph and live details
-- Heating, homing and bed mesh steps before the first line
+- Heating, homing and leveling before the first line, with a progress bar that
+  learns from the last print (kept in `~/.cache/e3v3se_ui.json`)
 - Skip a single part of a print
 - Temperature graph, bed mesh map, print statistics
 - Guided filament loading and unloading

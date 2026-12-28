@@ -128,7 +128,7 @@ class G:
     run_script_from_command=run_script
 EO=Stat(objects=[],excluded_objects=[],current_object=None);BM=Stat(profile_name='',mesh_min=(0,0),mesh_max=(0,0),probed_matrix=[[]],mesh_matrix=[[]],profiles={})
 ob=dict(motion_report=Stat(live_velocity=183.4,live_extruder_velocity=4.8),exclude_object=EO,bed_mesh=BM,gcode=G(),gcode_move=gm,heater_bed=bed,extruder=ex,fan=Stat(speed=0.),print_stats=ps,virtual_sdcard=sd,toolhead=th,configfile=Stat(config={}),manual_probe=mp,display_status=Stat(message=None))
-ob['display_status'].message=None
+MESH=[None];BM.get_mesh=lambda:MESH[0];BM.bmc=O(probe_helper=O(probe_points=[0]*25));ob['display_status'].message=None
 sd.gcode=ob['gcode'];sd.gcode.error=Err
 import extras.e3v3se_display as ED
 class Br:
@@ -137,6 +137,7 @@ class Br:
     def write(s,b):
         s.level=max(0,s.level-(RE.t-s.t)*11520);s.t=RE.t;s.level+=len(b);s.peak=max(s.peak,s.level);assert len(b)<=57;assert s.level<=192;P.feed(b)
 ED.E3V3SEPrinterSerialBridge=Br;ED.E3V3SEMenuKeys=lambda *a:None
+EV={}
 class Pr:
     command_error=Err
     def get_reactor(s):return RE
@@ -144,7 +145,7 @@ class Pr:
         if n not in ob and default==0:raise Err(n)
         return ob.get(n,default)
     def add_object(s,n,o):ob[n]=o
-    def register_event_handler(s,*a):pass
+    def register_event_handler(s,n,f):EV[n]=f
     def get_start_args(s):return {'software_version':'v0.12.0-450-g0f707cd'}
     def get_state_message(s):return 'x'
 class C:
@@ -287,10 +288,29 @@ ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);as
 key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
 key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from page 3');RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
-# getting ready
-ex.s.update(temperature=60.,target=200.);bed.s.update(temperature=60.,target=60.);th.s['homed_axes']='';BM.s['profile_name']=''
-job('thumb3',0.);ps.s['print_duration']=0.;RE.run(6);frame();snap('Getting ready');ex.s['temperature']=199.;th.s['homed_axes']='xyz';BM.s['profile_name']='default';RE.run(2);snap('Ready');ps.s['print_duration']=40.;RE.run(3);frame();snap('First lines');assert ('block','step',0) not in ui.drawn
-ps.s['state']='cancelled';RE.run(2)
+# getting ready, with a macro that heats to 150, homes, levels and heats to the end
+U.LESSONS='/tmp/e3v3se-ui-test-lessons.json';shutil.rmtree(U.LESSONS,ignore_errors=True);os.path.exists(U.LESSONS) and os.unlink(U.LESSONS)
+ob['configfile'].s['config']={'gcode_macro START_PRINT':{'gcode':'M140 S60\nM104 S150\nG28\nBED_MESH_CALIBRATE\nM109 S{E}'}}
+open('/tmp/e3v3se-ui-test/begin.gcode','w').write('START_PRINT BED_TEMP=60 EXTRUDER_TEMP=190\n'+open('tests/data/cube.gcode').read())
+def start(name=''):
+    MESH[0]='old';ex.s.update(temperature=30.,target=150.);bed.s.update(temperature=30.,target=60.);th.s['homed_axes']='xyz'
+    ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);seen=[];h=O(get_axes=lambda:[0,1,2])
+    def step(n,w):
+        for _ in range(n):RE.run(1);seen.append(ui.start.percent)
+        frame();snap(w+name)
+    EV['homing:home_rails_begin'](h,[]);ex.s['temperature']=150.;step(8,'Getting ready');assert not ui.start.done,ui.start.done
+    EV['homing:home_rails_end'](h,[]);bed.s['temperature']=50.;step(10,'Homed');assert set(ui.start.done)=={'homing'}
+    bed.s['temperature']=60.;RE.run(2);MESH[0]=None;RE.run(2)
+    for _ in range(12):EV['homing:homing_move_end'](None);RE.run(3);seen.append(ui.start.percent)
+    step(1,'Leveling');assert set(ui.start.done)=={'homing','bed'}
+    MESH[0]='new';ex.s['target']=190.;step(5,'Leveled');assert 'nozzle' not in ui.start.done
+    ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
+    ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None and ('block','step','bed') not in ui.drawn;ps.s['state']='cancelled';RE.run(2);return seen
+start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again');ex.s.update(target=0.);bed.s.update(target=0.)
+# link test
+n0=len(errs);ui.cmd_LINK_TEST(G());RE.run(6);RE.run(60);assert not ui.lcd.art;snap('Link test');i=P.i
+assert i.crop((0,32,240,160)).getcolors()==[(240*128,c565(U.ORANGE))] and i.crop((0,160,240,280)).getcolors()==[(240*120,(0,0,0))]
+key(CL);assert ui.screen.kind=='link' and ui.lcd.pace==.009;RE.run(90);assert not ui.lcd.art;key(CL);assert ui.screen.kind=='home' and ui.lcd.pace==.003
 # pause at a layer of the running print
 job('thumb3',.3);RE.run(6);key(CL,'up',CL);go('Pause at a layer');RE.run(4);assert ui.screen.kind=='pick';snap('Pick a layer');now=ui.screen.first;key('up');assert ui.screen.scrub==now
 key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui._pauses('thumb3.gcode'))==[now+20] and ui.screen.kind=='print';snap('Pause marked');RE.run(25);assert ui.screen.kind=='view';frame();snap('Printing with a pause')

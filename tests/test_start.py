@@ -1,0 +1,50 @@
+"""Progress before the first line, with the timing of a real start macro."""
+import os,sys
+K=os.environ['KLIPPER']+'/klippy';sys.path.insert(0,K)
+import shutil;ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));shutil.copy(ROOT+'/klipper/e3v3se_ui.py',K+'/extras/')
+import extras.e3v3se_ui as U
+MACRO='''{% set BED_TEMP = params.BED_TEMP|default(60)|float %}
+{% set EXTRUDER_TEMP = params.EXTRUDER_TEMP|default(190)|float %}
+M140 S{BED_TEMP}
+M104 S150
+G92 E0
+G28 ; Home all axes
+M190 S{BED_TEMP}
+BED_MESH_CALIBRATE
+SMART_PARK
+M109 S{EXTRUDER_TEMP}
+LINE_PURGE'''
+P=lambda l,m={'START_PRINT':MACRO}:U.plan_start(l,m)
+assert P(['START_PRINT BED_TEMP=55 EXTRUDER_TEMP=220'])==(['homing','mesh'],{'bed':55.,'nozzle':220.})
+assert P(['START_PRINT'])==(['homing','mesh'],{'bed':60.,'nozzle':190.})
+assert P(['M190 S65','M109 S215','G28','G1 X1'],{})==(['homing'],{'bed':65.,'nozzle':215.})
+assert P(['A'],{'A':'B','B':'A\nBED_MESH_PROFILE LOAD=default'})==(['load'],{})
+assert P(['M140 S0','M104 S0'],{})==([],{})
+def run(learned,old_mesh='old'):
+    """Bed 25-60 at .35/s, nozzle 2/s; returns percents, lessons and real length."""
+    steps,goals=P(['START_PRINT BED_TEMP=60 EXTRUDER_TEMP=190']);bed=noz=25.;t=100.;mesh=old_mesh
+    s=U.PrintStart(t,steps,goals,{'bed':bed,'nozzle':noz},mesh,learned);out=[];state='home';left=20;n=0;log=[]
+    s.homing(t,[0,1,2],False)
+    while 1:
+        t+=1;target=190 if state in('final','purge') else 150
+        bed=min(60,bed+.35);noz=min(target,noz+2)
+        if state=='home':
+            left-=1
+            if not left:s.homing(t,[2],True);state='bed'
+        elif state=='bed' and bed>=60:state='mesh';mesh=None;s.update(t,{'bed':(bed,60),'nozzle':(noz,target)},mesh,25)
+        elif state=='mesh':
+            n+=1
+            if n%4==0:s.tap()
+            if n==100:mesh='new';state='final'
+        elif state=='final' and noz>=190:state='purge';left=12
+        elif state=='purge':
+            left-=1
+            if not left:return out,s.lessons(t),t-100
+        s.update(t,{'bed':(bed,60),'nozzle':(noz,target)},mesh,25);out.append(s.percent)
+        assert ('mesh' in s.done)==(state in('final','purge')) and ('nozzle' in s.done)==(noz>=188),(state,s.done)
+        if state in('home','bed','mesh'):assert s.percent<92,(state,s.percent)
+first,learned,length=run({});second,_,_=run(learned)
+for o in(first,second):assert o==sorted(o) and o[-1]<=99
+worst=lambda o:max(abs(p-100*(k+1)/length) for k,p in enumerate(o))
+print('start OK: off by at most %d%% at first, %d%% once learned'%(worst(first),worst(second)));assert worst(second)<=18,worst(second)
+run({},None)
