@@ -380,11 +380,21 @@ class PacedLCD(TJC3224_LCD):
         self.palette = None
         self.pace = 0.003
         self.plain = False
+        self.idle_since = 0.
 
-    def raw(self, code, *values, head=b""):
+    def raw(self, code, *values):
         """A command the parent class does not know; 16 bit values."""
-        self.queue.append(struct.pack(">BB", 0xAA, code) + head
+        self.queue.append(struct.pack(">BB", 0xAA, code)
                           + struct.pack(">%dH" % len(values), *values))
+        self.kick()
+
+    def fast_fill(self, color, rects):
+        """Rectangles of one color, for the changed display program only."""
+        for n in range(0, len(rects), 12):
+            frame = struct.pack(">BBH", 0xAA, 0x09, color)
+            for x0, y0, x1, y1 in rects[n:n + 12]:
+                frame += bytes((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+            self.queue.append(frame)
         self.kick()
 
     def send(self):
@@ -438,6 +448,7 @@ class PacedLCD(TJC3224_LCD):
                 floor = self.pace
             else:
                 self.running = False
+                self.idle_since = self.reactor.monotonic()
                 return self.reactor.NEVER
             if frame[1] == self.cmd_set_palette:
                 self.palette = frame
@@ -820,6 +831,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                             lambda move: self._tap())
         self.gcode.register_command("SCREEN_COMMAND_TEST", self.cmd_COMMAND_TEST,
                                     desc="Try rarely used display commands")
+        self.gcode.register_command("SCREEN_SPEED_TEST", self.cmd_SPEED_TEST,
+                                    desc="Compare the fast fill with the normal one")
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
                                     desc="Look for errors on the way to the display")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
@@ -998,7 +1011,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not self.started or self.checkkey == self.IconFinder:
             return
         s = self.screen
-        if s.kind in ("rotate", "link", "commands"):
+        if s.kind in ("rotate", "link", "commands", "speed"):
             return
         if s.kind == "saver":
             self._draw_saver(s)
@@ -2586,14 +2599,40 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         for n in range(10):
             points += [12 + 24 * n, 192 if n % 2 else 162]
         lcd.raw(0x56, *points)
-        self._text(8, 206, "3 Both squares in frames:", GREY)
-        for x, y in ((130, 226), (40, 254)):
-            lcd.draw_rectangle(0, WHITE, x - 1, y - 1, x + 20, y + 20)
-        lcd.draw_rectangle(1, ORANGE, 70, 226, 89, 245)
-        lcd.raw(0x09, 60, BLACK, 70, 226, 149, 245, head=b"\1")
-        lcd.draw_rectangle(1, ORANGE, 100, 254, 119, 273)
-        lcd.raw(0x09, 60, BLACK, 40, 254, 119, 273, head=b"\0")
         self._centered(300, "Click: back")
+
+    def cmd_SPEED_TEST(self, gcmd):
+        """Fill an area with 3000 small squares, first normally, then fast."""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        self._wake()
+        screen = Screen("speed", "wait", "info")
+        self.show(screen)
+        self.lcd.dirty = False
+        squares = [(x, y, x + 3, y + 3) for y in range(48, 248, 4)
+                   for x in range(0, 240, 4)]
+        random.Random(1).shuffle(squares)
+        times, begun = [], [self._now()]
+        self._centered(8, "1 Normal...", WHITE)
+        self.lcd.art.extend((ORANGE, square) for square in squares)
+        self.lcd.kick()
+
+        def tick():
+            if self.lcd.running or self.screen is not screen:
+                return
+            times.append(self.lcd.idle_since - begun[0])
+            if len(times) == 1:
+                self.lcd.draw_rectangle(1, BLACK, 0, 48, 239, 247)
+                self._centered(8, "2 Fast...", WHITE)
+                self.lcd.fast_fill(ORANGE, squares)
+                begun[0] = self._now()
+                return
+            screen.tick = None
+            self._centered(8, "Done", WHITE)
+            self._centered(256, "Normal %.1f s, fast %.1f s" % tuple(times))
+            self._centered(276, "Any black squares left?", WHITE)
+            self._centered(300, "Click: back")
+        screen.tick = tick
 
     def cmd_ROTATE_TEST(self, gcmd):
         if self._job_active():
@@ -2716,6 +2755,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._run("RESUME" if self.pd.status == "paused" else "PAUSE")
             else:
                 self._menu_stop()
+        elif s.kind == "speed":
+            self.lcd.clear()
+            self.Goto_MainMenu()
+            return
         elif s.kind == "commands":
             self.lcd.plain = False
             self.Goto_MainMenu()

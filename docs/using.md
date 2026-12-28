@@ -55,4 +55,5 @@ The skirt, the brim and the purge line are not shown.
 | Command | Use |
 |---|---|
 | `M117 text` | Shows a message on the screen |
+| `SCREEN_SPEED_TEST`, `SCREEN_COMMAND_TEST` | For development: try display commands |
 | `SCREEN_LINK_TEST` | Looks for transmission errors, see [troubleshooting](troubleshooting.md) |

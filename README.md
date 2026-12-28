@@ -39,8 +39,8 @@ These pictures come from the simulator in `tests/`.
 - The stock display file `tjc.tft`. It belongs to Creality and is not included.
 - On your PC: Python 3, `pip install cairocffi pillow numpy`, the
   [Inter](https://rsms.me/inter/) font (set `INTER` to the folder with its `.otf`
-  files if it is not found), and the `font-tool` branch of the
-  [TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/font-tool)
+  files if it is not found), and the `menu-program` branch of the
+  [TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/menu-program)
 
 ## 1. Display firmware
 

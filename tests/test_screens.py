@@ -20,6 +20,7 @@ shutil.rmtree(DEC,ignore_errors=True);subprocess.run([sys.executable,R+'/extract
 import glob,re
 IM={int(re.search(r'id(\d+)',f)[1]):f for f in glob.glob(DEC+'/*.png')}
 BASE={0:1,4:382,6:582,9:782,12:982,15:1182,17:1382,27:2382}
+sys.path.insert(0,ROOT+'/tests');import script;SCRIPT=script.Script(f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft')
 import tjc_fonts;FONTS=tjc_fonts.read(open(f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft','rb').read())
 c565=lambda v:((v>>11)<<3,((v>>5)&63)<<2,(v&31)<<3)
 class Panel:
@@ -34,7 +35,7 @@ class Panel:
         elif o==0x34: s.rot=f[3]
         elif o in(0x59,0x5B,0x5C):
             assert len(f)==9;c=s.fg;x0,y0,x1,y1=struct.unpack('>4H',f[1:9]);assert x0<=x1<240 and y0<=y1<320,(x0,y0,x1,y1)
-            if o==0x5B and x0<=1 and y0<=1 and x1>230 and y1<40:c=0x1145 # as in the program of the display
+            if o==0x5B and x0<=1 and y0<=1:SCRIPT.v['var_c']=c;(_,_,_,_,c),=SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]
             s.d.rectangle((x0,y0,x1,y1),fill=c565(c) if o==0x5B else None,outline=c565(c))
         elif o==0x97:
             x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
@@ -43,7 +44,7 @@ class Panel:
         elif o in(0x56,0x51):
             v=struct.unpack('>%dH'%((len(f)-1)//2),f[1:]);s.d.line(list(zip(v[::2],v[1::2])),fill=c565(s.fg))
         elif o==0x09:
-            m,n,c,x0,y0,x1,y1=struct.unpack('>B6H',f[1:]);m&=15;i=s.i.crop((x0,y0,x1+1,y1+1));s.d.rectangle((x0,y0,x1,y1),fill=c565(c));dx,dy=((-n,0),(n,0),(0,-n),(0,n))[m];b=Image.new('RGB',i.size,c565(c));b.paste(i,(dx,dy));s.i.paste(b,(x0,y0))
+            for x,y,w,h,c in SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]:assert x+w<=240 and y+h<=256;s.d.rectangle((x,y,x+w-1,y+h-1),fill=c565(c))
         elif o==0x98:
             x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=240,(x,t)
             font=FONTS[f[7]&15];a,b=c565(fg),c565(bg)
@@ -325,9 +326,12 @@ for how in('art','queue'):
     else:ui.lcd.draw_rectangle(1,U.BLACK,0,0,239,32);ui.lcd.draw_rectangle(1,U.ORANGE,0,33,239,40)
     ui.lcd.kick();RE.run(.1);assert P.i.crop((0,0,240,33)).getcolors()==[(240*33,(0,0,0))] and P.i.crop((0,33,240,41)).getcolors()==[(240*8,c565(U.ORANGE))],how
 # rarely used commands
-ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');O5=c565(U.ORANGE);g=P.i.getpixel
-assert g((5,5))==c565(0x1145) and [g(q) for q in((140,236),(50,264),(80,236),(110,264))]==[O5,O5,(0,0,0),(0,0,0)]
-key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
+ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
+# fast fill, by the program in the display file itself
+ui.cmd_SPEED_TEST(G());RE.run(5);assert P.i.crop((0,48,240,248)).getcolors()!=[(48000,c565(U.ORANGE))];RE.run(25);snap('Speed test');assert P.i.crop((0,48,240,248)).getcolors()==[(48000,c565(U.ORANGE))]
+f=b'\xaa\x09'+struct.pack('>H',0x1234)+bytes((1,2,3,4,239,225,1,1))+b'\xcc\x33\xc3\x3c';assert SCRIPT.run(f)[0]==[(1,2,3,4,0x1234),(239,225,1,1,0x1234)]
+assert SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[0]==[];print('program lines per rectangle',(SCRIPT.run(f)[1]-SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[1])/2)
+key(CL);assert ui.screen.kind=='home'
 # link test
 n0=len(errs);ui.cmd_LINK_TEST(G());RE.run(6);RE.run(60);assert not ui.lcd.art;snap('Link test');i=P.i
 assert i.crop((0,32,240,160)).getcolors()==[(240*128,c565(U.ORANGE))] and i.crop((0,160,240,280)).getcolors()==[(240*120,(0,0,0))]

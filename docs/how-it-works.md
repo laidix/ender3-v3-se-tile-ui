@@ -26,7 +26,11 @@ read from the program inside the display file.
 The file `tjc.tft` has a fixed size and fixed picture slots. We replace pictures
 in slots of the other languages, and one of the fonts with
 [Inter](https://rsms.me/inter/). A second font is simplified to make room. The
-English pictures and the program stay untouched.
+English pictures stay untouched.
+
+Two things in Creality's program are changed by `tools/patch_program.py`: the title
+bar rule below is off, and a command without a use now fills up to 12 rectangles at
+once. The second one is still being tested.
 
 One oddity: a filled rectangle that starts at the top left corner, is wider than 230
 and lower than 40 pixels gets the color of Creality's title bar, whatever color was
