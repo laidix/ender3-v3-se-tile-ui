@@ -24,6 +24,10 @@ in slots of the other languages, and one of the fonts with
 [Inter](https://rsms.me/inter/). A second font is simplified to make room. The
 English pictures and the program stay untouched.
 
+One oddity: a low rectangle across the full width, starting at the top left corner,
+gets the color of Creality's title bar, whatever color was asked for. The module
+sends such rectangles in two halves.
+
 ## The model
 
 `e3v3se_layers.py` runs once per file, as a separate process with the lowest

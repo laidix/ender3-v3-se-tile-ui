@@ -385,6 +385,18 @@ class PacedLCD(TJC3224_LCD):
         self.data_frame = self.data_frame_head
         self.kick()
 
+    def _halve(self, frame):
+        """Send a bar across the top in two parts.
+
+        The display takes it for the title bar of the stock menu otherwise,
+        and paints it in the color of that.
+        """
+        x0, y0, x1, y1 = struct.unpack(">4H", frame[2:10])
+        if x0 or y0 or x1 < 239 or y1 >= 319:
+            return frame
+        self.queue.appendleft(frame[:2] + struct.pack(">4H", 120, y0, x1, y1))
+        return frame[:2] + struct.pack(">4H", x0, y0, 119, y1)
+
     def clear(self):
         self.queue.clear()
         self.art.clear()
@@ -422,6 +434,8 @@ class PacedLCD(TJC3224_LCD):
                 return self.reactor.NEVER
             if frame[1] == self.cmd_set_palette:
                 self.palette = frame
+            elif frame[1] == self.cmd_fill_rectangle:
+                frame = self._halve(frame)
             # One message, so that a full buffer never drops half a command
             frame += bytes(self.data_frame_tail)
             self.serial.write(frame)

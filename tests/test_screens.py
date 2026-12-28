@@ -34,6 +34,7 @@ class Panel:
         elif o==0x34: s.rot=f[3]
         elif o in(0x59,0x5B,0x5C):
             assert len(f)==9;c=s.fg;x0,y0,x1,y1=struct.unpack('>4H',f[1:9]);assert x0<=x1<240 and y0<=y1<320,(x0,y0,x1,y1)
+            if o==0x5B and x0==y0==0 and x1>=239 and y1<319:c=0x1145 # the real display paints its title bar like this
             s.d.rectangle((x0,y0,x1,y1),fill=c565(c) if o==0x5B else None,outline=c565(c))
         elif o==0x97:
             x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
@@ -310,6 +311,11 @@ def start(name=''):
     ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None and ('block','step','bed') not in ui.drawn;ps.s['state']='cancelled';RE.run(2);return seen
 start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again');ex.s.update(target=0.);bed.s.update(target=0.)
+# a low bar across the top must keep its color, also between other commands
+for how in('art','queue'):
+    if how=='art':ui.lcd.art.extend([(U.BLACK,(0,0,239,32)),(U.ORANGE,(0,33,239,40))])
+    else:ui.lcd.draw_rectangle(1,U.BLACK,0,0,239,32);ui.lcd.draw_rectangle(1,U.ORANGE,0,33,239,40)
+    ui.lcd.kick();RE.run(.1);assert P.i.crop((0,0,240,33)).getcolors()==[(240*33,(0,0,0))] and P.i.crop((0,33,240,41)).getcolors()==[(240*8,c565(U.ORANGE))],how
 # link test
 n0=len(errs);ui.cmd_LINK_TEST(G());RE.run(6);RE.run(60);assert not ui.lcd.art;snap('Link test');i=P.i
 assert i.crop((0,32,240,160)).getcolors()==[(240*128,c565(U.ORANGE))] and i.crop((0,160,240,280)).getcolors()==[(240*120,(0,0,0))]
