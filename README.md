@@ -84,16 +84,13 @@ All are optional and go into `[e3v3se_ui]`.
 | `screensaver` | `True` | Show a clock when idle |
 | `moonraker_url` | `http://127.0.0.1:7125` | For Spoolman and statistics |
 
-## How it works
+## More
 
-- `klipper/e3v3se_ui.py` draws the screens. It extends the fork's display module.
-- `klipper/e3v3se_layers.py` runs as a low-priority process. It reads the G-code
-  once and stores a small picture for each layer.
-- `src/` holds the module's source and the list of image slots,
-  `tools/build.py` turns them into the module and the display firmware.
-  Edit the files in `src/`, not `klipper/e3v3se_ui.py`.
-- `tests/run.sh` runs the real module against a fake printer and an emulated
-  display, and saves a picture of every screen.
+- [Using the screen](docs/using.md): pages, buttons, pauses and colors
+- [The "Getting ready" screen](docs/start-macro.md): how your start macro is read
+- [Troubleshooting](docs/troubleshooting.md)
+- [How it works](docs/how-it-works.md): the display, the layers and the speed
+- [Development](docs/development.md): files, build, simulator and tests
 
 ## Credits
 
