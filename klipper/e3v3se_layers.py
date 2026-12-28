@@ -4,17 +4,19 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import array, json, math, os, re, struct, sys, zlib
 
-WIDTH, HEIGHT = 208, 144
-BASE_X, BASE_Y = 104, 83
+WIDTH, HEIGHT = 240, 226
+BASE_X, BASE_Y = 120, 144
+TOP_MARGIN = 52  # some screens show a title over these rows
 BED_HALF_WIDTH = 101.
 MAX_SEGMENTS = 4000000
 MAX_FRAMES = 600
 OUTER, TOP, SOLID, INNER, FILL, SUPPORT, SKIP = range(7)
 LEVEL = {TOP: 7, SOLID: 6, INNER: 5, FILL: 3, SUPPORT: 2}
 PRINTED, CURRENT = 7, 14
-BED, BED_LINE, BED_EDGE, OUTSIDE = 29, 30, 31, 32
-ZOOMS = (4., 3., 2., 1.5)
-BED_CELLS = 8
+BED, BED_EDGE, OUTSIDE = 29, 31, 32
+# Close views: width of a grid cell in pixels and cells across the bed. The grid
+# itself is a stored picture, so its corners must stay on fixed pixels.
+LEVELS = ((64, 14), (64, 12), (64, 10), (64, 8), (32, 14), (32, 12), (32, 10))
 
 
 def classify(name):
@@ -159,10 +161,9 @@ def merge(layers):
     return result
 
 
-def draw_bed(kx, ky, ox, oy, bed_x, bed_y, cells):
-    """The part of the bed that a zoomed view shows, one value per pixel."""
+def draw_bed(kx, ky, ox, oy, bed_x, bed_y):
+    """Bed, its edge and what lies outside in a close view, without the grid."""
     result = bytearray([OUTSIDE]) * (WIDTH * HEIGHT)
-    step_x, step_y = bed_x / cells, bed_y / cells
     half = 0.5 / kx
     for row in range(HEIGHT):
         v = (row + .5 - oy) / ky
@@ -174,9 +175,6 @@ def draw_bed(kx, ky, ox, oy, bed_x, bed_y, cells):
             value = BED
             if min(x, y, bed_x - x, bed_y - y) < half:
                 value = BED_EDGE
-            elif (abs(x - step_x * round(x / step_x)) < half
-                  or abs(y - step_y * round(y / step_y)) < half):
-                value = BED_LINE
             result[row * WIDTH + column] = value
     return bytes(result)
 
@@ -196,22 +194,19 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     del xs, ys, us
     top = max(l[0] for l in layers)
     bed = 2 * BED_HALF_WIDTH / (bed_x + bed_y)
-    tall = lambda k: ((low + high) * .515 + top * 1.225) * k
-    if not zoom:
-        zoom = 1.
-        for z in ZOOMS:
-            if 2 * half_u * bed * z <= 120 and tall(bed * z) <= 105:
-                zoom = z
-                break
-    elif zoom > 1:
-        zoom = max(1., min(zoom, (WIDTH / 2 - 3) / half_u / bed,
-                           (HEIGHT - 6) / tall(bed)))
-    kx = bed * zoom
-    if zoom <= 1:
+    tall = lambda k: ((low + high) * .5 + top * 1.225) * k
+    wide, high_limit = (160, 136) if not zoom else (218, 150)
+    views = [(cell * cells / (2. * bed_x), cell) for cell, cells in LEVELS]
+    views = [v for v in views if zoom != 1 and 2 * half_u * v[0] <= wide
+             and tall(v[0]) <= high_limit]
+    if zoom:
+        views.sort(key=lambda v: abs(v[0] - bed * zoom))
+    kx, cell = views[0] if views else (bed, 0)
+    if not cell:
         kx = min(kx, (BASE_X - 3) / half_u,
                  (HEIGHT - BASE_Y - 3) / max(.5, low * .515),
-                 (BASE_Y - 3) / max(.5, high * .515 + top * 1.225))
-    ky, kz = kx * .515, kx * 1.225
+                 (BASE_Y - TOP_MARGIN) / max(.5, high * .515 + top * 1.225))
+    ky, kz = kx * (.5 if cell else .515), kx * 1.225
     pen = max(1, int(.45 * 1.41 * kx + .5))
     pen_y = max(1, (pen + 1) // 2)
     size = WIDTH * HEIGHT
@@ -224,14 +219,17 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     dx, dy = cx - bed_x / 2, cy - bed_y / 2
     px, py = BASE_X + (dx + dy) * bed, BASE_Y + (dx - dy) * bed * .515
     px = min(WIDTH - 3 - half_u * kx, max(half_u * kx + 3, px))
-    py = min(HEIGHT - 3 - low * ky, max(high * ky + top * kz + 3, py))
-    if zoom > 1:
-        px, py = WIDTH / 2, (HEIGHT + (high - low) * ky + top * kz) / 2
+    py = min(HEIGHT - 3 - low * ky, max(high * ky + top * kz + TOP_MARGIN, py))
+    if cell:
+        middle = max(126, TOP_MARGIN + 10 + tall(kx) / 2)
+        px, py = WIDTH / 2, middle + ((high - low) * ky + top * kz) / 2
     ox, oy = px - (cx + cy) * kx, py - (cx - cy) * ky
-    ground = None
-    if zoom > 1:
-        ground = draw_bed(kx, ky, ox, oy, bed_x, bed_y,
-                          BED_CELLS * (2 if zoom >= 2 else 1))
+    ground = grid = None
+    if cell:
+        row = int(round(oy / (cell // 4)))
+        ox, oy = 16 * int(round(ox / 16)), cell // 4 * row
+        grid = (cell, (ox - cell // 2 * row) % cell)
+        ground = draw_bed(kx, ky, ox, oy, bed_x, bed_y)
     first_layer = 0
     for n, (z, first, position) in enumerate(layers):
         end = layers[n + 1][1] if n + 1 < len(layers) else len(kinds)
@@ -296,7 +294,8 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
         index.append((first, len(blob), len(data)))
         blob += data
     owner_data = zlib.compress(bytes(owner_map), 6)
-    head = json.dumps({"zoom": round(zoom, 2), "width": WIDTH, "height": HEIGHT, "frames": index,
+    head = json.dumps({"zoom": round(kx / bed, 2), "grid": grid,
+                       "width": WIDTH, "height": HEIGHT, "frames": index,
                        "names": names, "owners": (len(blob), len(owner_data)),
                        "layers": [l[2] for l in layers]}).encode()
     with open(out + ".part", "wb") as f:

@@ -75,7 +75,7 @@ All are optional and go into `[e3v3se_ui]`.
 |---|---|---|
 | `accent` | `orange` | `orange` or `green`, must match the display firmware |
 | `bed_size` | `220, 220` | Bed size in mm |
-| `model_zoom` | automatic | Camera zoom. `1` always shows the whole bed, `2` moves twice as close |
+| `model_zoom` | automatic | Camera zoom. `1` always shows the whole bed; from 1.6 to 4.4 the nearest stored view that fits is used |
 | `spool_color` | `True` | Draw the model in the color of the Spoolman spool |
 | `preheat_pla`, `preheat_petg`, `preheat_tpu` | `200, 60` / `230, 80` / `220, 50` | Nozzle and bed temperature |
 | `load_length`, `unload_length` | `60` | Filament length in mm |

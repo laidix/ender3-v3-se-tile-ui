@@ -83,6 +83,8 @@ im['r_again']=tiles(OI('print',64,64,WH,PN,OR,.2),arrow())
 im['r_mesh']=tiles(big('mesh'),arrow())
 for n,c in enumerate('0123456789:-'):
     i=Image.new('RGB',(20,20),BG);ImageDraw.Draw(i).text((6.5,18),c,WH,sans(22),anchor='ms');im['d_%d'%n]=i
+for n,c in((12,'h'),(13,'m')):
+    i=Image.new('RGB',(20,20),BG);ImageDraw.Draw(i).text((1,18),c,WH,sans(14),anchor='ls');im['d_%d'%n]=i
 GN=int(os.environ.get('GN','8'))
 def bed():
     W2,H2=208,120;f=C.ImageSurface(C.FORMAT_RGB24,W2,H2);c=C.Context(f);c.set_antialias(C.ANTIALIAS_NONE);k=lambda x:c.set_source_rgb(*[v/255 for v in x])
@@ -100,9 +102,18 @@ def bed():
     c.close_path();c.stroke();f.flush()
     return Image.frombuffer('RGB',(W2,H2),bytes(f.get_data()),'raw','BGRX',f.get_stride(),1).copy()
 im['r_bed']=bed()
+def grid(cell,shift):
+    """Grid of the close view; it repeats, so four copies fill any screen."""
+    i=Image.new('RGB',(208,120),(44,48,54));p=i.load()
+    for y in range(120):
+        for x in range(208):
+            if (x-shift-2*y)%cell<2 or (x-shift+2*y+1)%cell<2: p[x,y]=(92,98,106)
+    return i
+for cell in(32,64):
+    for shift in range(0,cell,16): im['q_%d_%d'%(cell,shift)]=grid(cell,shift)
 ring={}
 for p in range(101):
-    i=Image.new('RGB',(92,92),BG);ImageDraw.Draw(i).text((46,64),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i
+    i=Image.new('RGB',(92,92),BG);ImageDraw.Draw(i).text((46,56),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i
 fw=open(os.environ['STOCK_TFT'],'rb').read();idx=resource_index(fw)
 libs=[(0,1,range(9,110)),(6,582,range(1,177)),(9,782,range(1,177)),(12,982,range(1,177)),(15,1182,range(1,177)),(17,1382,range(1,177))]
 pool={}

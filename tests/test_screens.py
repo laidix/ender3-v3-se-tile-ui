@@ -200,8 +200,8 @@ def job(f,p):
     while ui.lcd.running:RE.run(.05)
     print(f,p,'%.1fs'%(RE.t-t0))
 job('thumb3',.0);assert ui.movie[1],ui.movie;snap('0%');job('thumb3',.26);snap('26%');job('thumb3',.6);a=P.i.copy();snap('60%')
-key(CL);assert ui.screen.kind=='print';assert all(a.getpixel((x,291))==a.getpixel((20,291))!=(0,0,0) for x in range(240));m0=P.n;RE.run(.2);snap('After a click');RE.run(20);assert ui.screen.kind=='view'
-box=(0,30,240,196);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
+key(CL);assert ui.screen.kind=='print';m0=P.n;RE.run(.2);snap('After a click');assert list(P.i.crop((0,0,240,232)).getdata())==list(a.crop((0,0,240,232)).getdata()),'a click must only change the buttons';RE.run(20);assert ui.screen.kind=='view'
+box=(0,0,240,232);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
 assert eq(),'incremental and full redraw differ'
 key(CL);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';key(CL);assert ui.screen.kind=='print'
 key(CL);RE.run(40);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused');key(CL);RE.run(25);assert ui.screen.kind=='view' and eq()
@@ -276,13 +276,13 @@ RE.run(400);assert ps.s['state']=='printing' and not ui.is_dimmed,'must stay bri
 ps.s['state']='complete';RE.run(3);assert ui.screen.kind=='done';key(CL,CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
 ps.s['state']='standby';RE.run(2)
 # slicer estimate at 0%
-shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert ui._estimate(0.)[0]=='00:47',ui._estimate(0.);ps.s['state']='cancelled';RE.run(2)
+shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert ui._estimate(0.)[0]=='47m',ui._estimate(0.);ps.s['state']='cancelled';RE.run(2)
 # pages of the print view
 def frame():
     while ui.lcd.running:RE.run(.05)
     return P.i.copy()
 ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2 temperatures');key(D);RE.run(1);snap('Page 3 details');key(D);assert ui.screen.page==2
-key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,34,240,290);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
+key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
 key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from page 3');RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
 # getting ready
@@ -295,7 +295,7 @@ key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui
 sd.cmd_from_sd=True;sd.current_file=O(name='/tmp/e3v3se-ui-test/thumb3.gcode');n1=len(log)
 sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');assert log[n1:]==['G1 X1']
 sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
-RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert P.i.getpixel((235,105))==(0,0,0);ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
+RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert P.i.getpixel((235,262))==(0,0,0);ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
 # close view of a small model
 shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/cube.gcode');sizes=[]
@@ -303,7 +303,7 @@ ui._menu_start('cube.gcode');RE.run(8);frame();snap('Small model start');ui.Goto
 for m in(8,50,80):
     job('cube',m/100);RE.run(5);frame();snap(f'Small model {m}%')
 assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');t0=RE.t;job('cube',.81);print('next layers %.1fs'%(RE.t-t0-1.2))
-z1=frame();ui.show(ui._base_screen());RE.run(1.2);t0=RE.t;z2=frame();print('close view redraw %.1fs'%(RE.t-t0+1.2));RE.run(3);z2=frame();assert list(z1.crop((0,34,240,196)).getdata())==list(z2.crop((0,34,240,196)).getdata())
+z1=frame();ui.show(ui._base_screen());RE.run(1.2);t0=RE.t;z2=frame();print('close view redraw %.1fs'%(RE.t-t0+1.2));RE.run(3);z2=frame();assert list(z1.crop((0,0,240,226)).getdata())==list(z2.crop((0,0,240,226)).getdata())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)
