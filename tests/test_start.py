@@ -20,6 +20,22 @@ assert P(['START_PRINT'])==(['homing','mesh'],{'bed':60.,'nozzle':190.})
 assert P(['M190 S65','M109 S215','G28','G1 X1'],{})==(['homing'],{'bed':65.,'nozzle':215.})
 assert P(['A'],{'A':'B','B':'A\nBED_MESH_PROFILE LOAD=default'})==(['load'],{})
 assert P(['M140 S0','M104 S0'],{})==([],{})
+# commands inside template tags, and macros that call macros under a condition
+assert P(['GO'],{'GO':"{% if printer.toolhead.homed_axes != 'xyz' %} G28 {% endif %}\n{% if params.MESH %}LEVEL{% endif %}",'LEVEL':'{% set x = 1 %}\n  BED_MESH_CALIBRATE'})==(['homing','mesh'],{})
+assert P(['GO'],{'GO':"{% set G28 = 1 %}\nM118 no G28 here"})==([],{})
+# steps the macro leaves out
+def skip(homes,levels):
+    s=U.PrintStart(0.,['homing','mesh'],{'bed':60.,'nozzle':200.},{'bed':25.,'nozzle':25.},'old',{});out=[];gone=[]
+    for t in range(1,200):
+        if homes and t==5:s.homing(t,False)
+        if homes and t==20:s.homing(t,True)
+        mesh='old' if not levels or t<60 else None if t<120 else 'new'
+        s.update(t,{'bed':(min(60,25+t),60),'nozzle':(min(200,25+2*t),200)},mesh,0);out.append(s.percent);gone.append(set(s.skipped))
+    assert out==sorted(out) and out[-1]<=99;return gone,out[-1]
+gone,p=skip(True,True);assert gone[-1]==set() and p>=95
+gone,p=skip(False,True);assert gone[-1]=={'homing'} and p>=95,p
+gone,p=skip(True,False);assert gone[-1]=={'mesh'} and gone[50]==set() and p>=95,p
+gone,p=skip(False,False);assert gone[-1]=={'homing','mesh'} and p>=95,p
 import tempfile
 def commands(text):
     f=tempfile.mktemp();open(f,'w').write(text);r=U.start_commands(f);os.unlink(f);return r
@@ -82,3 +98,9 @@ axes[:]=['','FAIL']
 try:g._process_commands(['G28'],need_ack=False);raise AssertionError('error was swallowed')
 except gcode.CommandError as e:assert 'no trigger' in str(e)
 assert done()[-1] is False;print('homing OK')
+
+class Cf:
+    def __init__(s,**v):s.v=v
+    def getsection(s,n):return type('S',(),{'getfloat':lambda q,k,d,note_valid=True:s.v.get(n,d)})()
+assert U.travel_size(Cf(stepper_x=230.,stepper_y=235.5))==(230,235) and U.travel_size(Cf(stepper_x=-5.))==(220,220) and U.travel_size(None)==(220,220)
+print('skipped steps and bed size OK')

@@ -707,6 +707,19 @@ class PauseGate:
         return True
 
 
+def travel_size(config):
+    """Bed size as far as the axes tell; the usual 220 mm if they do not."""
+    result = []
+    for name in ("stepper_x", "stepper_y"):
+        try:
+            size = int(config.getsection(name).getfloat(
+                "position_max", 220., note_valid=False))
+        except Exception:
+            size = 220
+        result.append(size if 100 <= size <= 500 else 220)
+    return tuple(result)
+
+
 def start_commands(path):
     """G-code lines before the first printed line."""
     lines = []
@@ -729,14 +742,18 @@ def plan_start(lines, macros):
 
     macros: G-code of the printer's macros by upper case name.
     """
-    text, todo, seen = [], list(lines), set()
+    text, settings, todo, seen = [], [], list(lines), set()
     while todo:
-        line = todo.pop(0).strip()
-        text.append(line.upper())
-        name = (line.split() or [""])[0].upper()
-        if name in macros and name not in seen:
-            seen.add(name)
-            todo.extend(macros[name].splitlines())
+        raw = todo.pop(0)
+        settings.append(raw.upper())
+        # A command may stand between template tags on one line
+        for line in re.sub(r"\{%.*?%\}", "\n", raw).splitlines():
+            line = line.strip().upper()
+            text.append(line)
+            name = (line.split() or [""])[0]
+            if name in macros and name not in seen:
+                seen.add(name)
+                todo.extend(macros[name].splitlines())
     whole = "\n".join(text)
     goals = {}
     kinds = (("bed", "BED", "M1[49]0"), ("nozzle", "EXTRUDER|HOTEND|NOZZLE|TOOL",
@@ -747,7 +764,7 @@ def plan_start(lines, macros):
         found += re.findall(r"^%s\b.*?\bS([\d.]+)" % codes, own, re.M)
         if not found:
             found = re.findall(r"PARAMS\.\w*(?:%s)\w*\s*\|\s*DEFAULT\(([\d.]+)"
-                               % names, whole)
+                               % names, "\n".join(settings))
         found = [float(v) for v in found if v.count(".") < 2 and v.strip(".")]
         if found and max(found) > 0:
             goals[key] = max(found)
@@ -766,6 +783,7 @@ class PrintStart:
 
     USUAL = {"homing": 25., "mesh": 120., "load": 1., "bed": 2., "nozzle": .8,
              "rest": 12.}
+    PATIENCE = 15.
 
     def __init__(self, now, steps, goals, temps, mesh, learned):
         self.begin, self.goals, self.mesh = now, dict(goals), mesh
@@ -773,6 +791,7 @@ class PrintStart:
         self.first = dict(temps)
         self.steps = ["bed", "nozzle"] + steps
         self.done, self.active, self.part = {}, {}, {}
+        self.skipped = set()
         self.taps = self.percent = 0
         self.points = 0
         self.left = None
@@ -813,20 +832,35 @@ class PrintStart:
                 self.active.setdefault(step, now)
                 if mesh is not None:
                     self.done.setdefault(step, now)
+        self._find_skipped(now)
         total = spent = 0.
         for step in self.steps:
-            if step in ("bed", "nozzle") and not self.goals.get(step):
+            if step in self.skipped or (
+                    step in ("bed", "nozzle") and not self.goals.get(step)):
                 continue
             weight = self._weight(step)
             total += weight
             spent += weight * self.fraction(step, now)
         rest = self.seconds["rest"]
-        if all(step in self.done for step in self.steps if step not in (
-                "bed", "nozzle") or self.goals.get(step)) and self.done:
+        if all(step in self.done or step in self.skipped for step in self.steps
+               if step not in ("bed", "nozzle") or self.goals.get(step)) and self.done:
             spent += min(.9 * rest, now - max(self.done.values()))
         total += rest
         self.percent = max(self.percent, min(99, int(100 * spent / total)))
         self.left = total - spent
+
+    def _find_skipped(self, now):
+        """A macro may leave out homing or leveling when it is not needed."""
+        waiting = [step for step in self.steps if step not in self.done and (
+            step not in ("bed", "nozzle") or self.goals.get(step))]
+        idle = [step for step in waiting if step not in self.active]
+        if self.done and idle == waiting and (
+                now - max(self.done.values()) > self.PATIENCE):
+            self.skipped = set(idle)
+        elif "homing" in idle and "mesh" in self.active:
+            self.skipped = {"homing"}
+        else:
+            self.skipped &= set(idle)
 
     def fraction(self, step, now):
         if step in self.done:
@@ -899,7 +933,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.movie_job = None
         self.movie_options = [str(v) for v in (
             config.getfloat("model_zoom", 0., minval=0.),) + tuple(
-                config.getintlist("bed_size", (220, 220), count=2))]
+                config.getintlist("bed_size", travel_size(config), count=2))]
         self.canvas = None
         self.spool = None
         self.spool_due = 0.
@@ -1553,6 +1587,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.start is None:
                 return
         start, places = self.start, []
+        if self.drawn.get(("block", "skipped"), start.skipped) != start.skipped:
+            self._clear_block()
+        self.drawn[("block", "skipped")] = set(start.skipped)
         for n, (step, name) in enumerate((("bed", "Bed"), ("nozzle", "Nozzle"))):
             value, target = self._heaters()[step]
             goal = start.goals.get(step, 0.)
@@ -1562,9 +1599,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             places.append((step, step, text, 8, 260 + 30 * n, 14))
         names = {"homing": ("home", "Homing"), "mesh": ("mesh", "Leveling"),
                  "load": ("mesh", "Mesh")}
-        for n, step in enumerate(start.steps[2:]):
+        shown = [step for step in start.steps[2:] if step not in start.skipped]
+        for n, step in enumerate(shown):
             places.append((step,) + names[step] + (
-                148, 260 + 30 * (n if len(start.steps) == 4 else 1), 8))
+                148, 260 + 30 * (n if len(shown) == 2 else 1), 8))
         for step, icon, text, x, y, width in places:
             done, active = step in start.done, step in start.active
             icon = "i_ok" if done else "i_" + icon
