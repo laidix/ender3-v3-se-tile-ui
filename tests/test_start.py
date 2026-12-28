@@ -20,6 +20,12 @@ assert P(['START_PRINT'])==(['homing','mesh'],{'bed':60.,'nozzle':190.})
 assert P(['M190 S65','M109 S215','G28','G1 X1'],{})==(['homing'],{'bed':65.,'nozzle':215.})
 assert P(['A'],{'A':'B','B':'A\nBED_MESH_PROFILE LOAD=default'})==(['load'],{})
 assert P(['M140 S0','M104 S0'],{})==([],{})
+import tempfile
+def commands(text):
+    f=tempfile.mktemp();open(f,'w').write(text);r=U.start_commands(f);os.unlink(f);return r
+BODY='START_PRINT BED_TEMP=60 EXTRUDER_TEMP=190\nG90\n;LAYER_CHANGE\n;TYPE:Skirt\nG1 X1 E1\n;TYPE:Outer wall\nM104 S999\n'
+for head in('; thumbnail begin\n; abc\nM73 P0\n;TYPE:Custom\n',';TYPE:CUSTOM\n',''):
+    c=commands(head+BODY);assert 'M104 S999' not in c and P(c)==(['homing','mesh'],{'bed':60.,'nozzle':190.}),c
 def run(learned,old_mesh='old'):
     """Bed 25-60 at .35/s, nozzle 2/s; returns percents, lessons and real length."""
     steps,goals=P(['START_PRINT BED_TEMP=60 EXTRUDER_TEMP=190']);bed=noz=25.;t=100.;mesh=old_mesh

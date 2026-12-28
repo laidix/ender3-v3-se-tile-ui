@@ -712,7 +712,9 @@ def start_commands(path):
     lines = []
     with open(path, "rb") as f:
         for n, raw in enumerate(f):
-            if raw[:6] == b";TYPE:" or raw[:7] == b";LAYER:" or n > 20000:
+            # Slicers mark the start G-code itself as ";TYPE:Custom"
+            if (raw[:6] == b";TYPE:" and raw[6:12].lower() != b"custom"
+                    or raw[:7] == b";LAYER:" or n > 20000):
                 break
             line = raw.split(b";", 1)[0].strip()
             if line:

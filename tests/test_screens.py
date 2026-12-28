@@ -291,7 +291,7 @@ ps.s['state']='cancelled';RE.run(2)
 # getting ready, with a macro that heats to 150, homes, levels and heats to the end
 U.LESSONS='/tmp/e3v3se-ui-test-lessons.json';shutil.rmtree(U.LESSONS,ignore_errors=True);os.path.exists(U.LESSONS) and os.unlink(U.LESSONS)
 ob['configfile'].s['config']={'gcode_macro START_PRINT':{'gcode':'M140 S60\nM104 S150\nG28\nBED_MESH_CALIBRATE\nM109 S{E}'}}
-open('/tmp/e3v3se-ui-test/begin.gcode','w').write('START_PRINT BED_TEMP=60 EXTRUDER_TEMP=190\n'+open('tests/data/cube.gcode').read())
+open('/tmp/e3v3se-ui-test/begin.gcode','w').write(';TYPE:Custom\nSTART_PRINT BED_TEMP=60 EXTRUDER_TEMP=190\n'+open('tests/data/cube.gcode').read())
 def start(name=''):
     MESH[0]='old';ex.s.update(temperature=30.,target=150.);bed.s.update(temperature=30.,target=60.);th.s['homed_axes']='xyz'
     ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);seen=[];h=O(get_axes=lambda:[0,1,2])
