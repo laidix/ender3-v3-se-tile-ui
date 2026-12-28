@@ -38,6 +38,12 @@ class Panel:
             s.d.rectangle((x0,y0,x1,y1),fill=c565(c) if o==0x5B else None,outline=c565(c))
         elif o==0x97:
             x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
+        elif o==0x71:
+            p,x0,y0,x1,y1,x,y=struct.unpack('>7H',f[1:]);i=Image.open(IM[p]).convert('RGB');assert x1<i.width and y1<i.height;s.i.paste(i.crop((x0,y0,x1+1,y1+1)),(x,y))
+        elif o in(0x56,0x51):
+            v=struct.unpack('>%dH'%((len(f)-1)//2),f[1:]);s.d.line(list(zip(v[::2],v[1::2])),fill=c565(s.fg))
+        elif o==0x09:
+            m,n,c,x0,y0,x1,y1=struct.unpack('>B6H',f[1:]);m&=15;i=s.i.crop((x0,y0,x1+1,y1+1));s.d.rectangle((x0,y0,x1,y1),fill=c565(c));dx,dy=((-n,0),(n,0),(0,-n),(0,n))[m];b=Image.new('RGB',i.size,c565(c));b.paste(i,(dx,dy));s.i.paste(b,(x0,y0))
         elif o==0x98:
             x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=240,(x,t)
             font=FONTS[f[7]&15];a,b=c565(fg),c565(bg)
@@ -318,6 +324,10 @@ for how in('art','queue'):
     if how=='art':ui.lcd.art.extend([(U.BLACK,(0,0,239,32)),(U.ORANGE,(0,33,239,40))])
     else:ui.lcd.draw_rectangle(1,U.BLACK,0,0,239,32);ui.lcd.draw_rectangle(1,U.ORANGE,0,33,239,40)
     ui.lcd.kick();RE.run(.1);assert P.i.crop((0,0,240,33)).getcolors()==[(240*33,(0,0,0))] and P.i.crop((0,33,240,41)).getcolors()==[(240*8,c565(U.ORANGE))],how
+# rarely used commands
+ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');O5=c565(U.ORANGE);g=P.i.getpixel
+assert g((5,5))==c565(0x1145) and [g(q) for q in((140,236),(50,264),(80,236),(110,264))]==[O5,O5,(0,0,0),(0,0,0)]
+key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
 # link test
 n0=len(errs);ui.cmd_LINK_TEST(G());RE.run(6);RE.run(60);assert not ui.lcd.art;snap('Link test');i=P.i
 assert i.crop((0,32,240,160)).getcolors()==[(240*128,c565(U.ORANGE))] and i.crop((0,160,240,280)).getcolors()==[(240*120,(0,0,0))]

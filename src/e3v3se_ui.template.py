@@ -379,6 +379,13 @@ class PacedLCD(TJC3224_LCD):
         self.art = collections.deque()
         self.palette = None
         self.pace = 0.003
+        self.plain = False
+
+    def raw(self, code, *values, head=b""):
+        """A command the parent class does not know; 16 bit values."""
+        self.queue.append(struct.pack(">BB", 0xAA, code) + head
+                          + struct.pack(">%dH" % len(values), *values))
+        self.kick()
 
     def send(self):
         self.queue.append(bytes(self.data_frame))
@@ -434,7 +441,7 @@ class PacedLCD(TJC3224_LCD):
                 return self.reactor.NEVER
             if frame[1] == self.cmd_set_palette:
                 self.palette = frame
-            elif frame[1] == self.cmd_fill_rectangle:
+            elif frame[1] == self.cmd_fill_rectangle and not self.plain:
                 frame = self._halve(frame)
             # One message, so that a full buffer never drops half a command
             frame += bytes(self.data_frame_tail)
@@ -811,6 +818,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.home_command = None
         self.printer.register_event_handler("homing:homing_move_end",
                                             lambda move: self._tap())
+        self.gcode.register_command("SCREEN_COMMAND_TEST", self.cmd_COMMAND_TEST,
+                                    desc="Try rarely used display commands")
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
                                     desc="Look for errors on the way to the display")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
@@ -989,7 +998,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not self.started or self.checkkey == self.IconFinder:
             return
         s = self.screen
-        if s.kind in ("rotate", "link"):
+        if s.kind in ("rotate", "link", "commands"):
             return
         if s.kind == "saver":
             self._draw_saver(s)
@@ -2553,6 +2562,39 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._centered(304, "Click: back" if slow else "Click: slow test")
         screen.tick = tick
 
+    def cmd_COMMAND_TEST(self, gcmd):
+        """Try commands that are only known from the display's own program."""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        self._wake()
+        self.show(Screen("commands", "wait", "info"))
+        self.lcd.dirty = False
+        lcd = self.lcd
+        # A title bar on purpose: orange only if the rule has been switched off
+        lcd.plain = True
+        lcd.draw_rectangle(1, ORANGE, 0, 0, 239, 19)
+        self._text(8, 24, "0 Bar: blue or orange?", GREY)
+        self._text(8, 48, "1 Only the pause button:", GREY)
+        lib, pic = IMAGES["r_print"]
+        source = {0: 1, 2: 182, 4: 382, 6: 582, 9: 782, 12: 982, 15: 1182,
+                  17: 1382, 27: 2382}[lib] + pic
+        lcd.raw(0x71, source, 72, 0, 135, 63, 16, 66)
+        lcd.raw(0x71, source, 88, 16, 119, 47, 101, 81)
+        self._text(8, 140, "2 One line up and down:", GREY)
+        lcd.set_palette(WHITE, ORANGE)
+        points = []
+        for n in range(10):
+            points += [12 + 24 * n, 192 if n % 2 else 162]
+        lcd.raw(0x56, *points)
+        self._text(8, 206, "3 Both squares in frames:", GREY)
+        for x, y in ((130, 226), (40, 254)):
+            lcd.draw_rectangle(0, WHITE, x - 1, y - 1, x + 20, y + 20)
+        lcd.draw_rectangle(1, ORANGE, 70, 226, 89, 245)
+        lcd.raw(0x09, 60, BLACK, 70, 226, 149, 245, head=b"\1")
+        lcd.draw_rectangle(1, ORANGE, 100, 254, 119, 273)
+        lcd.raw(0x09, 60, BLACK, 40, 254, 119, 273, head=b"\0")
+        self._centered(300, "Click: back")
+
     def cmd_ROTATE_TEST(self, gcmd):
         if self._job_active():
             raise gcmd.error("Not available while printing")
@@ -2674,6 +2716,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._run("RESUME" if self.pd.status == "paused" else "PAUSE")
             else:
                 self._menu_stop()
+        elif s.kind == "commands":
+            self.lcd.plain = False
+            self.Goto_MainMenu()
+            return
         elif s.kind == "link":
             self.lcd.pace = 0.003
             if s.tick is not None or s.sel:
