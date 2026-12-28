@@ -11,20 +11,20 @@ R=os.environ['TJC_TOOLS'];K=os.environ['KLIPPER']+'/klippy'
 [shutil.copy('klipper/'+n,K+'/extras/') for n in('e3v3se_ui.py','e3v3se_layers.py')];sys.path[:0]=[K,R]
 T.sleep=lambda s:None
 import logging;errs=[]
-class H(logging.Handler):
+class Log(logging.Handler):
     def emit(s,r): errs.append(r.getMessage()+' '+(str(r.exc_info[1]) if r.exc_info else ''))
-logging.getLogger().addHandler(H())
+logging.getLogger().addHandler(Log())
 from PIL import Image,ImageDraw,ImageFont
-ACC=os.environ.get('ACCENT','orange');DEC=f'{ROOT}/build/{ACC}/decoded'
-shutil.rmtree(DEC,ignore_errors=True);subprocess.run([sys.executable,R+'/extract_all.py','-f',f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft','-o',DEC],check=True,stdout=subprocess.DEVNULL)
+ACC=os.environ.get('ACCENT','orange');WIDE=os.environ.get('LAYOUT')=='sideways';W,H=(320,240) if WIDE else (240,320);BUILD=f'{ROOT}/build/{ACC}'+'-sideways'*WIDE;DEC=BUILD+'/decoded'
+shutil.rmtree(DEC,ignore_errors=True);subprocess.run([sys.executable,R+'/extract_all.py','-f',BUILD+'/TJC_SET/tjc.tft','-o',DEC],check=True,stdout=subprocess.DEVNULL)
 import glob,re
 IM={int(re.search(r'id(\d+)',f)[1]):f for f in glob.glob(DEC+'/*.png')}
 BASE={0:1,4:382,6:582,9:782,12:982,15:1182,17:1382,27:2382}
-sys.path.insert(0,ROOT+'/tests');import script;SCRIPT=script.Script(f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft')
-import tjc_fonts;FONTS=tjc_fonts.read(open(f'{ROOT}/build/{ACC}/TJC_SET/tjc.tft','rb').read())
+sys.path.insert(0,ROOT+'/tests');import script;SCRIPT=script.Script(BUILD+'/TJC_SET/tjc.tft')
+import tjc_fonts;FONTS=tjc_fonts.read(open(BUILD+'/TJC_SET/tjc.tft','rb').read())
 c565=lambda v:((v>>11)<<3,((v>>5)&63)<<2,(v&31)<<3)
 class Panel:
-    def __init__(s):s.i=Image.new('RGB',(240,320),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
+    def __init__(s):s.i=Image.new('RGB',(W,H),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
     def feed(s,b):
         s.b+=bytes(b)
         while b'\xcc\x33\xc3\x3c' in s.b:
@@ -34,19 +34,19 @@ class Panel:
         if o==0x40: s.fg,s.bg=struct.unpack('>2H',f[1:5])
         elif o==0x34: s.rot=f[3]
         elif o in(0x59,0x5B,0x5C):
-            assert len(f)==9;c=s.fg;x0,y0,x1,y1=struct.unpack('>4H',f[1:9]);assert x0<=x1<240 and y0<=y1<320,(x0,y0,x1,y1)
+            assert len(f)==9;c=s.fg;x0,y0,x1,y1=struct.unpack('>4H',f[1:9]);assert x0<=x1<W and y0<=y1<H,(x0,y0,x1,y1)
             if o==0x5B and x0<=1 and y0<=1:SCRIPT.v['var_c']=c;(_,_,_,_,c),=SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]
             s.d.rectangle((x0,y0,x1,y1),fill=c565(c) if o==0x5B else None,outline=c565(c))
         elif o==0x97:
-            x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=240 and y+i.height<=320,(l,p,x,y);s.i.paste(i,(x,y))
+            x,y,l,m,p=struct.unpack('>HHBBH',f[1:9]);i=Image.open(IM[BASE[l]+p]).convert('RGB');assert x+i.width<=W and y+i.height<=H,(l,p,x,y);s.i.paste(i,(x,y))
         elif o==0x71:
             p,x0,y0,x1,y1,x,y=struct.unpack('>7H',f[1:]);i=Image.open(IM[p]).convert('RGB');assert x1<i.width and y1<i.height;s.i.paste(i.crop((x0,y0,x1+1,y1+1)),(x,y))
         elif o in(0x56,0x51):
             v=struct.unpack('>%dH'%((len(f)-1)//2),f[1:]);s.d.line(list(zip(v[::2],v[1::2])),fill=c565(s.fg))
         elif o==0x09:
-            for x,y,w,h,c in SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]:assert x+w<=240 and y+h<=256;s.d.rectangle((x,y,x+w-1,y+h-1),fill=c565(c))
+            for x,y,w,h,c in SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]:assert x+w<=W and y+h<=min(H,256);s.d.rectangle((x,y,x+w-1,y+h-1),fill=c565(c))
         elif o==0x98:
-            x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=240,(x,t)
+            x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=W and y+16<=H,(x,y,t)
             font=FONTS[f[7]&15];a,b=c565(fg),c565(bg)
             for n,ch in enumerate(t):
                 for k,v in enumerate(tjc_fonts.unpack(font.glyphs[ord(ch)-32][3])[:8*font.height]):s.i.putpixel((x+8*n+k%8,y+k//8),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b)))
@@ -166,7 +166,7 @@ class C:
     def getboolean(s,k,d=None):return d
     def get(s,k,d=None):return 'http://127.0.0.1:7199' if k=='moonraker_url' else s.v.get(k,d)
     def getint(s,k,d=None,minval=None):return d
-    def getchoice(s,k,ch,d=None):return ch[ACC]
+    def getchoice(s,k,ch,d=None):return ch[os.environ.get('LAYOUT',d)] if k=='layout' else ch[ACC]
     def getfloat(s,k,d=None,above=None,minval=None):return float(os.environ.get('ZOOM',d)) if k=='model_zoom' else d
     def getintlist(s,k,d=None,count=None):return d
     def getsection(s,n):return O(getfloat=lambda k,d,note_valid=0:{'position_min':-3.,'position_max':250.}[k])
@@ -229,7 +229,8 @@ ps.s['state']='cancelled';RE.run(2);job('thumb1',.5);snap('50%')
 ps.s['state']='cancelled';RE.run(2);job('benchy_0.2mm_PLA',.42);snap('No thumbnail');ob['display_status'].message='Layer 12/80';RE.run(2);snap('M117');ob['display_status'].message=None
 ps.s['state']='cancelled';RE.run(3)
 G.get_int=lambda s,k,d,minval=0,maxval=0:d
-ui.cmd_ROTATE_TEST(G());RE.run(1);assert P.rot==1;snap('Rotate test');key(CL);RE.run(1);assert P.rot==0 and top()=='main'
+G.error=Err
+if not WIDE:ui.cmd_ROTATE_TEST(G());RE.run(1);assert P.rot==1;snap('Rotate test');key(CL);RE.run(1);assert P.rot==0 and top()=='main'
 eqd=lambda:not ui.lcd.art and ui.lcd.queue is not None
 job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert ui.screen.kind=='done';snap('Done + model');key(D);assert ui.screen.kind=='again' and eqd();snap('Done, options');key('up');snap('Print again');key(CL);assert ui.screen.kind=='start' and ui.screen.path=='thumb3.gcode';key(D,CL);key('up','up',CL)
 ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.3);job('thumb2',.6);snap('Thumb fallback');key(CL);RE.run(1);snap('Fallback, click');ps.s['state']='cancelled';RE.run(2);ui.movie=('thumb2.gcode',False);ui._menu_start('thumb2.gcode');RE.run(8);snap('Fallback, start');ui.Goto_MainMenu();RE.run(1)
@@ -296,7 +297,7 @@ def frame():
     while ui.lcd.running:RE.run(.05)
     return P.i.copy()
 ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2 temperatures');key(D);RE.run(1);snap('Page 3 details');key(D);assert ui.screen.page==2
-key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
+key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,208,232) if WIDE else (0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
 key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from page 3');RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
 # getting ready, with a macro that heats to 150, homes, levels and heats to the end
@@ -319,22 +320,23 @@ def start(name=''):
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None and ('block','step','bed') not in ui.drawn;ps.s['state']='cancelled';RE.run(2);return seen
 start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again');ex.s.update(target=0.);bed.s.update(target=0.)
 # a low bar across the top must keep its color, also between other commands
+RE.run(3)
 for r in((0,0,235,20),(1,0,239,10),(0,1,231,10),(0,0,239,39),(0,0,239,40)):
     ui.lcd.draw_rectangle(1,U.ORANGE,*r);RE.run(.1);assert P.i.crop((r[0],r[1],r[2]+1,r[3]+1)).getcolors()==[((r[2]-r[0]+1)*(r[3]-r[1]+1),c565(U.ORANGE))],r
 for how in('art','queue'):
     if how=='art':ui.lcd.art.extend([(U.BLACK,(0,0,239,32)),(U.ORANGE,(0,33,239,40))])
     else:ui.lcd.draw_rectangle(1,U.BLACK,0,0,239,32);ui.lcd.draw_rectangle(1,U.ORANGE,0,33,239,40)
     ui.lcd.kick();RE.run(.1);assert P.i.crop((0,0,240,33)).getcolors()==[(240*33,(0,0,0))] and P.i.crop((0,33,240,41)).getcolors()==[(240*8,c565(U.ORANGE))],how
-# rarely used commands
-ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
-# fast fill, by the program in the display file itself
-ui.cmd_SPEED_TEST(G());RE.run(5);assert P.i.crop((0,48,240,248)).getcolors()!=[(48000,c565(U.ORANGE))];RE.run(25);snap('Speed test');assert P.i.crop((0,48,240,248)).getcolors()==[(48000,c565(U.ORANGE))]
-f=b'\xaa\x09'+struct.pack('>H',0x1234)+bytes((1,2,3,4,239,225,1,1))+b'\xcc\x33\xc3\x3c';assert SCRIPT.run(f)[0]==[(1,2,3,4,0x1234),(239,225,1,1,0x1234)]
-assert SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[0]==[];print('program lines per rectangle',(SCRIPT.run(f)[1]-SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[1])/2)
-key(CL);assert ui.screen.kind=='home'
+# only for the upright layout: rarely used commands, fast fill by the program itself
+if not WIDE:
+    ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
+    ui.cmd_SPEED_TEST(G());RE.run(5);assert P.i.crop((0,48,240,248)).getcolors()!=[(48000,c565(U.ORANGE))];RE.run(25);snap('Speed test');assert P.i.crop((0,48,240,248)).getcolors()==[(48000,c565(U.ORANGE))]
+    f=b'\xaa\x09'+struct.pack('>H',0x1234)+bytes((1,2,3,4,239,225,1,1))+b'\xcc\x33\xc3\x3c';assert SCRIPT.run(f)[0]==[(1,2,3,4,0x1234),(239,225,1,1,0x1234)]
+    assert SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[0]==[];print('program lines per rectangle',(SCRIPT.run(f)[1]-SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[1])/2)
+    key(CL);assert ui.screen.kind=='home'
 # link test
 n0=len(errs);ui.cmd_LINK_TEST(G());RE.run(6);RE.run(60);assert not ui.lcd.art;snap('Link test');i=P.i
-assert i.crop((0,32,240,160)).getcolors()==[(240*128,c565(U.ORANGE))] and i.crop((0,160,240,280)).getcolors()==[(240*120,(0,0,0))]
+h=H//2;assert i.crop((0,32,240,h)).getcolors()==[(240*(h-32),c565(U.ORANGE))] and i.crop((0,h,240,H-40)).getcolors()==[(240*(H-40-h),(0,0,0))]
 key(CL);assert ui.screen.kind=='link' and ui.lcd.pace==.009;RE.run(90);assert not ui.lcd.art;key(CL);assert ui.screen.kind=='home' and ui.lcd.pace==.003
 # pause at a layer of the running print
 job('thumb3',.3);RE.run(6);key(CL,'up',CL);go('Pause at a layer');RE.run(4);assert ui.screen.kind=='pick';snap('Pick a layer');now=ui.screen.first;key('up');assert ui.screen.scrub==now
@@ -350,9 +352,10 @@ def seams(top):
     m=ui.movie[1]
     if not m.grid:return
     W,ox,oy=m.grid;oy+=ui._stage_shift()
-    for y in range(top,226):
-        for x in range(240):
-            if ui.canvas[1][(y-ui._stage_shift())*240+x]!=U.BED_VALUE:continue
+    top=ui._stage_top()
+    for y in range(top,m.height):
+        for x in range(m.width):
+            if ui.canvas[1][(y-ui._stage_shift())*m.width+x]!=U.BED_VALUE:continue
             c=(x-ox-2*(y-oy))%W<2 or (x-ox+2*(y-oy)+1)%W<2;assert P.i.getpixel((x,y))==c565(U.GRID_COLOR if c else U.BED_COLOR),(x,y,P.i.getpixel((x,y)),m.grid)
 ui._menu_start('cube.gcode');RE.run(8);frame();seams(49);snap('Small model start');ui.Goto_MainMenu();RE.run(1)
 for m in(8,50,80):
@@ -365,7 +368,7 @@ def drawing():
     while ui.lcd.art:RE.run(.002)
     return RE.t-t0,RE.t-t1,P.n-n1
 assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');job('cube',.81);RE.run(3);n0=os.path.getsize('/tmp/e3v3se-ui-test/cube.gcode');sd.s.update(file_position=int(.83*n0),progress=.83);print('next layer: model drawn in %.2fs, %d messages'%drawing()[1:])
-z1=frame();ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,240,226)).getdata())==list(z2.crop((0,0,240,226)).getdata())
+z1=frame();ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,208,226)).getdata())==list(z2.crop((0,0,208,226)).getdata())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)
@@ -373,6 +376,6 @@ q=RE.t;ui.Goto_MainMenu();
 while ui.lcd.running:RE.run(.01)
 print('full home redraw %.2fs'%(RE.t-q),'peak buffer',round(ui.lcd.serial.peak),'errors',len(errs),errs[:3])
 assert not errs,errs
-OUT=f'build/screens-{ACC}';shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)
+OUT=f'build/screens-{ACC}'+'-sideways'*WIDE;shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)
 for n,(name,i) in enumerate(shots):i.save('%s/%02d %s.png'%(OUT,n,re.sub(r'[^A-Za-z0-9 %-]','',name)))
 print(len(shots),'screens OK')

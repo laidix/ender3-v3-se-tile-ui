@@ -3,7 +3,7 @@ import glob,os,sys
 from PIL import Image,ImageDraw,ImageFont
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def sheet(out,columns,names,accent='orange',zoom=1.25):
-    files={os.path.basename(f)[3:-4]:f for f in glob.glob(f'{ROOT}/build/screens-{accent}/*.png')}
+    files={os.path.basename(f)[3:-4]:f for f in glob.glob(f'{ROOT}/build/screens-{accent}{"-sideways"*(os.environ.get("LAYOUT")=="sideways")}/*.png')}
     font=ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',16)
     rows=-(-len(names)//columns);S=Image.new('RGB',(columns*256+16,rows*354+10),(92,96,104));d=ImageDraw.Draw(S)
     for n,name in enumerate(names):

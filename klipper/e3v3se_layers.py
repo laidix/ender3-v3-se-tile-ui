@@ -179,7 +179,12 @@ def draw_bed(kx, ky, ox, oy, bed_x, bed_y):
     return bytes(result)
 
 
-def render(path, out, zoom=0., bed_x=220., bed_y=220.):
+def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
+    global WIDTH, HEIGHT, BASE_X, TOP_MARGIN
+    if width:
+        # The sideways layout has no title over the model
+        WIDTH, HEIGHT = int(width), int(height)
+        BASE_X, TOP_MARGIN = WIDTH // 2, 4
     seg, kinds, owners, names, layers = parse(path)
     layers = merge(layers)
     if not layers:
@@ -195,7 +200,8 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     top = max(l[0] for l in layers)
     bed = 2 * BED_HALF_WIDTH / (bed_x + bed_y)
     tall = lambda k: ((low + high) * .5 + top * 1.225) * k
-    wide, high_limit = (160, 136) if not zoom else (218, 150)
+    wide, high_limit = (min(160, WIDTH - 58), 136) if not zoom else (
+        WIDTH - 22, 150)
     views = [(cell * cells / (2. * bed_x), cell) for cell, cells in LEVELS]
     views = [v for v in views if zoom != 1 and 2 * half_u * v[0] <= wide
              and tall(v[0]) <= high_limit]

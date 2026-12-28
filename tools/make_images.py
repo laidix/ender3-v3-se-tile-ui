@@ -11,6 +11,7 @@ R=os.environ['TJC_TOOLS'];sys.path[:0]=[HERE,R]
 import drawing as sim
 from drawing import *
 THEME=os.environ.get('THEME','orange')
+SIDEWAYS=os.environ.get('LAYOUT')=='sideways'
 OR=sim.OR={'orange':(255,110,16),'green':(112,196,48)}[THEME]
 _i0=sim.icon
 sim.icon=lambda n,w,h,fg=WH,bg=PN,ac=None,pad=.18:_i0(n,w,h,fg,bg,ac or OR,pad)
@@ -114,7 +115,7 @@ for cell in(32,64):
         for shift in range(0,cell,8): im['q_%d_%d'%(cell,shift)+('_%d'%low if low else '')]=grid(cell,shift,low)
 ring={}
 for p in range(101):
-    i=Image.new('RGB',(92,92),BG);ImageDraw.Draw(i).text((46,56),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i
+    i=Image.new('RGB',(92,40 if SIDEWAYS else 92),BG);ImageDraw.Draw(i).text((46,36 if SIDEWAYS else 56),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i
 fw=open(os.environ['STOCK_TFT'],'rb').read();idx=resource_index(fw)
 libs=[(0,1,range(9,110)),(6,582,range(1,177)),(9,782,range(1,177)),(12,982,range(1,177)),(15,1182,range(1,177)),(17,1382,range(1,177))]
 pool={}
@@ -148,9 +149,9 @@ print('moved',moved)
 bad=0
 for p,i in ring.items():
     n,px=need(i);a=idx[2527+p][3]
-    if encode_for_slot(px,92,92,a)[0] is None: bad+=1
-    i.save(f'{OUT}/id{2527+p:04d}_92x92.png')
-i=splash(os.environ.get('THEME','orange'));n,px=need(i);a=idx[0][3];assert idx[0][1:3]==i.size
+    if encode_for_slot(px,*i.size,a)[0] is None: bad+=1
+    i.save(f'{OUT}/id{2527+p:04d}_{i.width}x{i.height}.png')
+i=(splash_sideways if SIDEWAYS else splash)(THEME);n,px=need(i);a=idx[0][3];assert idx[0][1:3]==i.size
 if encode_for_slot(px,*i.size,a)[0] is None: sys.exit(f'start picture too big: {n}>{a}')
 i.save(f'{OUT}/id0000_{i.width}x{i.height}.png');print('start picture',n,'of',a,'bytes')
 print('images',len(M),'+101 percent; percent too big:',bad,'left',{k:len(v) for k,v in pool.items() if k in{x.size for x in im.values()}})

@@ -56,6 +56,20 @@ screen, switch it on and wait for the update. Remove the card afterwards.
 Keep the stock file: flashing it the same way brings back the original pictures.
 You flash at your own risk.
 
+### Sideways
+
+The display can also be used turned by 90 degrees, with the knob on the right:
+
+![Sideways](docs/sideways.png)
+
+```
+python3 tools/build.py stock.tft orange sideways
+```
+
+Flash `build/orange-sideways/TJC_SET` instead and add `layout: sideways` to
+`[e3v3se_ui]`. You need a holder for it. Both have to match: with the wrong setting
+the screen is cut off.
+
 ## 2. Klipper module
 
 On the Raspberry Pi, while nothing is printing:
@@ -79,6 +93,7 @@ All are optional and go into `[e3v3se_ui]`.
 | Setting | Default | Meaning |
 |---|---|---|
 | `accent` | `orange` | `orange` or `green`, must match the display firmware |
+| `layout` | `upright` | `sideways` for a display turned by 90 degrees, needs its own display file |
 | `bed_size` | from the axes | Bed size in mm, if `position_max` of X and Y does not match it |
 | `model_zoom` | automatic | Camera zoom. `1` always shows the whole bed; from 1.6 to 4.4 the nearest stored view that fits is used |
 | `spool_color` | `True` | Draw the model in the color of the Spoolman spool |

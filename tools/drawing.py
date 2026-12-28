@@ -84,3 +84,14 @@ def splash(theme):
     d.text((72*S,269.5*S),'TILE UI',BG,ImageFont.truetype(INTER+'/Inter-ExtraBold.otf',26*S),anchor='mm')
     d.text((228*S,269.5*S),'Starting...',(140,144,150),sans(12.8*S),anchor='rm')
     return i.resize((W,H),Image.LANCZOS)
+
+def splash_sideways(theme):
+    """Start-up picture for 320 x 240, like the sideways print screen."""
+    tall=splash(theme);i=Image.new('RGB',(320,240),BG)
+    i.paste(tall.crop((16,0,224,228)),(0,4));i.paste(tall.crop((16,0,224,4)),(0,0))
+    d=ImageDraw.Draw(i);d.rectangle((0,232,319,239),fill={'orange':(255,106,16),'green':(120,200,40)}[theme])
+    S=3;b=Image.new('RGB',(112*S,232*S),BG);e=ImageDraw.Draw(b)
+    e.rounded_rectangle((6*S,92*S,106*S,126*S),6*S,fill=WH)
+    e.text((56*S,109.5*S),'TILE UI',BG,ImageFont.truetype(INTER+'/Inter-ExtraBold.otf',22*S),anchor='mm')
+    e.text((56*S,146*S),'Starting...',(140,144,150),sans(12.8*S),anchor='mm')
+    i.paste(b.resize((112,232),Image.LANCZOS),(208,0));return i

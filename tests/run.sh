@@ -11,3 +11,7 @@ for accent in orange green; do
     [ -f "build/$accent/TJC_SET/tjc.tft" ] || continue
     ACCENT=$accent python3 -W ignore tests/test_screens.py | tail -1
 done
+for accent in orange green; do
+    [ -f "build/$accent-sideways/TJC_SET/tjc.tft" ] || continue
+    ACCENT=$accent LAYOUT=sideways python3 -W ignore tests/test_screens.py | tail -1
+done

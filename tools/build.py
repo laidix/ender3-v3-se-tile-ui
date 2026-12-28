@@ -3,6 +3,7 @@
 Usage:
   build.py                       only klipper/e3v3se_ui.py
   build.py STOCK.tft [orange|green]   also build/<color>/TJC_SET/tjc.tft
+  build.py STOCK.tft orange sideways  build/<color>-sideways for a turned screen
 
 TJC_TOOLS must point to a checkout of
 https://github.com/laidix/TJC-firmware-reverse-engineering (branch menu-program)
@@ -38,13 +39,19 @@ def module():
         f.write(source)
 
 
-def firmware(stock, theme):
+def firmware(stock, theme, layout):
     tools = os.environ["TJC_TOOLS"]
     stock = os.path.abspath(stock)
-    images = "%s/build/%s/images" % (ROOT, theme)
-    target = "%s/build/%s/TJC_SET" % (ROOT, theme)
+    folder = "%s/build/%s" % (ROOT, theme)
+    if layout == "sideways":
+        folder += "-sideways"
+    images, target = folder + "/images", folder + "/TJC_SET"
     os.makedirs(target, exist_ok=True)
-    env = dict(os.environ, STOCK_TFT=stock, THEME=theme)
+    if layout == "sideways":
+        subprocess.run([sys.executable, ROOT + "/tools/turn_display.py", stock,
+                        folder + "/turned.tft"], check=True)
+        stock = folder + "/turned.tft"
+    env = dict(os.environ, STOCK_TFT=stock, THEME=theme, LAYOUT=layout)
     subprocess.run([sys.executable, ROOT + "/tools/make_images.py", images],
                    env=env, check=True)
     subprocess.run([sys.executable, tools + "/build_firmware.py", "-f", stock,
@@ -60,5 +67,6 @@ def firmware(stock, theme):
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        firmware(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "orange")
+        firmware(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "orange",
+                 sys.argv[3] if len(sys.argv) > 3 else "upright")
     module()
