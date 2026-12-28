@@ -301,9 +301,17 @@ RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Pause
 ps.s['state']='cancelled';RE.run(2)
 # close view of a small model
 shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/cube.gcode');sizes=[]
-ui._menu_start('cube.gcode');RE.run(8);frame();snap('Small model start');ui.Goto_MainMenu();RE.run(1)
+def seams(top):
+    m=ui.movie[1]
+    if not m.grid:return
+    W,ox,oy=m.grid;oy+=ui._stage_shift()
+    for y in range(top,226):
+        for x in range(240):
+            if ui.canvas[1][(y-ui._stage_shift())*240+x]!=U.BED_VALUE:continue
+            c=(x-ox-2*(y-oy))%W<2 or (x-ox+2*(y-oy)+1)%W<2;assert P.i.getpixel((x,y))==c565(U.GRID_COLOR if c else U.BED_COLOR),(x,y,P.i.getpixel((x,y)),m.grid)
+ui._menu_start('cube.gcode');RE.run(8);frame();seams(49);snap('Small model start');ui.Goto_MainMenu();RE.run(1)
 for m in(8,50,80):
-    job('cube',m/100);RE.run(5);frame();snap(f'Small model {m}%')
+    job('cube',m/100);RE.run(5);frame();seams(0);snap(f'Small model {m}%')
 assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');t0=RE.t;job('cube',.81);print('next layers %.1fs'%(RE.t-t0-1.2))
 z1=frame();ui.show(ui._base_screen());RE.run(1.2);t0=RE.t;z2=frame();print('close view redraw %.1fs'%(RE.t-t0+1.2));RE.run(3);z2=frame();assert list(z1.crop((0,0,240,226)).getdata())==list(z2.crop((0,0,240,226)).getdata())
 ps.s['state']='cancelled';RE.run(2)

@@ -15,7 +15,7 @@ LEVEL = {TOP: 7, SOLID: 6, INNER: 5, FILL: 3, SUPPORT: 2}
 PRINTED, CURRENT = 7, 14
 BED, BED_EDGE, OUTSIDE = 29, 31, 32
 # Close views: width of a grid cell in pixels and cells across the bed. The grid
-# itself is a stored picture, so its corners must stay on fixed pixels.
+# itself is a stored picture of one of these widths.
 LEVELS = ((64, 14), (64, 12), (64, 10), (64, 8), (32, 14), (32, 12), (32, 10))
 
 
@@ -209,6 +209,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     ky, kz = kx * (.5 if cell else .515), kx * 1.225
     pen = max(1, int(.45 * 1.41 * kx + .5))
     pen_y = max(1, (pen + 1) // 2)
+    solid_pen = max(pen, int(.5 * 1.42 * kx) + 1)  # leaves no gaps
     size = WIDTH * HEIGHT
     depth = [0] * size
     pixels = bytearray(size)
@@ -221,14 +222,12 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     px = min(WIDTH - 3 - half_u * kx, max(half_u * kx + 3, px))
     py = min(HEIGHT - 3 - low * ky, max(high * ky + top * kz + TOP_MARGIN, py))
     if cell:
-        middle = max(126, TOP_MARGIN + 10 + tall(kx) / 2)
-        px, py = WIDTH / 2, middle + ((high - low) * ky + top * kz) / 2
+        px, py = WIDTH / 2, HEIGHT / 2 + ((high - low) * ky + top * kz) / 2
     ox, oy = px - (cx + cy) * kx, py - (cx - cy) * ky
     ground = grid = None
     if cell:
-        row = int(round(oy / (cell // 4)))
-        ox, oy = 16 * int(round(ox / 16)), cell // 4 * row
-        grid = (cell, (ox - cell // 2 * row) % cell)
+        ox, oy = int(round(ox)), int(round(oy))
+        grid = (cell, ox, oy)
         ground = draw_bed(kx, ky, ox, oy, bed_x, bed_y)
     first_layer = 0
     for n, (z, first, position) in enumerate(layers):
@@ -248,6 +247,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
             else:
                 level = LEVEL[kind]
             level += CURRENT
+            wide = solid_pen if kind in (TOP, SOLID) else pen
             owner = owners[s]
             key = base + 6 - kind
             ax, ay = ox + (x0 + y0) * kx, oy + (x0 - y0) * ky - lift
@@ -263,7 +263,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
                     continue
                 seen = cell
                 for row in range(cell, cell + drop * WIDTH, WIDTH):
-                    for c in range(row, row + pen):
+                    for c in range(row, row + wide):
                         if 0 <= c < size and depth[c] <= key:
                             depth[c] = key
                             pixels[c] = level

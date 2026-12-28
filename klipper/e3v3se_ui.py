@@ -216,7 +216,7 @@ def shades(base, low):
     return result
 
 
-BED_VALUE, BED_COLOR = 29, rgb(44, 48, 54)
+BED_VALUE, BED_COLOR, GRID_COLOR = 29, rgb(44, 48, 54), rgb(92, 98, 106)
 
 
 def model_palette(base):
@@ -315,9 +315,9 @@ class Movie:
         """Canvas before the first frame, see _draw_ground()."""
         return bytes([BED_VALUE if self.zoomed else 0]) * (self.width * self.height)
 
-    def changes(self, old, new, colors, top=0):
+    def changes(self, old, new, colors, top, bottom):
         rows, width = [], self.width
-        for start in range(top * width, len(new), width):
+        for start in range(top * width, bottom * width, width):
             a, b = old[start:start + width], new[start:start + width]
             rows.append([] if a == b else [
                 colors[q] if q != p and q else None for p, q in zip(a, b)])
@@ -1129,18 +1129,44 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """The bed: one stored picture, or the repeating grid of a close view."""
         top = self._stage_top()
         if movie and movie.zoomed:
-            cell, shift = movie.grid
-            for y in (top and 48, 112):
-                for x in (0, 32):
-                    part = (shift - x + cell // 2 * (y // (cell // 4))) % cell
-                    self._image("q_%d_%d" % (cell, part), x, y)
-            if top:
-                self.lcd.draw_rectangle(1, BLACK, 0, 48, 239, 48)
-            self.lcd.draw_rectangle(1, PANEL, 0, BAR_Y, 239, BLOCK_Y - 1)
-            self.drawn.pop("bar", None)
+            self._draw_grid(movie.grid, top)
         else:
             self.lcd.draw_rectangle(1, BLACK, 0, top, 239, BAR_Y - 1)
             self._image("r_bed", 16, BED_Y)
+
+    def _draw_grid(self, grid, top):
+        """Four copies of a stored picture; the rims they leave are drawn live."""
+        cell, ox, oy = grid
+        oy += self._stage_shift()
+        step = cell // 4
+        x0, y0 = ox % 16, top + (oy - top) % step
+        x1, y1 = x0 + (32 - x0) // 16 * 16, y0 + (112 - y0) // step * step
+        for y in (y0, y1):
+            for x in (x0, x1):
+                part = (ox - x + 2 * (y - oy)) % cell
+                self._image("q_%d_%d" % (cell, part), x, y)
+        rows = []
+        for y in range(top, BAR_Y):
+            row = [None] * 240
+            inside = y0 <= y < y1 + 120
+            for x in range(240):
+                if inside and x0 <= x < x1 + 208:
+                    continue
+                u, v = x - ox, 2 * (y - oy)
+                if (u - v) % cell < 2 or (u + v + 1) % cell < 2:
+                    row[x] = GRID_COLOR
+            rows.append(row)
+        for rim in ((0, top, x0 - 1, BAR_Y - 1), (x1 + 208, top, 239, BAR_Y - 1),
+                    (0, top, 239, y0 - 1), (0, y1 + 120, 239, BAR_Y - 1)):
+            if rim[0] <= rim[2] and rim[1] <= rim[3]:
+                self.lcd.art.append((BED_COLOR, rim))
+        self.lcd.art.extend(find_rects(rows, top))
+        self.lcd.draw_rectangle(1, BLACK, 0, BAR_Y, 239, BLOCK_Y - 1)
+        self.drawn.pop("bar", None)
+
+    def _stage_shift(self):
+        """Close views move down where a title covers the top."""
+        return 0 if self._is_full(self.screen) else TITLE_H // 2
 
     def _stage_top(self):
         return 0 if self._is_full(self.screen) else TITLE_H
@@ -1154,14 +1180,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._status("virtual_sdcard").get("file_position", 0))
         if self.canvas is None:
             self.canvas = (None, movie.blank())
-        if self.canvas[0] != frame and not self.lcd.art:
+        if self.canvas[0] is None or self.canvas[0] != frame and not self.lcd.art:
             self._paint_canvas(movie, frame, movie.image(frame))
         return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
 
     def _paint_canvas(self, movie, key, image):
         colors = model_palette(self._model_base())
+        shift = self._stage_shift() if movie.zoomed else 0
         self.lcd.art.extend(
-            movie.changes(self.canvas[1], image, colors, self._stage_top()))
+            (color, (a, b + shift, c, d + shift)) for color, (a, b, c, d) in
+            movie.changes(self.canvas[1], image, colors, self._stage_top() - shift,
+                          BAR_Y - shift))
         self.canvas = (key, image)
 
     def _draw_progress(self, thumb, progress):
@@ -1644,7 +1673,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._put("bed", 1, bed)
         self._draw_bar(0)
         key = (name, len(gone))
-        if self.canvas[0] != key and not self.lcd.art:
+        if self.canvas[0] is None or self.canvas[0] != key and not self.lcd.art:
             shift = [0] * 256
             for n, part in enumerate(movie.names):
                 shift[n + 1] = 14 if part in gone else 0 if part == name else -7
