@@ -2,7 +2,7 @@
 # Needs the matching display firmware (ender3-se-ui-display.tft).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import base64, bisect, collections, json, logging, os, re, struct
+import base64, bisect, collections, datetime, json, logging, os, re, struct
 import socket, subprocess, sys, tempfile, textwrap, threading, time, urllib.request, zlib
 from . import e3v3se_display
 from .TJC3224 import TJC3224_LCD
@@ -51,9 +51,10 @@ THUMB = 114
 PREVIEW_WAIT = 4.
 PAGES = 3
 CONTROLS_TIMEOUT = 15.
+INFO_TIME = 2.
 
 # Layout of the print screens: the model fills the top, then a bar and a block.
-STAGES = ("view", "print", "start", "done", "again", "pick", "skip")
+STAGES = ("view", "start", "done", "again", "pick", "skip")
 BAR_Y, BLOCK_Y, ROW_Y1, TILE_Y = 226, 232, 236, 254
 TITLE_H = 49
 BED_Y = 88
@@ -799,7 +800,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _is_full(self, s):
         """The model of a running print uses the whole upper part."""
-        return s.kind == "print" or s.kind == "view" and not s.page
+        return s.kind == "view" and not s.page
 
     def _draw_header(self, s):
         self._image("i_" + s.icon, 8, 6)
@@ -865,7 +866,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         return percent, self._status("print_stats").get("print_duration", 0.)
 
     def _estimate(self, elapsed):
-        """Time left and end time from the slicer estimate and file progress."""
+        """Time left and end time as text."""
+        left = self._seconds_left(elapsed)
+        if left is None:
+            return "--", "--:--"
+        return hhmm(left), time.strftime(
+            "%H:%M", time.localtime(time.time() + left))
+
+    def _seconds_left(self, elapsed):
+        """From the slicer estimate and the file progress; None if unknown."""
         path, done = self.pd.file_name, self.progress
         if path and path not in self.estimates:
             if len(self.estimates) > 20:
@@ -882,9 +891,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif measured is not None:
             left = measured
         else:
-            return "--", "--:--"
-        return hhmm(left), time.strftime(
-            "%H:%M", time.localtime(time.time() + left))
+            return None
+        return left
 
     def _digits(self, x, y, text):
         for n, char in enumerate(text):
@@ -906,8 +914,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _switch(self, kind):
         if self.screen.page:
             self._set_page(0)
+        whole = "print" in (kind, self.screen.kind)
         self.screen.kind = kind
         self.screen.sel = 1
+        if whole:
+            self.show(self.screen)
+            return
         self._clear_block()
         self.refresh()
 
@@ -1028,23 +1040,24 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _block_row(self, left, right, left_color=GREY, right_color=GREY, y=ROW_Y1):
         self._pair("row", y, left, right, left_color, right_color)
 
-    def _draw_bar(self, percent, path=None):
+    def _draw_bar(self, percent, path=None, box=(0, BAR_Y, 239, BLOCK_Y - 1)):
         """Progress bar; planned pauses of a file show as white marks."""
         marks = tuple(sorted(self._pauses(path)))
+        x0, y0, x1, y1 = box
 
         def draw():
-            self.lcd.draw_rectangle(1, PANEL, 0, BAR_Y, 239, BLOCK_Y - 1)
+            self.lcd.draw_rectangle(1, PANEL, x0, y0, x1, y1)
             if percent:
-                self.lcd.draw_rectangle(1, ORANGE, 0, BAR_Y, 239 * percent // 100,
-                                        BLOCK_Y - 1)
+                self.lcd.draw_rectangle(1, ORANGE, x0, y0,
+                                        x0 + (x1 - x0) * percent // 100, y1)
             for layer in marks:
                 if self.screen.scrub is not None:
                     part = (layer + 1.) / len(self.movie[1].layers)
                 else:
                     part = self.gate.targets[layer] / float(max(
                         1, os.path.getsize(self.gate.path)))
-                x = int(238 * min(1., part))
-                self.lcd.draw_rectangle(1, WHITE, x, BAR_Y, x + 1, BLOCK_Y - 1)
+                x = x0 + int((x1 - x0 - 1) * min(1., part))
+                self.lcd.draw_rectangle(1, WHITE, x, y0, x + 1, y1)
         self._put("bar", (percent, marks), draw)
 
     def _draw_percent(self, percent, caption, digits):
@@ -1176,23 +1189,61 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._draw_tile_frames(2, s.sel)
         self._block_row(("Print again", "Close")[s.sel], "Finished", ORANGE)
 
+    def _print_facts(self, elapsed):
+        """Lines that take turns on the screen with the buttons."""
+        facts, path = [], self.pd.file_name
+        movie, left = self._movie(path), self._seconds_left(elapsed)
+        paused = self.pd.status == "paused"
+        if paused and self.paused_at is not None:
+            facts.append(("Paused before", "Layer %d" % (self.paused_at + 1)))
+        if left is not None:
+            if not paused:
+                end = time.localtime(time.time() + left)
+                days = (datetime.date(*end[:3]) - datetime.date.today()).days
+                day = ("Today at", "Tomorrow")[days] if days < 2 else (
+                    time.strftime("%a at", end))
+                facts.append(("Print will end", day + time.strftime(" %H:%M", end)))
+            facts.append(("Remaining time", hhmm(left)))
+        facts.append(("Printing time", hhmm(elapsed)))
+        if movie:
+            layer = movie.find(
+                self._status("virtual_sdcard").get("file_position", 0))[0]
+            facts.append(("Layer", "%d of %d" % (
+                max(0, layer + 1), len(movie.layers))))
+        if self.spool:
+            facts.append(("Filament left", " ".join(
+                (self.spool["material"][:5], self._spool_left()))))
+        return facts
+
     def _draw_print(self, s):
         percent, elapsed = self._job()
-        self._draw_stage(s, self.pd.file_name, True)
-        paused = self.pd.status == "paused"
         path = self.pd.file_name
-        self._draw_bar(percent, path)
-        strip = "r_paused" if paused else "r_print"
-        if self._put(("block", "strip"), strip, lambda: self._image(
-                strip, 16, TILE_Y)):
-            for n in range(3):
-                self.drawn.pop(("block", "tile", n), None)
-        self._draw_tile_frames(3, s.sel)
-        note = "%s  %d%%" % (self._estimate(elapsed)[0], percent)
-        if paused and self.paused_at is not None:
-            note = "Before layer %d" % (self.paused_at + 1)
-        self._block_row(("Tune", "Resume" if paused else "Pause", "Stop")[s.sel],
-                        note, ORANGE)
+        name = os.path.splitext(os.path.basename(path or ""))[0]
+        name = ascii_text(self._message_text() or name)
+        if len(name) > 28:
+            name += "   "
+            start = max(0, self.marquee - 1) * 3 % len(name)
+            name = (name[start:] + name)[:28]
+        self._put("name", name, lambda: self._text(8, 41, name.ljust(28)))
+        self._draw_bar(percent, path, (8, 63, 231, 72))
+        self._put(("block", "percent"), percent, lambda: self.lcd.draw_icon(
+            True, PERCENT_LIB, PERCENT_BASE + percent, 140, 77))
+        facts = self._print_facts(elapsed)
+        turn = int((self._now() - s.created) / INFO_TIME) % len(facts)
+        caption, value = facts[turn]
+        self._put("caption", caption, lambda: self._text(
+            8, 90, caption[:15].ljust(15), GREY))
+        self._put("value", value, lambda: self._text(8, 110, value[:15].ljust(15)))
+
+        def dots():
+            self.lcd.draw_rectangle(1, BLACK, 8, 134, 80, 138)
+            for n in range(len(facts)):
+                self.lcd.draw_rectangle(1, WHITE if n == turn else LINE,
+                                        8 + 9 * n, 134, 12 + 9 * n, 138)
+        self._put("turn", (turn, len(facts)), dots)
+        paused = self.pd.status == "paused"
+        self._draw_tiles(180, "r_paused" if paused else "r_print",
+                         ("tune", "resume" if paused else "pause", "stop"), s.sel, 0)
 
     def _draw_start(self, s):
         self._draw_stage(s, s.path, False)

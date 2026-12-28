@@ -200,7 +200,9 @@ def job(f,p):
     while ui.lcd.running:RE.run(.05)
     print(f,p,'%.1fs'%(RE.t-t0))
 job('thumb3',.0);assert ui.movie[1],ui.movie;snap('0%');job('thumb3',.26);snap('26%');job('thumb3',.6);a=P.i.copy();snap('60%')
-key(CL);assert ui.screen.kind=='print';m0=P.n;RE.run(.2);snap('After a click');assert list(P.i.crop((0,0,240,232)).getdata())==list(a.crop((0,0,240,232)).getdata()),'a click must only change the buttons';RE.run(20);assert ui.screen.kind=='view'
+key(CL);assert ui.screen.kind=='print';m0=P.n;RE.run(.2);snap('After a click');_f=[]
+for _ in range(12):RE.run(1.);_f.append(ui.drawn['caption'])
+assert len(set(_f))>=4 and all(_f[k]!=_f[k+2] for k in range(9)),_f;RE.run(20);assert ui.screen.kind=='view'
 box=(0,0,240,232);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
 assert eq(),'incremental and full redraw differ'
 key(CL);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';key(CL);assert ui.screen.kind=='print'
@@ -295,7 +297,7 @@ key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui
 sd.cmd_from_sd=True;sd.current_file=O(name='/tmp/e3v3se-ui-test/thumb3.gcode');n1=len(log)
 sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');assert log[n1:]==['G1 X1']
 sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
-RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert P.i.getpixel((235,262))==(0,0,0);ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
+RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['caption'] in('Paused before','Remaining time');ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
 # close view of a small model
 shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/cube.gcode');sizes=[]
