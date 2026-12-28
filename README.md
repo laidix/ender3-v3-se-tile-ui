@@ -99,4 +99,7 @@ All are optional and go into `[e3v3se_ui]`.
   decoding the display firmware
 - [Klipper](https://github.com/Klipper3d/klipper)
 
+Made by [laidix](https://github.com/laidix) together with Claude, an AI by
+Anthropic, which wrote most of the code.
+
 Not affiliated with Creality or Prusa Research. License: GPLv3.
