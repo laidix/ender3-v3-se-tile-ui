@@ -19,6 +19,10 @@ So everything that never changes (icons, labels, large digits, the bed) is store
 in the display. Only the rest is sent. That is why the project has two parts, and
 why both have to match.
 
+All commands are described in
+[PROGRAM.md](https://github.com/laidix/TJC-firmware-reverse-engineering/blob/menu-program/PROGRAM.md),
+read from the program inside the display file.
+
 The file `tjc.tft` has a fixed size and fixed picture slots. We replace pictures
 in slots of the other languages, and one of the fonts with
 [Inter](https://rsms.me/inter/). A second font is simplified to make room. The
