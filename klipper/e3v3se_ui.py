@@ -56,29 +56,33 @@ IMAGES = {
     "m_spool": (15, 133), "m_start": (17, 109), "m_stats": (9, 32),
     "m_stop": (15, 23), "m_system": (6, 31), "m_tpu": (6, 132),
     "m_unload": (6, 55), "m_zoff": (17, 42), "q_32_0": (17, 70),
-    "q_32_16": (6, 67), "q_64_0": (9, 76), "q_64_16": (6, 76),
-    "q_64_32": (12, 76), "q_64_48": (9, 77), "r_again": (9, 69),
-    "r_bed": (15, 76), "r_home1": (15, 69), "r_home2": (15, 140),
-    "r_mesh": (9, 140), "r_paused": (6, 69), "r_print": (6, 140),
-    "s_back": (0, 40), "s_bed": (27, 107), "s_cool": (0, 103), "s_e": (0, 46),
-    "s_fan": (0, 47), "s_flow": (0, 29), "s_folder": (0, 14),
-    "s_graph": (0, 59), "s_home": (0, 32), "s_info": (0, 101),
-    "s_load": (0, 68), "s_macro": (0, 102), "s_mesh": (0, 61),
-    "s_more": (0, 38), "s_motor": (0, 105), "s_move": (0, 100),
-    "s_nozzle": (27, 110), "s_ok": (0, 48), "s_preheat": (0, 108),
-    "s_print": (0, 107), "s_save": (0, 62), "s_settings": (0, 12),
-    "s_skip": (0, 54), "s_speed": (0, 11), "s_spool": (0, 53),
-    "s_stats": (0, 60), "s_stop": (0, 37), "s_tune": (0, 104),
-    "s_unload": (0, 67), "s_x": (0, 72), "s_y": (27, 115), "s_z": (27, 116),
-    "s_zaxis": (0, 36), "t_done": (6, 1), "t_filament": (6, 17),
-    "t_files": (17, 49), "t_graph": (6, 89), "t_info": (17, 61),
-    "t_macros": (15, 106), "t_main": (12, 33), "t_mesh": (9, 80),
-    "t_message": (12, 49), "t_move": (17, 1), "t_paused": (15, 89),
-    "t_preheat": (12, 80), "t_printing": (17, 39), "t_probe": (6, 106),
-    "t_save": (12, 1), "t_settings": (6, 40), "t_skip": (9, 49),
-    "t_spool": (9, 20), "t_start": (6, 85), "t_stats": (17, 20),
-    "t_stop": (15, 138), "t_system": (9, 154), "t_tune": (6, 27),
-    "t_wait": (6, 26)}
+    "q_32_16": (6, 67), "q_32_24": (15, 70), "q_32_8": (12, 68),
+    "q_64_0": (9, 76), "q_64_0_8": (9, 68), "q_64_16": (6, 76),
+    "q_64_16_8": (9, 67), "q_64_24": (12, 77), "q_64_24_8": (17, 77),
+    "q_64_32": (12, 76), "q_64_32_8": (17, 83), "q_64_40": (6, 83),
+    "q_64_40_8": (12, 70), "q_64_48": (9, 77), "q_64_48_8": (12, 83),
+    "q_64_56": (9, 83), "q_64_56_8": (17, 76), "q_64_8": (12, 67),
+    "q_64_8_8": (15, 83), "r_again": (9, 69), "r_bed": (15, 76),
+    "r_home1": (15, 69), "r_home2": (15, 140), "r_mesh": (9, 140),
+    "r_paused": (6, 69), "r_print": (6, 140), "s_back": (0, 40),
+    "s_bed": (27, 107), "s_cool": (0, 103), "s_e": (0, 46), "s_fan": (0, 47),
+    "s_flow": (0, 29), "s_folder": (0, 14), "s_graph": (0, 59),
+    "s_home": (0, 32), "s_info": (0, 101), "s_load": (0, 68),
+    "s_macro": (0, 102), "s_mesh": (0, 61), "s_more": (0, 38),
+    "s_motor": (0, 105), "s_move": (0, 100), "s_nozzle": (27, 110),
+    "s_ok": (0, 48), "s_preheat": (0, 108), "s_print": (0, 107),
+    "s_save": (0, 62), "s_settings": (0, 12), "s_skip": (0, 54),
+    "s_speed": (0, 11), "s_spool": (0, 53), "s_stats": (0, 60),
+    "s_stop": (0, 37), "s_tune": (0, 104), "s_unload": (0, 67),
+    "s_x": (0, 72), "s_y": (27, 115), "s_z": (27, 116), "s_zaxis": (0, 36),
+    "t_done": (6, 1), "t_filament": (6, 17), "t_files": (17, 49),
+    "t_graph": (6, 89), "t_info": (17, 61), "t_macros": (15, 106),
+    "t_main": (12, 33), "t_mesh": (9, 80), "t_message": (12, 49),
+    "t_move": (17, 1), "t_paused": (15, 89), "t_preheat": (12, 80),
+    "t_printing": (17, 39), "t_probe": (6, 106), "t_save": (12, 1),
+    "t_settings": (6, 40), "t_skip": (9, 49), "t_spool": (9, 20),
+    "t_start": (6, 85), "t_stats": (17, 20), "t_stop": (15, 138),
+    "t_system": (9, 154), "t_tune": (6, 27), "t_wait": (6, 26)}
 
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = {
@@ -1330,32 +1334,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._image("r_bed", 16, BED_Y)
 
     def _draw_grid(self, grid, top):
-        """Four copies of a stored picture; the rims they leave are drawn live."""
+        """Four stored pictures cover the whole area; the grid repeats."""
         cell, ox, oy = grid
         oy += self._stage_shift()
         step = cell // 4
-        x0, y0 = ox % 16, top + (oy - top) % step
-        x1, y1 = x0 + (32 - x0) // 16 * 16, y0 + (112 - y0) // step * step
-        for y in (y0, y1):
-            for x in (x0, x1):
-                part = (ox - x + 2 * (y - oy)) % cell
-                self._image("q_%d_%d" % (cell, part), x, y)
-        rows = []
-        for y in range(top, BAR_Y):
-            row = [None] * 240
-            inside = y0 <= y < y1 + 120
-            for x in range(240):
-                if inside and x0 <= x < x1 + 208:
-                    continue
-                u, v = x - ox, 2 * (y - oy)
-                if (u - v) % cell < 2 or (u + v + 1) % cell < 2:
-                    row[x] = GRID_COLOR
-            rows.append(row)
-        for rim in ((0, top, x0 - 1, BAR_Y - 1), (x1 + 208, top, 239, BAR_Y - 1),
-                    (0, top, 239, y0 - 1), (0, y1 + 120, 239, BAR_Y - 1)):
-            if rim[0] <= rim[2] and rim[1] <= rim[3]:
-                self.lcd.art.append((BED_COLOR, rim))
-        self.lcd.art.extend(find_rects(rows, top))
+        for y in (top and 48, 112):
+            for x in (0, 32):
+                rows, low = divmod(oy - y, step)
+                part = (ox - x - cell // 2 * rows) % cell
+                self._image("q_%d_%d" % (cell, part) + ("_%d" % low if low else ""),
+                            x, y)
+        if top:
+            self.lcd.draw_rectangle(1, BLACK, 0, 48, 239, 48)
         self.lcd.draw_rectangle(1, BLACK, 0, BAR_Y, 239, BLOCK_Y - 1)
         self.drawn.pop("bar", None)
 

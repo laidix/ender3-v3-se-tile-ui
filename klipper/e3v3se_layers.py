@@ -226,7 +226,8 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     ox, oy = px - (cx + cy) * kx, py - (cx - cy) * ky
     ground = grid = None
     if cell:
-        ox, oy = int(round(ox)), int(round(oy))
+        # The stored pictures of the grid exist for every eighth pixel
+        ox, oy = 8 * int(round(ox / 8.)), 8 * int(round(oy / 8.))
         grid = (cell, ox, oy)
         ground = draw_bed(kx, ky, ox, oy, bed_x, bed_y)
     first_layer = 0

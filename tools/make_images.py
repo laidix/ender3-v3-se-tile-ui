@@ -102,15 +102,16 @@ def bed():
     c.close_path();c.stroke();f.flush()
     return Image.frombuffer('RGB',(W2,H2),bytes(f.get_data()),'raw','BGRX',f.get_stride(),1).copy()
 im['r_bed']=bed()
-def grid(cell,shift):
+def grid(cell,shift,low):
     """Grid of the close view; it repeats, so four copies fill any screen."""
     i=Image.new('RGB',(208,120),(44,48,54));p=i.load()
     for y in range(120):
         for x in range(208):
-            if (x-shift-2*y)%cell<2 or (x-shift+2*y+1)%cell<2: p[x,y]=(92,98,106)
+            if (x-shift-2*(y-low))%cell<2 or (x-shift+2*(y-low)+1)%cell<2: p[x,y]=(92,98,106)
     return i
 for cell in(32,64):
-    for shift in range(0,cell,16): im['q_%d_%d'%(cell,shift)]=grid(cell,shift)
+    for low in range(0,cell//4,8):
+        for shift in range(0,cell,8): im['q_%d_%d'%(cell,shift)+('_%d'%low if low else '')]=grid(cell,shift,low)
 ring={}
 for p in range(101):
     i=Image.new('RGB',(92,92),BG);ImageDraw.Draw(i).text((46,56),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i

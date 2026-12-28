@@ -20,7 +20,7 @@ for size in(10,20,24,30,40,60):
             n=struct.unpack('>I',d[:4])[0];head=json.loads(d[4:4+n]);_,o,z=head['frames'][-1];im=zlib.decompress(d[4+n:][o:o+z]);W=head['width'];os.unlink(f);os.unlink(f+'.out')
             cells=[(i%W,i//W) for i,v in enumerate(im) if 0<v<L.BED];xs=[c[0] for c in cells];ys=[c[1] for c in cells]
             if head['grid']:
-                assert abs((min(xs)+max(xs)+1)/2-120)<=1.5 and abs((min(ys)+max(ys)+1)/2-113)<=2,(size,min(xs),max(xs),min(ys),max(ys))
+                assert abs((min(xs)+max(xs)+1)/2-120)<=(1.5 if cx==cy else 5.5) and abs((min(ys)+max(ys)+1)/2-113)<=6,(size,min(xs),max(xs),min(ys),max(ys))
             # every row of the top face is one run, and no top color shows on the walls
             colour=L.PRINTED+L.LEVEL[L.TOP];rows={y:[x for x,yy in cells if yy==y and im[y*W+x]==colour] for y in range(min(ys),max(ys)+1)}
             face=[y for y in rows if rows[y]]

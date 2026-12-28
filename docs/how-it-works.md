@@ -38,8 +38,8 @@ While printing, Klipper reports the position in the file. That gives the layer,
 and only the pixels that differ from the last picture are sent, as rectangles.
 
 Small models are shown larger. There are seven zoom steps, because the grid of
-the bed is a stored picture and the display cannot scale it. Four copies of it
-cover the screen, and the narrow rims are drawn live.
+the bed is a stored picture and the display cannot scale it. It exists in
+several positions, eight pixels apart, and four pictures cover the screen.
 
 ## Speed
 
@@ -53,7 +53,7 @@ Calculated for the link, not measured on the display:
 |---|---|
 | Menu | 0.3 s |
 | New layer | about 0.6 s |
-| Whole model, close view | about 3 s |
+| Whole model, close view | about 2 s |
 
 ## Pause at a layer
 

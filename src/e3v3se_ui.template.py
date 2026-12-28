@@ -1183,32 +1183,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._image("r_bed", 16, BED_Y)
 
     def _draw_grid(self, grid, top):
-        """Four copies of a stored picture; the rims they leave are drawn live."""
+        """Four stored pictures cover the whole area; the grid repeats."""
         cell, ox, oy = grid
         oy += self._stage_shift()
         step = cell // 4
-        x0, y0 = ox % 16, top + (oy - top) % step
-        x1, y1 = x0 + (32 - x0) // 16 * 16, y0 + (112 - y0) // step * step
-        for y in (y0, y1):
-            for x in (x0, x1):
-                part = (ox - x + 2 * (y - oy)) % cell
-                self._image("q_%d_%d" % (cell, part), x, y)
-        rows = []
-        for y in range(top, BAR_Y):
-            row = [None] * 240
-            inside = y0 <= y < y1 + 120
-            for x in range(240):
-                if inside and x0 <= x < x1 + 208:
-                    continue
-                u, v = x - ox, 2 * (y - oy)
-                if (u - v) % cell < 2 or (u + v + 1) % cell < 2:
-                    row[x] = GRID_COLOR
-            rows.append(row)
-        for rim in ((0, top, x0 - 1, BAR_Y - 1), (x1 + 208, top, 239, BAR_Y - 1),
-                    (0, top, 239, y0 - 1), (0, y1 + 120, 239, BAR_Y - 1)):
-            if rim[0] <= rim[2] and rim[1] <= rim[3]:
-                self.lcd.art.append((BED_COLOR, rim))
-        self.lcd.art.extend(find_rects(rows, top))
+        for y in (top and 48, 112):
+            for x in (0, 32):
+                rows, low = divmod(oy - y, step)
+                part = (ox - x - cell // 2 * rows) % cell
+                self._image("q_%d_%d" % (cell, part) + ("_%d" % low if low else ""),
+                            x, y)
+        if top:
+            self.lcd.draw_rectangle(1, BLACK, 0, 48, 239, 48)
         self.lcd.draw_rectangle(1, BLACK, 0, BAR_Y, 239, BLOCK_Y - 1)
         self.drawn.pop("bar", None)
 
