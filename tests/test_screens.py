@@ -154,7 +154,7 @@ class C:
     def get(s,k,d=None):return 'http://127.0.0.1:7199' if k=='moonraker_url' else s.v.get(k,d)
     def getint(s,k,d=None,minval=None):return d
     def getchoice(s,k,ch,d=None):return ch[ACC]
-    def getfloat(s,k,d=None,above=None):return float(os.environ.get('ZOOM',d))
+    def getfloat(s,k,d=None,above=None,minval=None):return float(os.environ.get('ZOOM',d)) if k=='model_zoom' else d
     def getintlist(s,k,d=None,count=None):return d
     def getsection(s,n):return O(getfloat=lambda k,d,note_valid=0:{'position_min':-3.,'position_max':250.}[k])
 import extras.e3v3se_ui as U
@@ -295,6 +295,14 @@ sd.cmd_from_sd=True;sd.current_file=O(name='/tmp/e3v3se-ui-test/thumb3.gcode');n
 sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');assert log[n1:]==['G1 X1']
 sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
 RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert P.i.getpixel((235,105))==(0,0,0);ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
+ps.s['state']='cancelled';RE.run(2)
+# close view of a small model
+shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/cube.gcode');sizes=[]
+ui._menu_start('cube.gcode');RE.run(8);frame();snap('Small model start');ui.Goto_MainMenu();RE.run(1)
+for m in(8,50,80):
+    job('cube',m/100);RE.run(5);frame();snap(f'Small model {m}%')
+assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');t0=RE.t;job('cube',.81);print('next layers %.1fs'%(RE.t-t0-1.2))
+z1=frame();ui.show(ui._base_screen());RE.run(1.2);t0=RE.t;z2=frame();print('close view redraw %.1fs'%(RE.t-t0+1.2));RE.run(3);z2=frame();assert list(z1.crop((0,34,240,196)).getdata())==list(z2.crop((0,34,240,196)).getdata())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)

@@ -12,6 +12,9 @@ MAX_FRAMES = 600
 OUTER, TOP, SOLID, INNER, FILL, SUPPORT, SKIP = range(7)
 LEVEL = {TOP: 7, SOLID: 6, INNER: 5, FILL: 3, SUPPORT: 2}
 PRINTED, CURRENT = 7, 14
+BED, BED_LINE, BED_EDGE, OUTSIDE = 29, 30, 31, 32
+ZOOMS = (4., 3., 2., 1.5)
+BED_CELLS = 8
 
 
 def classify(name):
@@ -156,7 +159,29 @@ def merge(layers):
     return result
 
 
-def render(path, out, zoom=1., bed_x=220., bed_y=220.):
+def draw_bed(kx, ky, ox, oy, bed_x, bed_y, cells):
+    """The part of the bed that a zoomed view shows, one value per pixel."""
+    result = bytearray([OUTSIDE]) * (WIDTH * HEIGHT)
+    step_x, step_y = bed_x / cells, bed_y / cells
+    half = 0.5 / kx
+    for row in range(HEIGHT):
+        v = (row + .5 - oy) / ky
+        for column in range(WIDTH):
+            u = (column + .5 - ox) / kx
+            x, y = (u + v) / 2, (u - v) / 2
+            if not (-half <= x <= bed_x + half and -half <= y <= bed_y + half):
+                continue
+            value = BED
+            if min(x, y, bed_x - x, bed_y - y) < half:
+                value = BED_EDGE
+            elif (abs(x - step_x * round(x / step_x)) < half
+                  or abs(y - step_y * round(y / step_y)) < half):
+                value = BED_LINE
+            result[row * WIDTH + column] = value
+    return bytes(result)
+
+
+def render(path, out, zoom=0., bed_x=220., bed_y=220.):
     seg, kinds, owners, names, layers = parse(path)
     layers = merge(layers)
     if not layers:
@@ -171,9 +196,21 @@ def render(path, out, zoom=1., bed_x=220., bed_y=220.):
     del xs, ys, us
     top = max(l[0] for l in layers)
     bed = 2 * BED_HALF_WIDTH / (bed_x + bed_y)
-    kx = min(bed * zoom, (BASE_X - 3) / half_u,
-             (HEIGHT - BASE_Y - 3) / max(.5, low * .515),
-             (BASE_Y - 3) / max(.5, high * .515 + top * 1.225))
+    tall = lambda k: ((low + high) * .515 + top * 1.225) * k
+    if not zoom:
+        zoom = 1.
+        for z in ZOOMS:
+            if 2 * half_u * bed * z <= 120 and tall(bed * z) <= 105:
+                zoom = z
+                break
+    elif zoom > 1:
+        zoom = max(1., min(zoom, (WIDTH / 2 - 3) / half_u / bed,
+                           (HEIGHT - 6) / tall(bed)))
+    kx = bed * zoom
+    if zoom <= 1:
+        kx = min(kx, (BASE_X - 3) / half_u,
+                 (HEIGHT - BASE_Y - 3) / max(.5, low * .515),
+                 (BASE_Y - 3) / max(.5, high * .515 + top * 1.225))
     ky, kz = kx * .515, kx * 1.225
     pen = max(1, int(.45 * 1.41 * kx + .5))
     pen_y = max(1, (pen + 1) // 2)
@@ -188,7 +225,13 @@ def render(path, out, zoom=1., bed_x=220., bed_y=220.):
     px, py = BASE_X + (dx + dy) * bed, BASE_Y + (dx - dy) * bed * .515
     px = min(WIDTH - 3 - half_u * kx, max(half_u * kx + 3, px))
     py = min(HEIGHT - 3 - low * ky, max(high * ky + top * kz + 3, py))
+    if zoom > 1:
+        px, py = WIDTH / 2, (HEIGHT + (high - low) * ky + top * kz) / 2
     ox, oy = px - (cx + cy) * kx, py - (cx - cy) * ky
+    ground = None
+    if zoom > 1:
+        ground = draw_bed(kx, ky, ox, oy, bed_x, bed_y,
+                          BED_CELLS * (2 if zoom >= 2 else 1))
     first_layer = 0
     for n, (z, first, position) in enumerate(layers):
         end = layers[n + 1][1] if n + 1 < len(layers) else len(kinds)
@@ -239,17 +282,21 @@ def render(path, out, zoom=1., bed_x=220., bed_y=220.):
         [0] + [max(0, v - PRINTED) if v > PRINTED else v for v in range(1, 256)]))
     ghost_int = int.from_bytes(ghost, "big")
     hole = bytes([255] + [0] * 255)
+    ground_int = int.from_bytes(ground, "big") if ground else 0
     index, blob = [], b""
     frames.insert(0, (-1, zlib.compress(bytes(size), 1)))
     for first, data in frames:
         raw = zlib.decompress(data)
         mask = int.from_bytes(raw.translate(hole), "big")
         full = (mask & ghost_int) | int.from_bytes(raw, "big")
+        if ground:
+            mask = int.from_bytes(full.to_bytes(size, "big").translate(hole), "big")
+            full |= mask & ground_int
         data = zlib.compress(full.to_bytes(size, "big"), 6)
         index.append((first, len(blob), len(data)))
         blob += data
     owner_data = zlib.compress(bytes(owner_map), 6)
-    head = json.dumps({"width": WIDTH, "height": HEIGHT, "frames": index,
+    head = json.dumps({"zoom": round(zoom, 2), "width": WIDTH, "height": HEIGHT, "frames": index,
                        "names": names, "owners": (len(blob), len(owner_data)),
                        "layers": [l[2] for l in layers]}).encode()
     with open(out + ".part", "wb") as f:

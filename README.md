@@ -6,6 +6,7 @@ prints, straight from the G-code.
 
 ![Printing](docs/printing.png)
 ![Pages and pauses](docs/pages.png)
+![Close view of small models](docs/zoom.png)
 ![Menus](docs/menus.png)
 ![Green](docs/green.png)
 
@@ -13,7 +14,8 @@ These pictures come from the simulator in `tests/`.
 
 ## Features
 
-- Model on the bed at its real place and size, cut open at the current layer
+- Model on the bed at its real place and size, cut open at the current layer.
+  The view moves closer for small models
 - Scroll through the layers before printing, and pause before any of them
 - Turn the knob while printing for a temperature graph and live details
 - Heating, homing and bed mesh steps before the first line
@@ -72,7 +74,7 @@ All are optional and go into `[e3v3se_ui]`.
 |---|---|---|
 | `accent` | `orange` | `orange` or `green`, must match the display firmware |
 | `bed_size` | `220, 220` | Bed size in mm |
-| `model_zoom` | `1` | Draw small models larger, `1` is true size |
+| `model_zoom` | automatic | Camera zoom. `1` always shows the whole bed, `2` moves twice as close |
 | `spool_color` | `True` | Draw the model in the color of the Spoolman spool |
 | `preheat_pla`, `preheat_petg`, `preheat_tpu` | `200, 60` / `230, 80` / `220, 50` | Nozzle and bed temperature |
 | `load_length`, `unload_length` | `60` | Filament length in mm |

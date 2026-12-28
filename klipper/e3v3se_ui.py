@@ -203,11 +203,15 @@ def shades(base, low):
     return result
 
 
+BED_VALUE, BED_COLOR = 29, rgb(44, 48, 54)
+
+
 def model_palette(base):
-    """Colors for: empty, to be printed, printed, current layer, skipped."""
+    """Colors for: empty, to be printed, printed, current layer, skipped, bed."""
     light = tuple(c + (255 - c) * 6 // 10 for c in base)
     return ([0] + shades((112, 120, 132), .35) + shades(base, .35)
-            + shades(light, .45) + shades((130, 40, 44), .35))
+            + shades(light, .45) + shades((130, 40, 44), .35)
+            + [BED_COLOR, rgb(92, 98, 106), rgb(150, 156, 164), BLACK])
 
 
 def readable(color):
@@ -276,6 +280,7 @@ class Movie:
             head = json.loads(f.read(size).decode())
             self.blob = f.read()
         self.names = head.get("names", [])
+        self.zoomed = head.get("zoom", 1) > 1
         offset, size = head.get("owners", (0, 0))
         self.owners = (zlib.decompress(self.blob[offset:offset + size])
                        if size else b"")
@@ -291,6 +296,10 @@ class Movie:
     def image(self, frame):
         first, offset, size = self.frames[frame]
         return zlib.decompress(self.blob[offset:offset + size])
+
+    def blank(self):
+        """Canvas before the first frame, see _draw_ground()."""
+        return bytes([BED_VALUE if self.zoomed else 0]) * (self.width * self.height)
 
     def changes(self, old, new, colors):
         rows, width = [], self.width
@@ -721,7 +730,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.movie = (None, None)
         self.movie_job = None
         self.movie_options = [str(v) for v in (
-            config.getfloat("model_zoom", 1., above=0.),) + tuple(
+            config.getfloat("model_zoom", 0., minval=0.),) + tuple(
                 config.getintlist("bed_size", (220, 220), count=2))]
         self.canvas = None
         self.spool = None
@@ -1064,7 +1073,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.canvas = None
             self.lcd.art.clear()
             self.lcd.draw_rectangle(1, BLACK, 0, 53, 239, 196)
-            self._image("r_bed", 16, 80)
+            self._draw_ground(movie if mode == "movie" else None)
         if self._put("bed", (mode, base), bed):
             self.drawn.pop("model", None)
             self.drawn.pop("hint", None)
@@ -1082,6 +1091,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._put("hint", 0, lambda: self._centered(60, "Reading file..."))
         return "", ""
 
+    def _draw_ground(self, movie):
+        """Whole bed as a stored picture, or plain bed color for a close view."""
+        if movie and movie.zoomed:
+            self.lcd.draw_rectangle(1, BED_COLOR, MOVIE_X, MOVIE_Y,
+                                    MOVIE_X + movie.width - 1,
+                                    MOVIE_Y + movie.height - 1)
+        else:
+            self._image("r_bed", 16, 80)
+
     def _draw_movie(self, movie, live, scrub=None):
         layer, frame = len(movie.layers) - 1, len(movie.frames) - 1
         if scrub is not None:
@@ -1090,7 +1108,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             layer, frame = movie.find(
                 self._status("virtual_sdcard").get("file_position", 0))
         if self.canvas is None:
-            self.canvas = (None, bytes(movie.width * movie.height))
+            self.canvas = (None, movie.blank())
         if self.canvas[0] != frame and not self.lcd.art:
             self._paint_canvas(movie, frame, movie.image(frame))
         return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
@@ -1520,8 +1538,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._put("name", 1, lambda: self._centered(36, "Turn to choose a part"))
 
         def bed():
-            self.canvas = (None, bytes(movie.width * movie.height))
-            self._image("r_bed", 16, 80)
+            self.canvas = (None, movie.blank())
+            self._draw_ground(movie)
         self._put("bed", 1, bed)
         key = (name, len(gone))
         if self.canvas[0] != key and not self.lcd.art:
@@ -1530,7 +1548,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 shift[n + 1] = 14 if part in gone else 0 if part == name else -7
             shift[0] = -7
             full = movie.image(len(movie.frames) - 1)
-            image = bytes(v and v + shift[o] for v, o in zip(full, movie.owners))
+            image = bytes(v + shift[o] if 0 < v < BED_VALUE else v
+                          for v, o in zip(full, movie.owners))
             self._paint_canvas(movie, key, image)
         title = "Back" if name is None else part_name(name)
         count = "" if name is None else "%d of %d" % (s.sel + 1, len(s.parts))
