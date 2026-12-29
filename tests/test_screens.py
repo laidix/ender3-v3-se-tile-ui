@@ -341,7 +341,15 @@ while ui.lcd.running:RE.run(.005)
 assert not errs,errs;print('next page after %.2fs'%(RE.t-t0));assert ui.screen.top==min(v-1,n-v);snap('Next page');same('page')
 key(*[D]*n,w=.013);RE.run(1);assert ui.screen.sel==n-1 and ui.screen.top==n-v;same('end');key(*['up']*n,w=.013);RE.run(1);assert ui.screen.sel==ui.screen.top==0;same('start')
 for k in range(150):ui.key_event([D,D,D,'up'][k%4] if k%60<40 else 'up',RE.t);RE.run(.007+.03*(k%3))
-RE.run(1);same('fast');ui.Goto_MainMenu();RE.run(1)
+RE.run(1);same('fast')
+def bars():return sum(P.i.getpixel((9,U.ROW_Y+U.ROW_H*k+16))==c565(U.ORANGE) for k in range(v))
+for how in(D,'up'):
+    for k in range(v+2):
+        ui.key_event(how,RE.t);t0=RE.t
+        while RE.t<t0+.4:
+            RE.run(.002);assert bars()<=1
+            if RE.t>t0+.03:assert bars()==1
+ui.Goto_MainMenu();RE.run(1)
 # 100 and more need more room
 sd.s['file_size']=0;job('thumb2',1.);RE.run(2);assert ui.drawn['number'][0]=='100' and ui.drawn['unit'][0]=='%',ui.drawn;snap('100%');same('100');ps.s['state']='cancelled';RE.run(2)
 ui._menu_start('thumb2.gcode');RE.run(8);key(D,CL);ui.screen.scrub=97;ui.refresh();RE.run(1)

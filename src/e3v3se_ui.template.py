@@ -1456,6 +1456,20 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             s.top = max(0, s.sel - visible + 2)
         elif s.sel >= s.top + visible:
             s.top = min(s.sel - 1, len(s.rows) - visible)
+        # Fills are fast and text is slow: first remove what is old at once
+        turned = self.drawn.get("page", s.top) != s.top
+        self.drawn["page"] = s.top
+        if turned:
+            self._fill(BLACK, [(6, ROW_Y, self.W - 7, min(
+                self.H, ROW_Y + ROW_H * visible) - 1)])
+        for slot in range(visible):
+            old = self.drawn.get(("row", slot))
+            if turned or old and old[0][1] and old[0][0] != s.sel:
+                for key in ("row", "text", "value"):
+                    self.drawn.pop((key, slot), None)
+                if not turned:
+                    y = ROW_Y + ROW_H * slot
+                    self._fill(BLACK, [(6, y, self.W - 7, y + 31)])
         # The selected row first, so that the knob feels direct
         for slot in sorted(range(visible), key=lambda n: s.top + n != s.sel):
             index = s.top + slot
