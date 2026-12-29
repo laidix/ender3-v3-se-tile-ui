@@ -1852,7 +1852,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.drawn[("block", "ready")] = ready
         remain, ends = self._estimate(elapsed)
         if s.page == 1:
-            self._draw_hundred(percent)
+            self._draw_hundred(percent if ready else self._start_percent())
             row = self._layer_row()
         elif s.page == 2:
             row = self._draw_plot()
@@ -1876,7 +1876,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._draw_getting_ready()
         self._put(("block", "dots"), s.page, lambda: [
             self.lcd.draw_rectangle(1, ORANGE if n == s.page else LINE,
-                                    234, 261 + 10 * n, 237, 264 + 10 * n)
+                                    234, 260 + 8 * n, 237, 263 + 8 * n)
             for n in range(PAGES)])
 
     # ---- before the first line ----
@@ -1955,6 +1955,22 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         for when, finished in self.homed_at:
             if when > now - 2.:
                 self.start.homing(when, finished)
+
+    def _start_percent(self):
+        if self.start is None:
+            self._begin_start()
+            self._watch_start()
+        return self.start.percent if self.start is not None else 0
+
+    def _start_step(self):
+        """What the printer is doing right now, in one word."""
+        start = self.start
+        for step, name in (("homing", "Homing"), ("mesh", "Leveling"),
+                           ("load", "Loading mesh"), ("nozzle", "Heating"),
+                           ("bed", "Heating")):
+            if start and step in start.active and step not in start.done:
+                return name
+        return ""
 
     def _watch_start(self):
         if self._status("print_stats").get("print_duration", 0.) <= 0.:
@@ -3630,17 +3646,24 @@ class WideUI(E3v3seUI):
         if self.drawn.get(("block", "ready")) not in (None, ready) and not s.page:
             self._clear_block()
         self.drawn[("block", "ready")] = ready
-        shown = percent
-        if not ready:
-            if self.start is None:
-                self._begin_start()
-                self._watch_start()
-            shown = self.start.percent if self.start is not None else 0
+        shown = percent if ready else self._start_percent()
         path = self.pd.file_name
         if s.page == 1:
             self._draw_hundred(shown)
             self._big_percent(shown, 218, 52)
-            if ready:
+            if self._put("side", ready, lambda: self.lcd.draw_rectangle(
+                    1, BLACK, 208, 108, 319, 180)):
+                for key in [k for k in self.drawn if isinstance(k, tuple) and (
+                        k[0] == "digit" or k[1:] in (
+                            ("caption",), ("title",), ("step",), ("left",)))]:
+                    del self.drawn[key]
+            if not ready:
+                known = self.start and self.start.learned and (
+                    self.start.left is not None)
+                self._line("title", 208, 112, "Getting ready", 13, ORANGE)
+                self._line("step", 208, 134, self._start_step(), 13, WHITE)
+                self._line("left", 208, 156, self._minutes_left() if known else "", 9)
+            else:
                 self._put(("block", "caption"), 1,
                           lambda: self._image("g_remaining", 224, 116))
                 self._digits(222, 138, self._estimate(elapsed)[0].replace(

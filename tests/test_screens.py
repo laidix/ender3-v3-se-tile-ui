@@ -320,7 +320,16 @@ def start(name=''):
     MESH[0]='new';ex.s['target']=190.;step(5,'Leveled');assert 'nozzle' not in ui.start.done
     ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None and ('block','step','bed') not in ui.drawn;ps.s['state']='cancelled';RE.run(2);return seen
-start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again');ex.s.update(target=0.);bed.s.update(target=0.)
+start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again')
+# the hundred tiles follow the preparation, then the print
+def filled():
+    x,y=ui.HUNDRED_AT;return sum(P.i.getpixel((x+16*(n%10)+6,y+16*(9-n//10)+6))==c565(U.ORANGE) for n in range(100))
+MESH[0]='old';ex.s.update(temperature=30.,target=150.);bed.s.update(temperature=30.,target=60.)
+ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);key(D);assert ui.screen.page==1
+ex.s['temperature']=150.;ui._note_homing(True);bed.s['temperature']=55.;RE.run(6);frame();assert filled()==ui.start.percent>5,(filled(),ui.start.percent);snap('Tiles, getting ready')
+bed.s['temperature']=60.;MESH[0]=None;RE.run(8);frame();assert filled()==ui.start.percent,(filled(),ui.start.percent);snap('Tiles, leveling')
+ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None and filled()==ui._job()[0];snap('Tiles, first lines');q9=P.i.copy();ui._set_page(1);RE.run(1);frame();assert WIDE is False or list(q9.crop((0,34,320,203)).getdata())==list(P.i.crop((0,34,320,203)).getdata()),'leftovers beside the tiles'
+ps.s['state']='cancelled';RE.run(2);ex.s.update(target=0.);bed.s.update(target=0.)
 # a low bar across the top must keep its color, also between other commands
 RE.run(3)
 for r in((0,0,235,20),(1,0,239,10),(0,1,231,10),(0,0,239,39),(0,0,239,40)):
