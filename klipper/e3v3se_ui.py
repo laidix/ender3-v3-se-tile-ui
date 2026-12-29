@@ -118,6 +118,42 @@ TILES = {
     ),
 }
 
+# Fonts of the display file: number, height, width of each letter from the space on
+FONTS = {
+    "small": (2, 18, bytes((
+        3, 4, 7, 8, 8, 13, 9, 4, 5, 5, 8, 8, 3, 8, 3, 5, 8, 8, 8, 8, 8, 8, 8,
+        8, 8, 8, 3, 3, 8, 8, 8, 7, 13, 9, 9, 10, 9, 8, 8, 10, 10, 4, 8, 9, 7,
+        12, 10, 10, 8, 10, 8, 8, 9, 10, 9, 13, 9, 9, 8, 5, 5, 5, 6, 6, 6, 7,
+        8, 8, 8, 8, 5, 8, 8, 3, 3, 7, 3, 12, 8, 8, 8, 8, 5, 7, 5, 8, 8, 11, 7,
+        8, 7, 5, 5, 5, 8))),
+    "text": (3, 22, bytes((
+        4, 5, 8, 10, 10, 16, 11, 5, 6, 6, 10, 10, 4, 10, 4, 6, 10, 10, 10, 10,
+        10, 10, 10, 10, 10, 10, 4, 4, 10, 10, 10, 9, 16, 12, 11, 12, 12, 10,
+        9, 12, 12, 4, 9, 11, 9, 15, 12, 12, 10, 12, 10, 10, 11, 12, 12, 16,
+        12, 11, 10, 6, 6, 6, 8, 8, 7, 9, 10, 9, 10, 9, 6, 10, 10, 4, 4, 9, 4,
+        14, 10, 10, 10, 10, 6, 9, 6, 10, 9, 13, 9, 9, 9, 6, 6, 6, 10))),
+    "large": (4, 36, bytes((
+        7, 9, 15, 18, 18, 27, 18, 9, 11, 11, 17, 17, 7, 17, 7, 10, 17, 17, 17,
+        17, 17, 17, 17, 17, 17, 17, 7, 7, 17, 17, 17, 15, 27, 20, 18, 20, 19,
+        16, 16, 20, 20, 8, 16, 19, 15, 25, 21, 21, 17, 21, 18, 18, 18, 20, 20,
+        28, 20, 20, 18, 11, 10, 11, 13, 13, 12, 16, 17, 16, 17, 16, 11, 17,
+        17, 7, 7, 16, 7, 25, 17, 17, 17, 17, 11, 15, 10, 17, 16, 23, 16, 16,
+        15, 11, 10, 11, 17))),
+    "huge": (5, 48, bytes((
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 36, 36, 36, 36, 36,
+        36, 36, 36, 36, 36, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1))),
+    "title": (6, 26, bytes((
+        5, 6, 10, 12, 12, 19, 13, 6, 7, 7, 12, 12, 5, 12, 5, 7, 12, 12, 12,
+        12, 12, 12, 12, 12, 12, 12, 5, 5, 12, 12, 12, 11, 19, 14, 13, 14, 14,
+        12, 11, 14, 14, 5, 11, 14, 11, 18, 14, 15, 12, 15, 12, 12, 13, 14, 14,
+        20, 14, 14, 13, 7, 7, 7, 9, 9, 9, 11, 12, 11, 12, 11, 8, 12, 12, 5, 5,
+        11, 5, 17, 12, 12, 12, 12, 8, 11, 7, 12, 11, 16, 11, 11, 11, 7, 7, 7,
+        12))),
+}
+
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = {
     "0": (46,
@@ -223,6 +259,16 @@ TEXT_FONT = 0x01
 
 def ascii_text(text):
     return str(text).encode("ascii", "replace").decode()
+
+
+def text_width(text, font):
+    widths = FONTS[font][2]
+    return sum(widths[ord(c) - 32] for c in ui_text(text))
+
+
+def ui_text(text):
+    """The degree sign has the place of ` in the fonts of the display file."""
+    return ascii_text(str(text).replace("`", "'").replace("\u00b0", "`"))
 
 
 def hhmm(seconds):
@@ -1171,6 +1217,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                     desc="Compare the fast fill with the normal one")
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
                                     desc="Look for errors on the way to the display")
+        self.gcode.register_command("SCREEN_FONT_TEST", self.cmd_FONT_TEST,
+                                    desc="Show the new fonts of the display file")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
                                     desc="Try to rotate the display")
 
@@ -3237,6 +3285,40 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             points += [12 + 24 * n, 192 if n % 2 else 162]
         lcd.raw(0x56, *points)
         self._centered(300, "Click: back")
+
+    def _label(self, x, y, text, font="text", color=WHITE, background=BLACK):
+        self.lcd.draw_string(True, FONTS[font][0], color, background, x, y,
+                             ui_text(text))
+
+    def cmd_FONT_TEST(self, gcmd):
+        """Are letters of different width drawn next to each other?"""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        self._wake()
+        self.show(Screen("commands", "wait", "info"))
+        self.lcd.dirty = False
+        self._text(8, 6, "Old: loading-bar 47min", GREY)
+        y = 30
+        for font, text in (("title", "Ender-3 V3 SE"),
+                           ("text", "loading-bar-fidget, 47 min"),
+                           ("small", "Ends 21:19, layer 30/76, 215\u00b0"),
+                           ("large", "Filament")):
+            height, width = FONTS[font][1], text_width(text, font)
+            self._label(8, y, text, font, GREY if font == "small" else WHITE)
+            # The line belongs right behind the last letter
+            self.lcd.draw_rectangle(1, ORANGE, 8 + width, y, 9 + width,
+                                    y + height - 1)
+            y += height + 4
+        self.lcd.draw_rectangle(1, ORANGE, 8, y, 231, y + 29)
+        self._label(18, y + 4, "Speed", "text", BLACK, ORANGE)
+        self._label(222 - text_width("115%", "text"), y + 4, "115%", "text",
+                    BLACK, ORANGE)
+        y += 34
+        self._label(8, y, "67", "huge")
+        x = 8 + text_width("67", "huge")
+        self._label(x + 3, y + 2, "%", "title", GREY)
+        self.lcd.draw_rectangle(1, ORANGE, x, y, x + 1, y + 47)
+        self._label(130, y + 14, "Click: back", "small", GREY)
 
     def cmd_SPEED_TEST(self, gcmd):
         """Fill an area with 3000 small squares, first normally, then fast."""

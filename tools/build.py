@@ -39,7 +39,14 @@ def module():
     places = "{\n" + "".join('    "%s": (\n%s    ),\n' % (layout, "".join(
         '        ("%s", %d, %d),\n' % (name, x, y)
         for name, (x, y, w, h) in tiles[layout].items())) for layout in tiles) + "}"
-    source = source.replace("@@TILES@@", places).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
+    with open(ROOT + "/src/fonts.json") as f:
+        fonts = json.load(f)
+    letters = "{\n" + "".join('    "%s": (%d, %d, bytes((\n%s))),\n' % (
+        name, number, height, textwrap.fill(
+            ", ".join(map(str, row)), 78, initial_indent="        ",
+            subsequent_indent="        "))
+        for name, (number, height, row) in fonts.items()) + "}"
+    source = source.replace("@@FONTS@@", letters).replace("@@TILES@@", places).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
     with open(ROOT + "/klipper/e3v3se_ui.py", "w") as f:
         f.write(source)
 
@@ -69,6 +76,12 @@ def firmware(stock, theme, layout):
                     target + "/tjc.tft", target + "/tjc.tft", "1",
                     "--ttf", inter + "/Inter-SemiBold.otf", "--size", "12.8",
                     "--flatten", "7"], check=True)
+    subprocess.run([sys.executable, ROOT + "/tools/make_fonts.py",
+                    target + "/tjc.tft", target + "/tjc.tft"], check=True)
+    sizes = subprocess.run([sys.executable, ROOT + "/tools/make_fonts.py"],
+                           check=True, stdout=subprocess.PIPE).stdout
+    with open(ROOT + "/src/fonts.json", "wb") as f:
+        f.write(sizes)
     subprocess.run([sys.executable, ROOT + "/tools/patch_program.py",
                     target + "/tjc.tft"], check=True)
 

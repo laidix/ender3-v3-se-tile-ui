@@ -1,5 +1,17 @@
 # Tile UI 2.0: design
 
+## The standard for every screen
+
+![Sideways](standard/tile-ui-2-clean-sideways.png)
+
+Upright: `standard/tile-ui-2-clean-upright.png`.
+
+- One orange thing per screen: what is selected, or the progress. The rest is white or grey
+- No lines, no icons in lists, no panel at the bottom. Temperatures and clock at the top
+- A value turns its row white while it is changed
+- Text from our own fonts, each letter as wide as it needs (`tools/make_fonts.py`)
+- While printing, the second page shows other facts than the first, not the progress again
+
 The main screen became the tiles that `src/tiles.json` describes. The pictures below are
 ideas from before that; the menus and pop-ups are still to be built.
 

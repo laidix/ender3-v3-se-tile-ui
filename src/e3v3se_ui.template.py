@@ -13,6 +13,9 @@ IMAGES = @@MAP@@
 # Main screen: name, x and y of each tile
 TILES = @@TILES@@
 
+# Fonts of the display file: number, height, width of each letter from the space on
+FONTS = @@FONTS@@
+
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = @@BIG@@
 
@@ -41,6 +44,16 @@ TEXT_FONT = 0x01
 
 def ascii_text(text):
     return str(text).encode("ascii", "replace").decode()
+
+
+def text_width(text, font):
+    widths = FONTS[font][2]
+    return sum(widths[ord(c) - 32] for c in ui_text(text))
+
+
+def ui_text(text):
+    """The degree sign has the place of ` in the fonts of the display file."""
+    return ascii_text(str(text).replace("`", "'").replace("\u00b0", "`"))
 
 
 def hhmm(seconds):
@@ -989,6 +1002,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                     desc="Compare the fast fill with the normal one")
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
                                     desc="Look for errors on the way to the display")
+        self.gcode.register_command("SCREEN_FONT_TEST", self.cmd_FONT_TEST,
+                                    desc="Show the new fonts of the display file")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
                                     desc="Try to rotate the display")
 
@@ -3055,6 +3070,40 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             points += [12 + 24 * n, 192 if n % 2 else 162]
         lcd.raw(0x56, *points)
         self._centered(300, "Click: back")
+
+    def _label(self, x, y, text, font="text", color=WHITE, background=BLACK):
+        self.lcd.draw_string(True, FONTS[font][0], color, background, x, y,
+                             ui_text(text))
+
+    def cmd_FONT_TEST(self, gcmd):
+        """Are letters of different width drawn next to each other?"""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        self._wake()
+        self.show(Screen("commands", "wait", "info"))
+        self.lcd.dirty = False
+        self._text(8, 6, "Old: loading-bar 47min", GREY)
+        y = 30
+        for font, text in (("title", "Ender-3 V3 SE"),
+                           ("text", "loading-bar-fidget, 47 min"),
+                           ("small", "Ends 21:19, layer 30/76, 215\u00b0"),
+                           ("large", "Filament")):
+            height, width = FONTS[font][1], text_width(text, font)
+            self._label(8, y, text, font, GREY if font == "small" else WHITE)
+            # The line belongs right behind the last letter
+            self.lcd.draw_rectangle(1, ORANGE, 8 + width, y, 9 + width,
+                                    y + height - 1)
+            y += height + 4
+        self.lcd.draw_rectangle(1, ORANGE, 8, y, 231, y + 29)
+        self._label(18, y + 4, "Speed", "text", BLACK, ORANGE)
+        self._label(222 - text_width("115%", "text"), y + 4, "115%", "text",
+                    BLACK, ORANGE)
+        y += 34
+        self._label(8, y, "67", "huge")
+        x = 8 + text_width("67", "huge")
+        self._label(x + 3, y + 2, "%", "title", GREY)
+        self.lcd.draw_rectangle(1, ORANGE, x, y, x + 1, y + 47)
+        self._label(130, y + 14, "Click: back", "small", GREY)
 
     def cmd_SPEED_TEST(self, gcmd):
         """Fill an area with 3000 small squares, first normally, then fast."""

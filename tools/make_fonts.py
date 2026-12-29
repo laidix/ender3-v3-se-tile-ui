@@ -1,0 +1,84 @@
+"""Put fonts with letters of different width into a display file.
+
+The stock file has eight fonts, the menu can use the first seven. Number 1 stays
+the one with equal cells. The next five get the sizes of the UI, each letter as
+wide as it needs. The digits of a font are all equally wide, so that numbers do
+not jump. The degree sign takes the place of the unused `.
+Usage: make_fonts.py IN.tft OUT.tft, needs TJC_TOOLS and INTER
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INTER = os.environ.get("INTER", "/usr/share/fonts/opentype/inter")
+# name: (number, weight, size, height, baseline, characters or all)
+FONTS = {
+    "small": (2, "SemiBold", 13, 18, 14, None),
+    "text": (3, "SemiBold", 16, 22, 17, None),
+    "large": (4, "Bold", 27, 36, 28, None),
+    "huge": (5, "Bold", 56, 48, 45, "0123456789"),
+    "title": (6, "Bold", 19, 26, 20, None),
+}
+ZOOM = 8
+
+
+def render(face, char, height, baseline):
+    """Width of one letter and its pixels, 0 to 8."""
+    from PIL import Image, ImageDraw
+    width = max(1, round(face.getlength(char, features=["tnum"]) / ZOOM))
+    image = Image.new("L", (width * ZOOM, height * ZOOM))
+    slack = (width * ZOOM - face.getlength(char, features=["tnum"])) / 2
+    ImageDraw.Draw(image).text((slack, baseline * ZOOM), char, 255, face,
+                               anchor="ls", features=["tnum"])
+    small = image.resize((width, height), Image.BOX)
+    return width, [(v * 8 + 127) // 255 for v in small.tobytes()]
+
+
+def widths():
+    """What the module needs to align text."""
+    from PIL import ImageFont
+    result = {}
+    for name, (number, weight, size, height, baseline, chars) in FONTS.items():
+        face = ImageFont.truetype("%s/Inter-%s.otf" % (INTER, weight), size * ZOOM)
+        row = []
+        for code in range(32, 127):
+            char = "\u00b0" if code == 96 else chr(code)
+            row.append(1 if chars and char not in chars else
+                       render(face, char, 1, 1)[0])
+        result[name] = [number, height, row]
+    return result
+
+
+def main(source, target):
+    sys.path.insert(0, os.environ["TJC_TOOLS"])
+    import tjc_fonts
+    from PIL import ImageFont
+    with open(source, "rb") as f:
+        fw = f.read()
+    fonts = tjc_fonts.read(fw)
+    for name, (number, weight, size, height, baseline, chars) in FONTS.items():
+        font = fonts[number]
+        face = ImageFont.truetype("%s/Inter-%s.otf" % (INTER, weight), size * ZOOM)
+        font.height = font.header[7] = height
+        for glyph in font.glyphs:
+            char = "\u00b0" if glyph[0] == 96 else chr(glyph[0])
+            width, pixels = 1, [0] * height
+            if not chars or char in chars:
+                width, pixels = render(face, char, height, baseline)
+            glyph[1], glyph[2] = width, b"\0\0"
+            glyph[3] = tjc_fonts.pack(pixels)
+    # Never used, but the stock file needs eight
+    for glyph in fonts[7].glyphs:
+        glyph[1], glyph[3] = 1, tjc_fonts.pack([0] * fonts[7].height)
+    result, spare = tjc_fonts.write(fw, fonts)
+    with open(target, "wb") as f:
+        f.write(result)
+    print("wrote %s, %d bytes left for fonts" % (target, spare))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        print(json.dumps(widths()))
+    else:
+        main(*sys.argv[1:])

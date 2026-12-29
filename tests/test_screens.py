@@ -46,10 +46,11 @@ class Panel:
         elif o==0x09:
             for x,y,w,h,c in SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]:assert x+w<=W and y+h<=min(H,256);s.d.rectangle((x,y,x+w-1,y+h-1),fill=c565(c))
         elif o==0x98:
-            x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode();assert x+8*len(t)<=W and y+16<=H,(x,y,t)
-            font=FONTS[f[7]&15];a,b=c565(fg),c565(bg)
-            for n,ch in enumerate(t):
-                for k,v in enumerate(tjc_fonts.unpack(font.glyphs[ord(ch)-32][3])[:8*font.height]):s.i.putpixel((x+8*n+k%8,y+k//8),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b)))
+            x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode()
+            font=FONTS[f[7]];a,b=c565(fg),c565(bg);G=[font.glyphs[ord(ch)-32] for ch in t];assert x+sum(g[1] for g in G)<=W and y+font.height<=H,(x,y,t)
+            for g in G:
+                for k,v in enumerate(tjc_fonts.unpack(g[3])[:g[1]*font.height]):s.i.putpixel((x+k%g[1],y+k//g[1]),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b)))
+                x+=g[1]
         elif o in(0x5F,):pass
         else: raise Exception(hex(o))
 P=Panel()
@@ -341,6 +342,9 @@ for how in('art','queue'):
 # only for the upright layout: rarely used commands, fast fill by the program itself
 if not WIDE:
     ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
+ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
+if not WIDE:
+    pass
     ui.cmd_SPEED_TEST(G());RE.run(5);assert P.i.crop((0,48,240,248)).getcolors()!=[(48000,c565(U.ORANGE))];RE.run(25);snap('Speed test');assert P.i.crop((0,48,240,248)).getcolors()==[(48000,c565(U.ORANGE))]
     f=b'\xaa\x09'+struct.pack('>H',0x1234)+bytes((1,2,3,4,239,225,1,1))+b'\xcc\x33\xc3\x3c';assert SCRIPT.run(f)[0]==[(1,2,3,4,0x1234),(239,225,1,1,0x1234)]
     assert SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[0]==[];print('program lines per rectangle',(SCRIPT.run(f)[1]-SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[1])/2)
