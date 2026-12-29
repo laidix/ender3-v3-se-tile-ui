@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0 (in progress)
+
+Needs the display file of this version. Nothing here is released yet.
+
+- New main screen: tiles of different sizes, the name of the selected one in large letters
+- Menus sorted by what you want to do: Control has everything that moves or heats the
+  printer, Filament has its own tile, Settings has the Z offset, the spool and the restart
+- While printing, the first turn of the knob shows a hundred tiles, one for each percent
+- Purge in the Filament menu
+
 ## 1.0.1
 
 - "Getting ready" shows the temperature the printer waits for. It took the highest

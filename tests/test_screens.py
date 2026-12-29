@@ -184,18 +184,26 @@ key(CL);snap('Files');assert top()=='files'
 key(*[D]*10);snap('Files scrolled');key(*['up']*12);key(D,CL);snap('Subfolder');key(CL);assert ui.subdir==''
 names=[r.text for r in ui.screen.rows];key(*[D]*names.index('bracket_v2_PLA_2h22m'));key(CL);snap('Start print')
 key(D,CL);key(CL);assert top()=='main'
-key(D,CL);key(D);snap('Preheat');key(CL);assert ex.s['target']==200 and bed.s['target']==60,log
-key(D,D,D,CL,'fast_down',D);snap('Editing nozzle');key(CL);assert ex.s['target']==211,ex.s
-key(*['up']*9);key(CL);key(D);key(CL)
-key(D,D,CL,D,CL);snap('Not homed');assert top()=='message';key(CL);assert top()=='move'
+def go(*labels):
+    for l in labels:
+        rows=ui.screen.rows;n=[(x.label or x.text) for x in rows].index(l)
+        while ui.screen.sel<n:key(D,w=.1)
+        while ui.screen.sel>n:key('up',w=.1)
+        RE.run(.4);key(CL)
+def home(n):
+    ui.Goto_MainMenu();RE.run(.5);assert ui.screen.kind=='home',ui.screen.kind;key(*[D]*n,w=.1);key(CL)
+key(D);snap('Home: preheat');key(D);snap('Home: filament');key('up','up')
+home(1);key(D);snap('Preheat');key(CL);assert ex.s['target']==200 and bed.s['target']==60,log;go('back');assert ui.screen.sel==1
+home(3);snap('Control');go('heat');key(D,CL,'fast_down',D);snap('Editing nozzle');key(CL);assert ex.s['target']==211,ex.s;go('back');assert top()=='control' and ui.screen.sel==2
+go('axis');key(D,D,CL,D,CL);snap('Not homed');assert top()=='message';key(CL);assert top()=='move'
 key('up',CL);assert log[-1]=='G28';RE.run(1);assert top()=='move'
 key(D,CL,'fast_down',CL);snap('Move');assert 'G1 X120.00 F5000' in log[-1]
 key(D,D,D,CL,D,CL);assert top()=='message';key(CL)
-key(*['up']*9);key(CL);ui.custom_macros[:]=[];key(D,CL);snap('No macros');key(CL)
+go('back');ui.custom_macros[:]=[];go('macros');snap('No macros');key(CL);assert top()=='control'
 C1=C('e3v3se_display MACRO1',{'gcode':'LOAD_FILAMENT','label':'Load filament'});ED.load_config_prefix(C1);ED.load_config_prefix(C('e3v3se_display MACRO2',{'gcode':'BAD','label':'Clean nozzle'}))
-key(CL,D);snap('Macros');key(CL);assert log[-1]=='LOAD_FILAMENT';key(D,CL);snap('Error');key(CL,'up','up',CL)
-key(D,CL,D,D,D);snap('Settings');key(CL,'fast_down','fast_down','up',CL);assert abs(gm.s['homing_origin'][2]-(-0.02))<1e-6,gm.s
-key(*[D]*4);key(CL);snap('Info');key(CL)
+go('macros');key(D);snap('Macros');key(CL);assert log[-1]=='LOAD_FILAMENT';key(D,CL);snap('Error');key(CL,'up','up',CL);go('back');assert ui.screen.sel==3
+home(4);key(D);snap('Settings');key(CL,'fast_down','fast_down','up',CL);assert abs(gm.s['homing_origin'][2]-(-0.02))<1e-6,gm.s
+home(5);snap('Info');key(CL);assert ui.screen.sel==5
 ob['gcode'].run_script('SDCARD_PRINT_FILE');ex.s.update(temperature=215.,target=215.);bed.s.update(temperature=60.,target=60.)
 RE.run(2);sd.s['progress']=.42;ps.s['print_duration']=58*60.;RE.run(2);assert ui.screen.kind=='view';snap('Printing');key(CL);assert ui.screen.kind=='print'
 key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
@@ -217,7 +225,7 @@ C=[[100,.0],[200,.5],[300,1.]];assert [U.time_part(C,p) for p in(0,100,150,250,3
 key(CL);assert ui.screen.kind=='print';m0=P.n;RE.run(.2);snap('After a click');_f=[]
 for _ in range(12):RE.run(1.);_f.append(ui.drawn['caption'])
 assert len(set(_f))>=4 and all(_f[k]!=_f[k+2] for k in range(9)),_f;RE.run(20);assert ui.screen.kind=='view'
-box=(0,0,240,232);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
+box=(0,0,240,183 if WIDE else 232);eq=lambda:list(P.i.crop(box).getdata())==list(a.crop(box).getdata())
 assert eq(),'incremental and full redraw differ'
 key(CL);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';key(CL);assert ui.screen.kind=='print'
 key(CL);RE.run(40);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused');key(CL);RE.run(25);assert ui.screen.kind=='view' and eq()
@@ -238,14 +246,6 @@ job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert u
 ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.3);job('thumb2',.6);snap('Thumb fallback');key(CL);RE.run(1);snap('Fallback, click');ps.s['state']='cancelled';RE.run(2);ui.movie=('thumb2.gcode',False);ui._menu_start('thumb2.gcode');RE.run(8);snap('Fallback, start');ui.Goto_MainMenu();RE.run(1)
 
 # ---- new features ----
-def go(*labels):
-    for l in labels:
-        rows=ui.screen.rows;n=[(x.label or x.text) for x in rows].index(l)
-        while ui.screen.sel<n:key(D,w=.1)
-        while ui.screen.sel>n:key('up',w=.1)
-        RE.run(.4);key(CL)
-def home(n):
-    ui.Goto_MainMenu();RE.run(.5);assert ui.screen.kind=='home',ui.screen.kind;key(*[D]*n,w=.1);key(CL)
 ps.s['state']='standby';ex.s.update(temperature=24.,target=0.);RE.run(2)
 home(5);snap('Info menu')
 go('stats');RE.run(1);snap('Statistics');assert '  128' in ui.screen.lines;key(CL)
@@ -255,7 +255,7 @@ ui.history.clear()
 for k in range(112):ui.history.append((min(215,24+k*6) if k<60 else 215+3*math.sin(k/3)*(k<75),min(60,23+k*1.1)))
 ex.s.update(temperature=215.,target=215.);bed.s.update(temperature=60.,target=60.);RE.run(2)
 go('graph');RE.run(9);snap('Temperatures');g1=P.i.crop((0,50,240,196)).copy()
-RE.run(30);assert not ui.lcd.art;key(CL);assert top()=='info'
+RE.run(30);[RE.run(.05) for _ in range(60) if ui.lcd.art];assert not ui.lcd.art;key(CL);assert top()=='info'
 go('graph');a1=None;RE.run(9)
 ui.drawn_check=1;b1=P.i.crop((0,53,240,195)).copy();ui.show(ui.screen);RE.run(3.2);assert ui.screen.kind=='graph';key(CL)
 go('mesh');RE.run(1);snap('No mesh');key('up');assert ui.screen.sel==0;key(CL);RE.run(1);assert top()=='save',top();snap('Save mesh?');key(CL);assert ui.screen.kind=='mesh'
@@ -269,10 +269,10 @@ names=[x.text for x in ui.screen.rows];key(*[D]*(names.index('PLA Sky Blue')-ui.
 gm.s['homing_origin'][2]=0.;go('savez');assert top()=='message';snap('Nothing to save');key(CL)
 gm.s['homing_origin'][2]=-.045;go('savez');snap('Save Z offset?');go('savenow');RE.run(.5);assert log[-1]=='SET_GCODE_OFFSET Z=-0.045\nZ_OFFSET_APPLY_PROBE\nSAVE_CONFIG',log[-1]
 ui.Goto_MainMenu();ex.s.update(temperature=24.,target=0.);RE.run(1)
-home(1);snap('Preheat + filament');go('filament');snap('Filament');go('load');snap('Load: material');go('pla');assert log[-1]=='M104 S200';ex.s['temperature']=120.;RE.run(2);snap('Load: heating')
+home(2);snap('Filament');n1=len(log);go('purge');assert top()=='message';key(CL);go('load');snap('Load: material');go('pla');assert log[-1]=='M104 S200';ex.s['temperature']=120.;RE.run(2);snap('Load: heating')
 ex.s['temperature']=199.;RE.run(2);snap('Load: insert');go('continue');RE.run(.5);snap('Load: check');s=log[-1];assert s.count('G1 E25.00 F300')==2 and 'G1 E10.00 F300' in s and s.endswith('M400'),s
-go('more');RE.run(.5);assert 'G1 E20.00' in log[-1];go('done');assert log[-1]=='M104 S0' and top()=='preheat'
-ex.s.update(target=200.);RE.run(1.2);go('filament','unload');RE.run(1.5);s=log[-1];assert s.count('E-25.00')==2 and 'E-20.00' in s,s;n1=len(log);snap('Unload: done');go('done');assert 'M104 S0' not in log[n1:],'must keep own preheat';ex.s.update(target=0.);RE.run(1)
+go('more');RE.run(.5);assert 'G1 E20.00' in log[-1];go('done');assert log[-1]=='M104 S0' and top()=='main' and ui.screen.sel==2;key(CL)
+ex.s.update(target=200.);RE.run(1.2);go('unload');RE.run(1.5);s=log[-1];assert s.count('E-25.00')==2 and 'E-20.00' in s,s;n1=len(log);snap('Unload: done');go('done');assert 'M104 S0' not in log[n1:],'must keep own preheat';ex.s.update(target=0.);RE.run(1);key(CL);go('spool');RE.run(2);go('back');assert top()=='filament';go('back')
 # blue spool, layers on the start screen
 ui._menu_start('thumb3.gcode');RE.run(8);snap('Spool colour');key(D,D);snap('Layers selected');key(CL);key(*['up']*3);RE.run(5);snap('Scrolling layers');assert ui.screen.scrub==76//2-3
 key(CL);snap('Layer menu');go('Pause before layer 36');RE.run(5);assert ui.screen.kind=='start' and ui.screen.scrub is None and list(ui._pauses('thumb3.gcode'))==[35];snap('Start with a pause')
@@ -283,10 +283,10 @@ key(CL);assert top()=='files'
 shutil.copy('tests/data/parts.gcode','/tmp/e3v3se-ui-test/parts5.gcode')
 EO.s['objects']=[{'name':f'PART_{k}.STL_ID_{k-1}_COPY_0'} for k in range(1,6)]
 SID[0]=2;RE.run(35);ex.s.update(temperature=215.,target=215.);job('parts5',.5);assert ui.movie[1].names==[o['name'] for o in EO.s['objects']];RE.run(2);snap('Five parts')
-key(CL);key('up');key(CL);assert top()=='tune';snap('Tune, more rows');go('skip');RE.run(3);assert ui.screen.kind=='skip';snap('Skip: part 1');key(D,D);RE.run(2);snap('Skip: part 3');key(CL);snap('Skip: confirm');go('skip');RE.run(1);assert EO.s['excluded_objects']==['PART_3.STL_ID_2_COPY_0'];assert ui.screen.kind=='print'
+key(CL);key('up');key(CL);assert top()=='tune';key(D);snap('Tune, more rows');go('skip');RE.run(3);assert ui.screen.kind=='skip';snap('Skip: part 1');key(D,D);RE.run(2);snap('Skip: part 3');key(CL);snap('Skip: confirm');go('skip');RE.run(1);assert EO.s['excluded_objects']==['PART_3.STL_ID_2_COPY_0'];assert ui.screen.kind=='print'
 key('up',CL);go('skip');key(D,D);RE.run(3);snap('Skip: done');key(CL);assert ui.screen.kind=='skip';key(D,D,D);assert ui.screen.sel==5;key(CL);assert top()=='tune'
 go('savez');assert top()=='message';key(CL)
-key('up','up','up','up','up','up','up','up',CL)
+go('back')
 key(CL);RE.run(1.5);assert ps.s['state']=='paused';key('up',CL);assert 'filament' in [x.label for x in ui.screen.rows];snap('Tune when paused');go('filament');assert top()=='filament';go('back');assert top()=='tune';go('back')
 assert ui.screen.kind=='print';RE.run(400);assert ui.is_dimmed and ui.screen.kind=='print';key(D);assert not ui.is_dimmed;key(CL) if ui.screen.sel==1 else key('up',CL)
 RE.run(400);assert ps.s['state']=='printing' and not ui.is_dimmed,'must stay bright while printing'
@@ -298,9 +298,9 @@ shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');p
 def frame():
     while ui.lcd.running:RE.run(.05)
     return P.i.copy()
-ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2 temperatures');key(D);RE.run(1);snap('Page 3 details');key(D);assert ui.screen.page==2
-key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,320,183) if WIDE else (0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
-key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from page 3');RE.run(20);assert ui.screen.kind=='view'
+ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2 hundred tiles');key(D);RE.run(6);frame();snap('Page 3 temperatures');key(D);RE.run(1);snap('Page 4 details');key(D);assert ui.screen.page==3
+key('up','up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,320,183) if WIDE else (0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
+key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from a page');RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
 # getting ready, with a macro that heats to 150, homes, levels and heats to the end
 U.LESSONS='/tmp/e3v3se-ui-test-lessons.json';shutil.rmtree(U.LESSONS,ignore_errors=True);os.path.exists(U.LESSONS) and os.unlink(U.LESSONS)
@@ -362,11 +362,11 @@ steps=[v for v in seen if v is not None and v>=0];assert steps==sorted(steps) an
 z1=P.i.copy();ui.show(ui.screen);ui.screen.replay=False;RE.run(3);assert list(z1.crop((0,60,208,150)).getdata())==list(P.i.crop((0,60,208,150)).getdata());key(CL);assert ui.screen.kind=='again';key(CL);ps.s['state']='cancelled';RE.run(2)
 # menu entries after the example of Prusa
 ob['temperature_sensor raspberry_pi']=Stat(temperature=51.2);ob['system_stats']=Stat(sysload=.42);ex.s['power']=.31;ex.s['pressure_advance']=.04
-ui._menu_info();RE.run(1);go('Sensors');RE.run(1);snap('Sensors');assert any('raspberry pi' in l and '51' in l for l in ui.screen.lines) and any('31%' in l for l in ui.screen.lines),ui.screen.lines
-key(CL);assert top()=='info';go('Restart Klipper');RE.run(1);snap('Restart');assert log[-1]!='FIRMWARE_RESTART';go('back');assert top()=='info' and log[-1]!='FIRMWARE_RESTART'
-go('Restart Klipper','Restart now');RE.run(1);assert log[-1]=='FIRMWARE_RESTART'
+ui._menu_info();RE.run(1);go('sensors');RE.run(1);snap('Sensors');assert any('raspberry pi' in l and '51' in l for l in ui.screen.lines) and any('31%' in l for l in ui.screen.lines),ui.screen.lines
+key(CL);assert top()=='info';ui._menu_settings();go('restart');RE.run(1);snap('Restart');assert log[-1]!='FIRMWARE_RESTART';go('back');assert top()=='settings' and log[-1]!='FIRMWARE_RESTART'
+go('restart','Restart now');RE.run(1);assert log[-1]=='FIRMWARE_RESTART'
 ps.s['state']='printing';RE.run(2);ui._ask_restart();RE.run(1);assert top()=='message';key(CL);ui._menu_tune();RE.run(1);go('Pressure adv.');key('up');key(CL);assert log[-1]=='SET_PRESSURE_ADVANCE ADVANCE=0.039',log[-1]
-snap('Pressure advance');ps.s['state']='cancelled';RE.run(2);ui._menu_preheat();RE.run(1);go('fan');key('fast_down');key(CL);assert log[-1].startswith('M106 S'),log[-1];snap('Preheat, fan');ui.Goto_MainMenu();RE.run(1)
+snap('Pressure advance');ps.s['state']='cancelled';RE.run(2);ui._menu_heat();RE.run(1);go('fan');key('fast_down');key(CL);assert log[-1].startswith('M106 S'),log[-1];snap('Fan');ui.Goto_MainMenu();RE.run(1)
 # after the start the model stays in place and only loses its color, from the top
 def begin():
     ps.s.update(state='printing',filename=NAME,print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.,is_active=True)

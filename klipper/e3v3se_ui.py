@@ -30,59 +30,93 @@ IMAGES = {
     "i_skip": (0, 56), "i_speed": (0, 27), "i_spool": (0, 55),
     "i_stats": (0, 63), "i_stop": (0, 42), "i_tune": (0, 57),
     "i_unload": (0, 69), "i_x": (27, 105), "i_y": (27, 118), "i_z": (27, 117),
-    "i_zaxis": (0, 41), "l_back": (6, 120), "l_bed": (15, 42),
-    "l_cancel": (6, 136), "l_continue": (15, 55), "l_cool": (15, 132),
-    "l_done": (6, 133), "l_fan": (17, 45), "l_filament": (15, 66),
-    "l_flow": (17, 37), "l_graph": (15, 16), "l_home": (9, 55),
-    "l_info": (15, 44), "l_keep": (6, 38), "l_later": (15, 34),
-    "l_load": (15, 38), "l_me": (12, 148), "l_mesh": (15, 137),
-    "l_more": (12, 137), "l_motor": (9, 102), "l_mx": (12, 133),
-    "l_my": (15, 32), "l_mz": (17, 149), "l_nozzle": (12, 134),
-    "l_ok": (12, 132), "l_petg": (15, 102), "l_pla": (6, 137),
-    "l_savenow": (9, 24), "l_savez": (9, 31), "l_skip": (6, 148),
-    "l_speed": (9, 133), "l_spool": (9, 45), "l_start": (17, 55),
-    "l_stats": (15, 115), "l_stop": (17, 110), "l_system": (17, 46),
-    "l_tpu": (12, 31), "l_unload": (12, 23), "l_zoff": (9, 149),
-    "m_back": (6, 118), "m_bed": (6, 119), "m_cancel": (9, 38),
-    "m_continue": (15, 117), "m_cool": (6, 135), "m_done": (15, 135),
-    "m_fan": (15, 118), "m_filament": (9, 137), "m_flow": (15, 45),
-    "m_graph": (9, 36), "m_home": (9, 34), "m_info": (15, 43),
-    "m_keep": (9, 37), "m_later": (15, 136), "m_load": (6, 42),
-    "m_me": (6, 45), "m_mesh": (9, 35), "m_more": (9, 136),
-    "m_motor": (6, 102), "m_mx": (15, 119), "m_my": (17, 43),
-    "m_mz": (17, 44), "m_nozzle": (17, 99), "m_ok": (15, 148),
-    "m_petg": (6, 34), "m_pla": (15, 114), "m_savenow": (6, 24),
-    "m_savez": (6, 35), "m_skip": (6, 32), "m_speed": (15, 149),
-    "m_spool": (15, 133), "m_start": (17, 109), "m_stats": (9, 32),
-    "m_stop": (15, 23), "m_system": (6, 31), "m_tpu": (6, 132),
-    "m_unload": (6, 55), "m_zoff": (17, 42), "q_32_0": (17, 70),
-    "q_32_16": (6, 67), "q_32_24": (15, 70), "q_32_8": (12, 68),
-    "q_64_0": (9, 76), "q_64_0_8": (9, 68), "q_64_16": (6, 76),
-    "q_64_16_8": (9, 67), "q_64_24": (12, 77), "q_64_24_8": (17, 77),
-    "q_64_32": (12, 76), "q_64_32_8": (17, 83), "q_64_40": (6, 83),
-    "q_64_40_8": (12, 70), "q_64_48": (9, 77), "q_64_48_8": (12, 83),
-    "q_64_56": (9, 83), "q_64_56_8": (17, 76), "q_64_8": (12, 67),
-    "q_64_8_8": (15, 83), "r_again": (9, 69), "r_bed": (15, 76),
-    "r_home1": (15, 69), "r_home2": (15, 140), "r_mesh": (9, 140),
-    "r_paused": (6, 69), "r_print": (6, 140), "s_back": (0, 40),
-    "s_bed": (27, 107), "s_cool": (0, 103), "s_e": (0, 46), "s_fan": (0, 47),
-    "s_flow": (0, 29), "s_folder": (0, 14), "s_graph": (0, 59),
-    "s_home": (0, 32), "s_info": (0, 101), "s_load": (0, 68),
-    "s_macro": (0, 102), "s_mesh": (0, 61), "s_more": (0, 38),
-    "s_motor": (0, 105), "s_move": (0, 100), "s_nozzle": (27, 110),
-    "s_ok": (0, 48), "s_preheat": (0, 108), "s_print": (0, 107),
-    "s_save": (0, 62), "s_settings": (0, 12), "s_skip": (0, 54),
-    "s_speed": (0, 11), "s_spool": (0, 53), "s_stats": (0, 60),
-    "s_stop": (0, 37), "s_tune": (0, 104), "s_unload": (0, 67),
-    "s_x": (0, 72), "s_y": (27, 115), "s_z": (27, 116), "s_zaxis": (0, 36),
+    "i_zaxis": (0, 41), "l_axis": (9, 135), "l_back": (6, 120),
+    "l_bed": (15, 42), "l_cancel": (6, 136), "l_continue": (15, 55),
+    "l_cool": (15, 132), "l_done": (6, 133), "l_fan": (17, 45),
+    "l_filament": (15, 66), "l_flow": (17, 37), "l_graph": (15, 16),
+    "l_heat": (15, 46), "l_home": (9, 55), "l_info": (15, 44),
+    "l_keep": (6, 38), "l_later": (15, 34), "l_level": (15, 134),
+    "l_load": (15, 38), "l_macros": (15, 31), "l_me": (12, 148),
+    "l_mesh": (15, 137), "l_more": (12, 137), "l_motor": (9, 102),
+    "l_mx": (12, 133), "l_my": (15, 32), "l_mz": (17, 149),
+    "l_nozzle": (12, 134), "l_ok": (12, 132), "l_petg": (15, 102),
+    "l_pla": (6, 137), "l_purge": (15, 56), "l_restart": (15, 107),
+    "l_savenow": (9, 24), "l_savez": (9, 31), "l_sensors": (9, 132),
+    "l_skip": (6, 148), "l_speed": (9, 133), "l_spool": (9, 45),
+    "l_start": (17, 55), "l_stats": (15, 115), "l_stop": (17, 110),
+    "l_system": (17, 46), "l_tpu": (12, 31), "l_unload": (12, 23),
+    "l_zoff": (9, 149), "m_axis": (9, 148), "m_back": (6, 118),
+    "m_bed": (6, 119), "m_cancel": (9, 38), "m_continue": (15, 117),
+    "m_cool": (6, 135), "m_done": (15, 135), "m_fan": (15, 118),
+    "m_filament": (9, 137), "m_flow": (15, 45), "m_graph": (9, 36),
+    "m_heat": (17, 31), "m_home": (9, 34), "m_info": (15, 43),
+    "m_keep": (9, 37), "m_later": (15, 136), "m_level": (15, 113),
+    "m_load": (6, 42), "m_macros": (15, 19), "m_me": (6, 45),
+    "m_mesh": (9, 35), "m_more": (9, 136), "m_motor": (6, 102),
+    "m_mx": (15, 119), "m_my": (17, 43), "m_mz": (17, 44),
+    "m_nozzle": (17, 99), "m_ok": (15, 148), "m_petg": (6, 34),
+    "m_pla": (15, 114), "m_purge": (6, 117), "m_restart": (9, 19),
+    "m_savenow": (6, 24), "m_savez": (6, 35), "m_sensors": (15, 120),
+    "m_skip": (6, 32), "m_speed": (15, 149), "m_spool": (15, 133),
+    "m_start": (17, 109), "m_stats": (9, 32), "m_stop": (15, 23),
+    "m_system": (6, 31), "m_tpu": (6, 132), "m_unload": (6, 55),
+    "m_zoff": (17, 42), "name_control": (17, 152), "name_filament": (6, 84),
+    "name_info": (15, 141), "name_preheat": (15, 152),
+    "name_print": (12, 158), "name_settings": (6, 141),
+    "pick_control": (17, 158), "pick_filament": (15, 158),
+    "pick_info": (12, 71), "pick_preheat": (17, 71), "pick_print": (6, 158),
+    "pick_settings": (12, 141), "q_32_0": (17, 70), "q_32_16": (6, 67),
+    "q_32_24": (15, 70), "q_32_8": (12, 68), "q_64_0": (9, 76),
+    "q_64_0_8": (9, 68), "q_64_16": (6, 76), "q_64_16_8": (9, 67),
+    "q_64_24": (12, 77), "q_64_24_8": (17, 77), "q_64_32": (12, 76),
+    "q_64_32_8": (17, 83), "q_64_40": (6, 83), "q_64_40_8": (12, 70),
+    "q_64_48": (9, 77), "q_64_48_8": (12, 83), "q_64_56": (9, 83),
+    "q_64_56_8": (17, 76), "q_64_8": (12, 67), "q_64_8_8": (15, 83),
+    "r_again": (9, 69), "r_bed": (15, 76), "r_home1": (15, 69),
+    "r_home2": (15, 140), "r_mesh": (9, 140), "r_paused": (6, 69),
+    "r_print": (6, 140), "s_back": (0, 40), "s_bed": (27, 107),
+    "s_cool": (0, 103), "s_e": (0, 46), "s_fan": (0, 47), "s_flow": (0, 29),
+    "s_folder": (0, 14), "s_graph": (0, 59), "s_home": (0, 32),
+    "s_info": (0, 101), "s_load": (0, 68), "s_macro": (0, 102),
+    "s_mesh": (0, 61), "s_more": (0, 38), "s_motor": (0, 105),
+    "s_move": (0, 100), "s_nozzle": (27, 110), "s_ok": (0, 48),
+    "s_preheat": (0, 108), "s_print": (0, 107), "s_save": (0, 62),
+    "s_settings": (0, 12), "s_skip": (0, 54), "s_speed": (0, 11),
+    "s_spool": (0, 53), "s_stats": (0, 60), "s_stop": (0, 37),
+    "s_tune": (0, 104), "s_unload": (0, 67), "s_x": (0, 72), "s_y": (27, 115),
+    "s_z": (27, 116), "s_zaxis": (0, 36), "t_control": (12, 154),
     "t_done": (6, 1), "t_filament": (6, 17), "t_files": (17, 49),
-    "t_graph": (6, 89), "t_info": (17, 61), "t_macros": (15, 106),
-    "t_main": (12, 33), "t_mesh": (9, 80), "t_message": (12, 49),
-    "t_move": (17, 1), "t_paused": (15, 89), "t_preheat": (12, 80),
-    "t_printing": (17, 39), "t_probe": (6, 106), "t_save": (12, 1),
+    "t_graph": (6, 89), "t_heat": (9, 61), "t_info": (17, 61),
+    "t_macros": (15, 106), "t_main": (12, 33), "t_mesh": (9, 80),
+    "t_message": (12, 49), "t_move": (17, 1), "t_paused": (15, 89),
+    "t_preheat": (12, 80), "t_printing": (17, 39), "t_probe": (6, 106),
+    "t_restart": (15, 80), "t_save": (12, 1), "t_sensors": (12, 155),
     "t_settings": (6, 40), "t_skip": (9, 49), "t_spool": (9, 20),
     "t_start": (6, 85), "t_stats": (17, 20), "t_stop": (15, 138),
-    "t_system": (9, 154), "t_tune": (6, 27), "t_wait": (6, 26)}
+    "t_system": (9, 154), "t_tune": (6, 27), "t_wait": (6, 26),
+    "tile_control": (6, 71), "tile_filament": (17, 141),
+    "tile_info": (9, 141), "tile_preheat": (9, 71), "tile_print": (9, 158),
+    "tile_settings": (15, 71)}
+
+# Main screen: name, x and y of each tile
+TILES = {
+    "sideways": (
+        ("print", 6, 34),
+        ("preheat", 126, 34),
+        ("filament", 191, 34),
+        ("control", 256, 34),
+        ("settings", 126, 96),
+        ("info", 256, 96),
+    ),
+    "upright": (
+        ("print", 6, 36),
+        ("preheat", 162, 36),
+        ("filament", 162, 97),
+        ("control", 6, 158),
+        ("settings", 84, 158),
+        ("info", 162, 158),
+    ),
+}
 
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = {
@@ -176,6 +210,7 @@ ORANGE = rgb(255, 110, 16)
 GREY = rgb(150, 150, 150)
 PANEL = rgb(34, 34, 34)
 LINE = rgb(60, 60, 60)
+EMPTY = rgb(40, 40, 40)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
 BLUE = rgb(70, 160, 255)
@@ -202,7 +237,7 @@ LOADING_WAIT = .8
 REPLAY_TIME = 3.5
 SETTLE_TIME = 1.5
 GROW_TIME, DRAIN_TIME = .7, 1.2
-PAGES = 3
+PAGES = 4  # model, hundred tiles, graph, details
 CONTROLS_TIMEOUT = 15.
 INFO_TIME = 2.
 
@@ -1071,6 +1106,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     MESH_AT, MESH_AREA, MESH_SCALE_Y = (16, 53), (0, 53, 239, 196), 214
     PROBE_Y = (90, 130, 190)
     SAVER_Y = (100, 172, 184, 296)
+    LAYOUT, NAME_AT, HUNDRED_AT = "upright", (10, 224, 262), (40, 36)
 
     def __init__(self, config):
         super().__init__(config)
@@ -1347,11 +1383,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._image("t_" + s.title, 35, 5)
         else:
             self._text(35, 8, s.title)
-        self.lcd.draw_rectangle(1, ORANGE, 0, 31, self.W - 1, 32)
+        if s.kind != "home":
+            self.lcd.draw_rectangle(1, ORANGE, 0, 31, self.W - 1, 32)
 
     def _draw_footer(self, y):
         def frame():
-            self.lcd.draw_rectangle(1, LINE, 0, y, self.W - 1, y)
+            if self.screen.kind != "home":
+                self.lcd.draw_rectangle(1, LINE, 0, y, self.W - 1, y)
             for x, icon in zip(self.FOOTER_X, ("nozzle", "bed", "speed")):
                 self._image("i_" + icon, x, y + 5)
         self._put("footer", 1, frame)
@@ -1384,18 +1422,52 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._put(("tile", y, n), (on, label), draw)
 
     def _draw_home(self, s):
-        self._draw_tiles(46, "r_home1", ("print", "preheat", "move"), s.sel, 0)
-        self._draw_tiles(150, "r_home2", ("macros", "settings", "info"), s.sel, 3)
-        text = self._message_text() or (
-            "Heating" if self.pd.nozzleIsHeating() or self.pd.bedIsHeating()
-            else "Printer ready")
-        self._put("status", text, lambda: self._centered(256, text))
-        spool = ""
-        if self.spool:
-            spool = " ".join(t for t in (self.spool["material"], self.spool["name"])
-                             if t)[:20] + "  " + self._spool_left()
-        if spool or "spool" in self.drawn:
-            self._put("spool", spool, lambda: self._centered(273, spool, WHITE))
+        """Six stored tiles. A turn of the knob repaints two and the name."""
+        tiles = TILES[self.LAYOUT]
+        for n, (name, x, y) in enumerate(tiles):
+            kind = "pick_" if n == s.sel else "tile_"
+            self._put(("tile", n), kind, lambda k=kind + name, x=x, y=y:
+                      self._image(k, x, y))
+        name = tiles[s.sel][0]
+        x, y, note_y = self.NAME_AT
+        self._put("name", name, lambda: self._image("name_" + name, x, y))
+        note = ascii_text(self._home_note(name))[:self.COLS - 1].ljust(self.COLS - 1)
+        self._put("note", note, lambda: self._text(x, note_y, note, ORANGE))
+
+    def _home_note(self, name):
+        message = self._message_text()
+        if message:
+            return message
+        if name == "print":
+            busy = self.pd.nozzleIsHeating() or self.pd.bedIsHeating()
+            return "Heating" if busy else "Printer ready"
+        if name == "filament" and self.spool:
+            return " ".join(t for t in (self.spool["material"], self.spool["name"])
+                            if t)[:20] + "  " + self._spool_left()
+        return {"preheat": ", ".join(n.upper() for n, _ in self.presets),
+                "filament": "Load, unload, spool",
+                "control": "Move, heat, level", "settings": "Z offset, spool",
+                "info": "Graph, mesh, sensors"}[name]
+
+    def _draw_hundred(self, percent):
+        """A hundred tiles, one for each percent, filled from the bottom."""
+        old = self.drawn.get("hundred")
+        if old == percent:
+            return
+        self.drawn["hundred"] = percent
+        light = rgb(*[c + (255 - c) * 6 // 10 for c in self.accent])
+
+        def color(n, percent):
+            return ORANGE if n < percent else light if n == percent else EMPTY
+        left, top = self.HUNDRED_AT
+        rects = []
+        for n in range(100):
+            if old is None or color(n, old) != color(n, percent):
+                x, y = left + 16 * (n % 10), top + 16 * (9 - n // 10)
+                rects += [(color(n, percent), (x + 1, y, x + 12, y + 13)),
+                          (color(n, percent), (x, y + 1, x + 13, y + 12))]
+        self.lcd.art.extend(by_color(rects))
+        self.lcd.kick()
 
     def _message_text(self):
         if self.display_status is not None:
@@ -1780,15 +1852,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.drawn[("block", "ready")] = ready
         remain, ends = self._estimate(elapsed)
         if s.page == 1:
-            row = self._draw_plot()
+            self._draw_hundred(percent)
+            row = self._layer_row()
         elif s.page == 2:
+            row = self._draw_plot()
+        elif s.page == 3:
             row = self._draw_details(elapsed)
         else:
             row = self._draw_stage(s, self.pd.file_name, True)
         if ready:
             self._draw_percent(percent, "remaining", remain)
             message = self._message_text()
-            if s.page == 1:
+            if s.page == 2:
                 self._info_row(*row)
             elif message:
                 self._info_row(message, "", WHITE)
@@ -1973,6 +2048,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             value = value.rjust(11)
             self._put(("detail", n, "value"), value,
                       lambda y=y, t=value: self._text(self.VALUE_X, y, t))
+        return self._layer_row()
+
+    def _layer_row(self):
         movie = self._movie(self.pd.file_name)
         if not movie:
             return "", ""
@@ -2435,13 +2513,28 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         for name, temps in self.presets:
             rows.append(Row("preheat", name, note="%d/%d" % tuple(temps),
                             action=lambda t=temps: self._preheat(t)))
-        rows += [Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
-                 Row("bed", "bed", value=self._temp_value("bed")),
-                 Row("fan", "fan", value=self._fan_value()),
-                 Row("cool", "cool", action=self._cooldown),
-                 Row("load", "filament", more=True, action=lambda: (
-                     self._menu_filament(self._menu_preheat)))]
+        rows.append(Row("cool", "cool", action=self._cooldown))
         self.show(Screen("menu", "preheat", "preheat", rows))
+
+    def _menu_control(self, sel=0):
+        screen = Screen("menu", "control", "move", [
+            self._back(3),
+            Row("move", "axis", more=True, action=self._menu_move),
+            Row("nozzle", "heat", more=True, action=self._menu_heat),
+            Row("home", "home", action=self._home_axes),
+            Row("mesh", "level", action=self._measure_bed),
+            Row("motor", "motor", action=lambda: self._run("M84")),
+            Row("macro", "macros", more=True, action=self._menu_macros)])
+        screen.sel = sel
+        self.show(screen)
+
+    def _menu_heat(self):
+        self.show(Screen("menu", "heat", "nozzle", [
+            Row("back", "back", action=lambda: self._menu_control(2)),
+            Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
+            Row("bed", "bed", value=self._temp_value("bed")),
+            Row("fan", "fan", value=self._fan_value()),
+            Row("cool", "cool", action=self._cooldown)]))
 
     def _fan_value(self):
         return Value(lambda: round(self._status("fan").get("speed", 0) * 100),
@@ -2486,7 +2579,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                   "RESTORE_GCODE_STATE NAME=_e3v3se_ui" % v)
 
     def _menu_move(self):
-        rows = [self._back(2), Row("home", "home", action=self._home_axes)]
+        rows = [Row("back", "back", action=lambda: self._menu_control(1)),
+                Row("home", "home", action=self._home_axes)]
         for axis, icon in (("x", "x"), ("y", "y"), ("z", "zaxis")):
             rows.append(Row(icon, "m" + axis, value=self._axis_value(axis)))
         rows += [Row("e", "me", value=Value(lambda: 0, self._extrude, 1, 5,
@@ -2495,7 +2589,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.show(Screen("menu", "move", "move", rows))
 
     def _menu_macros(self):
-        rows = [self._back(3)]
+        rows = [Row("back", "back", action=lambda: self._menu_control(6))]
         for macro in self.custom_macros:
             rows.append(Row("macro", text=macro["label"],
                             action=lambda m=macro: self._run(m["gcode"])))
@@ -2508,15 +2602,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_settings(self):
         self.show(Screen("menu", "settings", "settings", [
             self._back(4),
-            Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
-            Row("bed", "bed", value=self._temp_value("bed")),
             Row("z", "zoff", value=self._z_value()),
-            Row("home", "home", action=self._home_axes),
-            Row("motor", "motor", action=lambda: self._run("M84")),
-            Row("cool", "cool", action=self._cooldown),
-            Row("info", "info", action=self._menu_info, more=True),
             Row("save", "savez", action=self._save_z),
-            Row("spool", "spool", action=self._menu_spools, more=True)]))
+            Row("spool", "spool", more=True,
+                action=lambda: self._menu_spools(self._menu_settings)),
+            Row("stop", "restart", more=True, action=self._ask_restart)]))
 
     def _menu_info(self):
         self.show(Screen("menu", "info", "info", [
@@ -2524,10 +2614,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("graph", "graph", more=True, action=self._show_graph),
             Row("mesh", "mesh", more=True, action=self._show_mesh),
             Row("stats", "stats", more=True, action=self._show_stats),
-            Row("nozzle", text="Sensors", more=True, action=self._show_sensors),
-            Row("info", "system", more=True, action=self._show_system),
-            Row("stop", text="Restart Klipper", more=True,
-                action=self._ask_restart)]))
+            Row("nozzle", "sensors", more=True, action=self._show_sensors),
+            Row("info", "system", more=True, action=self._show_system)]))
 
     def _show_sensors(self):
         """Live values, also those of [temperature_sensor] sections."""
@@ -2547,7 +2635,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if load is not None:
                 lines.append("%-14s%6.2f" % ("Pi load", load))
             screen.lines = lines[:7 if self.H > 240 else 5]
-        screen = Screen("menu", "Sensors", "nozzle", [
+        screen = Screen("menu", "sensors", "nozzle", [
             Row("back", "back", action=self._menu_info)], first_row=7)
         screen.tick = tick
         tick()
@@ -2561,8 +2649,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def restart():
             self.show(Screen("menu", "wait", "info", lines=["Restarting..."]))
             self._run("FIRMWARE_RESTART")
-        self.show(Screen("menu", "Restart", "stop", [
-            Row("back", "back", action=self._menu_info),
+        self.show(Screen("menu", "restart", "stop", [
+            Row("back", "back", action=self._menu_settings),
             Row("stop", text="Restart now", action=restart)],
             ["Restart Klipper?", "", "Changes that are not saved,",
              "like the Z offset, are lost."], first_row=6))
@@ -2632,12 +2720,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     # ---- filament ----
 
-    def _menu_filament(self, back):
+    def _menu_filament(self, back=None):
+        back = back or (lambda: self._home_at(2))
         self.show(Screen("menu", "filament", "load", [
             Row("back", "back", action=back),
             Row("load", "load", action=lambda: self._filament_heat("load", back)),
             Row("unload", "unload",
-                action=lambda: self._filament_heat("unload", back))]))
+                action=lambda: self._filament_heat("unload", back)),
+            Row("nozzle", "purge", note="10mm", action=lambda: self._extrude(10)),
+            Row("spool", "spool", more=True, action=lambda: self._menu_spools(
+                lambda: self._menu_filament(back)))]))
 
     def _filament_heat(self, mode, back, temp=None):
         def again():
@@ -2727,9 +2819,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     # ---- spools ----
 
-    def _menu_spools(self):
+    def _menu_spools(self, back):
         screen = Screen("menu", "spool", "spool", [
-            Row("back", "back", action=self._menu_settings)], ["Loading spools..."],
+            Row("back", "back", action=back)], ["Loading spools..."],
             first_row=7)
         self.show(screen)
 
@@ -2738,7 +2830,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.spool_due = 0.
                 self.spool = None
                 self._poll_spool()
-                self._menu_settings()
+                back()
             self._background(lambda: self._fetch(
                 "/server/spoolman/spool_id", {"spool_id": spool_id}), done)
 
@@ -2751,7 +2843,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 return
             active = self.spool["id"] if self.spool else None
             spools.sort(key=lambda s: (s["id"] != active, -s["id"]))
-            rows = [Row("back", "back", action=self._menu_settings)]
+            rows = [Row("back", "back", action=back)]
             for spool in spools:
                 filament = spool.get("filament") or {}
                 name = " ".join(t for t in (filament.get("material"),
@@ -2914,28 +3006,28 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def factor(name, command):
             return Value(lambda: round(self._status("gcode_move")[name] * 100),
                          lambda v: self._run(command % v), 1, 10, 10, 300, "%d%%")
-        rows = [
-            Row("back", "back", action=self._controls),
+        rows = [Row("back", "back", action=self._controls)]
+        if self.pd.status == "paused":
+            rows.append(Row("load", "filament", more=True, action=lambda: (
+                self._menu_filament(self._menu_tune))))
+        if len(self._parts()) > 1:
+            rows.append(Row("skip", "skip", more=True, action=self._menu_skip))
+        rows += [
             Row("speed", "speed", value=factor("speed_factor", "M220 S%d")),
-            Row("flow", "flow", value=factor("extrude_factor", "M221 S%d")),
             Row("nozzle", "nozzle", value=self._temp_value("nozzle")),
             Row("bed", "bed", value=self._temp_value("bed")),
             Row("fan", "fan", value=self._fan_value()),
             Row("z", "zoff", value=self._z_value()),
-            Row("save", "savez", action=self._save_z)]
+            Row("save", "savez", action=self._save_z),
+            Row("flow", "flow", value=factor("extrude_factor", "M221 S%d"))]
         if "pressure_advance" in self._status("extruder"):
             rows.append(Row("e", text="Pressure adv.", value=Value(
                 lambda: self._status("extruder")["pressure_advance"],
                 lambda v: self._run("SET_PRESSURE_ADVANCE ADVANCE=%.3f" % v),
                 .001, .01, 0., 1., "%.3f")))
-        if self.pd.status == "paused":
-            rows.append(Row("load", "filament", more=True, action=lambda: (
-                self._menu_filament(self._menu_tune))))
         if self.movie[1] and self.movie[0] == self.pd.file_name:
             rows.append(Row("print", text="Pause at a layer", more=True,
                             action=self._pick_layer))
-        if len(self._parts()) > 1:
-            rows.append(Row("skip", "skip", more=True, action=self._menu_skip))
         self.show(Screen("menu", "tune", "tune", rows))
 
     def _menu_files(self, subdir=""):
@@ -3259,8 +3351,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _click(self):
         s = self.screen
         if s.kind == "home":
-            (self._menu_files, self._menu_preheat, self._menu_move,
-             self._menu_macros, self._menu_settings, self._menu_info)[s.sel]()
+            (self._menu_files, self._menu_preheat, self._menu_filament,
+             self._menu_control, self._menu_settings, self._menu_info)[s.sel]()
         elif s.kind == "view":
             self._switch("print")
         elif s.kind == "done":
@@ -3423,6 +3515,7 @@ class WideUI(E3v3seUI):
     PROBE_Y = (60, 92, 132)
     SAVER_Y = (56, 134, 150, 210)
     COLUMN, PERCENT_X = 112, 226
+    LAYOUT, NAME_AT, HUNDRED_AT = "sideways", (8, 156, 190), (8, 38)
 
     def _is_full(self, s):
         return s.kind in STAGES and not s.page
@@ -3529,16 +3622,7 @@ class WideUI(E3v3seUI):
 
     # ---- screens ----
 
-    def _draw_home(self, s):
-        self._draw_tiles(36, "r_home1", ("print", "preheat", "move"), s.sel, 0)
-        self._draw_tiles(122, "r_home2", ("macros", "settings", "info"), s.sel, 3)
-        text = self._message_text()
-        if not text and (self.pd.nozzleIsHeating() or self.pd.bedIsHeating()):
-            text = "Heating"
-        if not text and self.spool:
-            text = " ".join((self.spool["material"][:4], self._spool_left()))
-        text = ascii_text(text or "")[:10].rjust(10)
-        self._put("status", text, lambda: self._text(182, 8, text, GREY))
+
 
     def _draw_view(self, s):
         percent, elapsed = self._job()
@@ -3554,9 +3638,17 @@ class WideUI(E3v3seUI):
             shown = self.start.percent if self.start is not None else 0
         path = self.pd.file_name
         if s.page == 1:
+            self._draw_hundred(shown)
+            self._big_percent(shown, 218, 52)
+            if ready:
+                self._put(("block", "caption"), 1,
+                          lambda: self._image("g_remaining", 224, 116))
+                self._digits(222, 138, self._estimate(elapsed)[0].replace(
+                    " ", "")[:7].ljust(7))
+        elif s.page == 2:
             self._draw_plot()
             self._legend()
-        elif s.page == 2:
+        elif s.page == 3:
             self._draw_details(elapsed)
         else:
             row = self._draw_stage(s, path, True)
@@ -3568,10 +3660,10 @@ class WideUI(E3v3seUI):
                 self._big_percent(shown, self.PERCENT_X, 188)
         self._draw_bar(shown, path if ready else None,
                        (0, 232, 319, 239) if s.page else None)
-        x, y = 292, 214 if s.page else 232
+        x, y = 287, 214 if s.page else 232
         self._put(("block", "dots"), s.page, lambda: [
             self.lcd.draw_rectangle(1, ORANGE if n == s.page else LINE,
-                                    x + 9 * n, y, x + 9 * n + 4, y + 4)
+                                    x + 8 * n, y, x + 8 * n + 4, y + 4)
             for n in range(PAGES)])
 
     def _view_block(self, elapsed, row, percent):

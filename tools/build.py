@@ -34,7 +34,12 @@ def module():
         clock += '    "%s": (%d,\n' % (char, width)
         clock += "\n".join('        "%s"' % p for p in textwrap.wrap(data, 64))
         clock += "),\n"
-    source = source.replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
+    with open(ROOT + "/src/tiles.json") as f:
+        tiles = json.load(f)
+    places = "{\n" + "".join('    "%s": (\n%s    ),\n' % (layout, "".join(
+        '        ("%s", %d, %d),\n' % (name, x, y)
+        for name, (x, y, w, h) in tiles[layout].items())) for layout in tiles) + "}"
+    source = source.replace("@@TILES@@", places).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
     with open(ROOT + "/klipper/e3v3se_ui.py", "w") as f:
         f.write(source)
 
@@ -51,7 +56,10 @@ def firmware(stock, theme, layout):
         subprocess.run([sys.executable, ROOT + "/tools/turn_display.py", stock,
                         folder + "/turned.tft"], check=True)
         stock = folder + "/turned.tft"
-    env = dict(os.environ, STOCK_TFT=stock, THEME=theme, LAYOUT=layout)
+    subprocess.run([sys.executable, ROOT + "/tools/shape_slots.py", stock,
+                    folder + "/shaped.tft", layout], check=True)
+    plain, stock = stock, folder + "/shaped.tft"
+    env = dict(os.environ, PLAIN_TFT=plain, STOCK_TFT=stock, THEME=theme, LAYOUT=layout)
     subprocess.run([sys.executable, ROOT + "/tools/make_images.py", images],
                    env=env, check=True)
     subprocess.run([sys.executable, tools + "/build_firmware.py", "-f", stock,

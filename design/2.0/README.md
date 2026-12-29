@@ -1,8 +1,9 @@
 # Tile UI 2.0: design
 
-Pictures only. Nothing here is programmed yet, and the firmware is unchanged.
+The main screen became the tiles that `src/tiles.json` describes. The pictures below are
+ideas from before that; the menus and pop-ups are still to be built.
 
-## Main screen (decided)
+## Main screen (earlier idea)
 
 Print is the big tile and shows the last model, the other five items are beside or below it.
 
