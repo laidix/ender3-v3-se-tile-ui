@@ -67,8 +67,9 @@ has to run Creality's display firmware 1.0.6, which the fork is made for.
 
 ## 1. Display firmware
 
-1. Download [tile-ui-display.html](display/tile-ui-display.html) ("Download raw file")
-   and open it in your browser.
+1. Open the
+   **[display file page](https://laidix.github.io/ender3-v3-se-tile-ui/display/tile-ui-display.html)**.
+   It also works offline: download [tile-ui-display.html](display/tile-ui-display.html).
 2. Choose the color and the position of the display, select your stock file and click
    **Make tjc.tft**. The page checks both files. Nothing is uploaded.
 3. Put `tjc.tft` into a folder `TJC_SET` on a FAT32 microSD card (4096 byte clusters).
