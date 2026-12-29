@@ -148,7 +148,8 @@ CHOICES = (
                               (180, "3 min"))),
     ("dim", "Dim after", ((60, "1 min"), (300, "5 min"), (900, "15 min"),
                           (0, "Never"))),
-    ("clock", "Idle clock", ((True, "On"), (False, "Off"))))
+    ("clock", "Idle clock", ((True, "On"), (False, "Off"))),
+    ("moves", "Animations", ((True, "On"), (False, "Off"))))
 MATERIALS = (("pla", (200, 60)), ("petg", (230, 80)), ("abs", (240, 90)),
              ("asa", (250, 95)), ("tpu", (220, 50)))
 
@@ -735,6 +736,7 @@ class Screen:
         self.scrub = None
         self.page = 0
         self.facts = self.part = self.previous = None
+        self.shown = None  # how far the bar is drawn, on its way to `part`
 
 
 class PauseGate:
@@ -1056,14 +1058,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.presets.append((name.replace("_", " "), config.getintlist(
                     option, count=2)))
         self.settings = {"sort": "time", "close": 0, "dim": self.dim_after,
-                         "clock": self.screensaver}
+                         "clock": self.screensaver,
+                         "moves": config.getboolean("animations", True)}
         self.changed = {}
         self._read_settings()
         self.probing = False
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
-        config.getboolean("animations", True)  # an option of version 1.0
         self.screen = Screen("home", "main", "home")
         self.last_input = 0.
         self.drawn = {}
@@ -1477,7 +1479,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._label(("line", n), x, y + 23 * n, width, "", "text", GREY)
         if s.part is not None:
             y += 23 * max(len(rows), 3 if self.W == 240 else 2) + 14  # the same place in every step
-            size = int(width * max(.03, min(1., s.part)))
+            if s.shown is None or not self.settings["moves"]:
+                s.shown = s.part
+            elif s.shown != s.part:
+                s.shown += (s.part - s.shown) * .3
+                if abs(s.part - s.shown) * width < 1.5:
+                    s.shown = s.part
+                else:
+                    self._again(.05)
+            size = int(width * max(.03, min(1., s.shown)))
             self._put("part", size, lambda: (
                 self._fill(PANEL, [(x + size, y, x + width - 1, y + 7)]
                            if size < width else []),
@@ -1513,11 +1523,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     self._fill(BLACK, [(6, y, self.W - 7, y + 31)])
         # Only the frame moves with the knob, it does not touch any text
         frame = None if s.edit is not None else ROW_Y + ROW_H * (s.sel - s.top)
+        frame = frame and (frame, frame)
         old = self.drawn.get("frame")
         if old != frame:
-            for color, y in ((BLACK, old), (ORANGE, frame)):
-                if y is not None:
-                    self._fill(color, self._frame(y))
+            if self.settings["moves"] and old and frame and old[0] == old[1]:
+                # First it stretches to the new row, then the other end follows.
+                # Its edges stop only between rows, so no text is touched
+                frame = min(old[0], frame[0]), max(old[0], frame[0])
+                self._again(.05)
+            for color, rows in ((BLACK, old), (ORANGE, frame)):
+                if rows:
+                    self._fill(color, self._frame(*rows))
             self.drawn["frame"] = frame
         for slot in range(visible):
             index = s.top + slot
@@ -1551,13 +1567,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return row.note() if callable(row.note) else row.note
         return MORE if row.more else ""
 
-    def _frame(self, y):
-        """The parts of a frame with round corners around the row at y."""
-        a, b = 6, self.W - 7
+    def _frame(self, y, last):
+        """The parts of a frame with round corners around the rows from y to last."""
+        a, b, end = 6, self.W - 7, last + 31
         return [(a + 3, y, b - 3, y), (a + 1, y + 1, b - 1, y + 1),
-                (a + 1, y + 2, b - 1, y + 2), (a, y + 3, a + 2, y + 28),
-                (b - 2, y + 3, b, y + 28), (a + 1, y + 29, b - 1, y + 29),
-                (a + 1, y + 30, b - 1, y + 30), (a + 3, y + 31, b - 3, y + 31)]
+                (a + 1, y + 2, b - 1, y + 2), (a, y + 3, a + 2, end - 3),
+                (b - 2, y + 3, b, end - 3), (a + 1, end - 2, b - 1, end - 2),
+                (a + 1, end - 1, b - 1, end - 1), (a + 3, end, b - 3, end)]
 
     def _draw_row(self, slot, y, index, row, on, editing, value):
         text = self._row_text(row)

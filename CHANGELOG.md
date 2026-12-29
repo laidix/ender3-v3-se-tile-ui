@@ -18,12 +18,13 @@ Needs the display file of this version. Nothing here is released yet.
 - Long lists turn a page at the edge instead of moving all rows with every step
 - The module waits for the display to finish drawing. Turning the knob fast in a list
   could fill its memory, and the screen showed garbage
-- `animations` has no effect any more
+- Small animations: the frame stretches to the next row and bars grow smoothly. Texts and
+  the model never move, the display is too slow for that
 - Change filament: heat, unload, swap and load on one screen, with one progress bar
 - Calibration menu: bed leveling, Z offset with a sheet of paper, fan test, tuning of both heaters
 - A question before the print if the spool in Spoolman is another material than the file is for
 - ABS and ASA in Preheat, and materials of your own
-- Settings for the screen: order of the files, when menus close and the screen dims, idle clock
+- Settings for the screen: order of the files, when menus close and the screen dims, idle clock, animations
 - Purge in the Filament menu
 
 ## 1.0.1

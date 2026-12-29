@@ -52,7 +52,6 @@ Upright: `files-upright.png`.
 ## Still to do
 
 - Test on the printer
-- More animations, last
 
 ## Ideas
 

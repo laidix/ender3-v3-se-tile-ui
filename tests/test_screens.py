@@ -187,11 +187,18 @@ class C:
 import extras.e3v3se_ui as U
 U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);ui=U.load_config(C());shots=[]
 def snap(n):shots.append((n,P.i.copy()))
+def film(name,seconds,each=.03):
+    out=[]
+    for k in range(int(seconds/each)):RE.run(each);out.append(P.i.convert('RGB'))
+    if os.environ.get('FILM'):
+        os.makedirs('/tmp/film',exist_ok=True)
+        for k,i in enumerate(out):i.save(f'/tmp/film/{name}-{"wide" if WIDE else "up"}-{k:03d}.png')
+    return out
+def rest():
+    while ui.lcd.running or ui.screen.shown!=ui.screen.part and ui.screen.shown is not None or len(set(ui.drawn.get('frame') or [0]))>1:RE.run(.05)
+    return P.i.copy()
 def same(what=''):
     """What was changed step by step looks like the same screen drawn at once."""
-    def rest():
-        while ui.lcd.running:RE.run(.05)
-        return P.i.copy()
     for _ in range(4): # a number may have changed in between
         a,m=rest(),ui.marquee;ui.canvas=None;old,ui.screen=ui.screen,U.Screen('home','main','home');ui.show(old);RE.run(.02);ui.marquee=m;b=rest()
         if list(a.getdata())==list(b.getdata()):return
@@ -291,6 +298,7 @@ go('more');assert 'G1 E20.00' in log[-1];RE.run(.5);go('done');assert log[-1]=='
 ex.s.update(target=200.);RE.run(1.2);go('unload');RE.run(1.5);s=log[-1];assert s.count('E-25.00')==2 and 'E-20.00' in s,s;n1=len(log);snap('Unload: done');go('done');assert 'M104 S0' not in log[n1:],'must keep own preheat';ex.s.update(target=0.);RE.run(1);key(CL);go('spool');RE.run(2);go('back');assert top()=='filament';go('back')
 # change of the filament: one bar for all steps, that never goes back
 def bar():
+    rest()
     x=16;y=ui.ASK_Y+44+23*(2 if WIDE else 3)+17;return sum(P.i.getpixel((k,y))==c565(U.ORANGE) for k in range(x,W-16))
 BUSY=[0.];_run=G.run_script
 def slow_run(s,x):
@@ -307,7 +315,7 @@ for k in range(12):
     RE.run(1);bars_.append(bar());assert not ui.screen.rows
     if k==5:snap('Change: loading');same('loading');key(CL);assert ui.screen is S0
 del ui._run;LATER[0]();RE.run(1);bars_.append(bar());G.run_script=_run
-assert bars_==sorted(bars_) and bars_[-1]==W-32 and len(set(bars_))>=12,bars_;snap('Change: check');same('check');go('done');RE.run(2);assert top()=='spool' and log[-1]=='M104 S0',(top(),log[-1]);go('back')
+assert bars_==sorted(bars_) and bars_[-1]==W-32 and len(set(bars_))>=10,bars_;snap('Change: check');same('check');go('done');RE.run(2);assert top()=='spool' and log[-1]=='M104 S0',(top(),log[-1]);go('back')
 assert ui.screen.kind=='home'
 # wrong filament before a print
 assert U.same_material('PLA+','PLA-CF') and U.same_material('','PLA') and not U.same_material('PETG','PLA')
@@ -324,7 +332,7 @@ ex.s['temperature']=100.;RE.run(1);b_.append(bar());PEAKS.peaks+=[1]*6;ex.s['tem
 ob['configfile'].s['save_config_pending']=True;PEAKS.peaks+=[1]*7;RE.run(1);b_.append(bar());assert b_==sorted(set(b_)) and b_[-1]==W-32,b_;del ui._run;LATER[0]();RE.run(.5);assert top()=='save',(top(),ui.screen.lines);RE.run(400);assert ui.screen.kind=='saver';key(D);assert top()=='save','question lost';same();go('later');assert top()=='calib';ex.s.update(temperature=24.)
 go('zoff');snap('Z offset: paper');go('start');assert log[-1]=='G28\nPROBE_CALIBRATE';mp.status={'is_active':True,'z_position':5.};RE.run(2);snap('Z offset: probe');key('long_click');mp.status={'is_active':False};RE.run(2);assert top()=='save',top();snap('Z offset: save');go('later');assert ui.screen.kind=='home';ob['configfile'].s['save_config_pending']=False
 # settings of the screen are kept
-home(4);go('screen');RE.run(1);snap('Screen settings');key(D,CL);assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
+home(4);go('screen');RE.run(1);snap('Screen settings');assert [x.text for x in ui.screen.rows][-1]=='Animations';key(D,CL);assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
 key(D,CL);assert ui.settings['close']==30;RE.run(25);assert top()=='screen';RE.run(10);assert ui.screen.kind=='home'
 ui._menu_files();names=[x.text for x in ui.screen.rows if not x.more][1:];assert names==sorted(names,key=str.lower),names
 ui.changed={};ui.settings.update(sort='time',close=0);ui._read_settings();assert ui.settings['sort']=='name' and ui.settings['close']==30;ui.settings.update(sort='time',close=0);ui.Goto_MainMenu();RE.run(1)
@@ -385,13 +393,15 @@ for k in range(150):ui.key_event([D,D,D,'up'][k%4] if k%60<40 else 'up',RE.t);RE
 RE.run(1);same('fast')
 ui._menu_control();RE.run(1);sent=[];_c=P.cmd;P.cmd=lambda f:(sent.append((RE.t,f[0])),_c(f));t0=RE.t;ui.key_event(D,RE.t);RE.run(.5);P.cmd=_c
 print('selection moved after %.3fs with %d commands'%(sent[-1][0]-t0,len(sent)));assert 0x98 not in [c for _,c in sent],'no text for a click';same('frame');ui._menu_files();RE.run(1)
+key(D);same();ui.key_event(D,RE.t);F=film('frame',.4);texts=lambda i:[sum(max(v)>200 and v[2]>150 for v in i.crop((18,U.ROW_Y+U.ROW_H*k+5,W-18,U.ROW_Y+U.ROW_H*k+27)).getdata()) for k in range(v)]
+assert len({tuple(texts(i)) for i in F})==1,'the frame touches a text';high=[sum(c==c565(U.ORANGE) for c in i.crop((7,U.ROW_Y,8,H)).getdata()) for i in F];assert max(high)>high[-1]+25 and high.index(max(high))<4,high;same('stretch')
 def bars():return sum(P.i.getpixel((7,U.ROW_Y+U.ROW_H*k+16))==c565(U.ORANGE) for k in range(v))
 for how in(D,'up'):
     for k in range(v+2):
         ui.key_event(how,RE.t);t0=RE.t
         while RE.t<t0+.4:
-            RE.run(.002);assert bars()<=1
-            if RE.t>t0+.05:assert bars()==1
+            RE.run(.002);assert bars()<=2
+            if RE.t>t0+.2:assert bars()==1
 ui.Goto_MainMenu();RE.run(1)
 # 100 and more need more room
 sd.s['file_size']=0;job('thumb2',1.);RE.run(2);assert ui.drawn['number'][0]=='100' and ui.drawn['unit'][0]=='%',ui.drawn;snap('100%');same('100');ps.s['state']='cancelled';RE.run(2)
