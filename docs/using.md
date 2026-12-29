@@ -39,6 +39,15 @@ print is paused.
 - Planned pauses need a `PAUSE` macro. They are forgotten when the
   print ends or Klipper restarts.
 
+*Pressure adv.* in Tune applies until the next restart of Klipper, put the value into
+`printer.cfg` to keep it.
+
+## Info
+
+*Sensors* shows the temperatures, how hard the heaters work and every
+`[temperature_sensor]` of your `printer.cfg`. *Restart Klipper* asks first and is
+blocked during a print.
+
 ## Colors of the model
 
 | Color | Meaning |

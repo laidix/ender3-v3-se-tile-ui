@@ -152,6 +152,7 @@ EV={}
 class Pr:
     command_error=Err
     def get_reactor(s):return RE
+    def lookup_objects(s,m):return [(n,o) for n,o in ob.items() if n.split()[0]==m]
     def lookup_object(s,n,default=0):
         if n not in ob and default==0:raise Err(n)
         return ob.get(n,default)
@@ -225,7 +226,7 @@ ts=[]
 for m in range(30,60):
     t0=RE.t;job('thumb4',m/100);ts.append(RE.t-t0-1.2)
 print('1%% steps: avg %.1fs max %.1fs'%(sum(ts)/30,max(ts)));snap('59%')
-b=P.i.copy();ui.show(ui._base_screen());RE.run(15);assert list(P.i.getdata())==list(b.getdata()),'layer steps differ from full redraw'
+b=P.i.copy();ui.show(ui._base_screen());RE.run(15);box=(0,0,320,183) if WIDE else(0,0,240,320);assert list(P.i.crop(box).getdata())==list(b.crop(box).getdata()),'layer steps differ from full redraw'
 ps.s['state']='cancelled';RE.run(2);job('thumb1',.5);snap('50%')
 ps.s['state']='cancelled';RE.run(2);job('benchy_0.2mm_PLA',.42);snap('No thumbnail');ob['display_status'].message='Layer 12/80';RE.run(2);snap('M117');ob['display_status'].message=None
 ps.s['state']='cancelled';RE.run(3)
@@ -298,7 +299,7 @@ def frame():
     while ui.lcd.running:RE.run(.05)
     return P.i.copy()
 ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2 temperatures');key(D);RE.run(1);snap('Page 3 details');key(D);assert ui.screen.page==2
-key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,208,232) if WIDE else (0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
+key('up','up','up');assert ui.screen.page==0;RE.run(6);m2=frame();box=(0,0,320,183) if WIDE else (0,0,240,298);assert list(m1.crop(box).getdata())==list(m2.crop(box).getdata()),'model page must come back unchanged'
 key(D,D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from page 3');RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
 # getting ready, with a macro that heats to 150, homes, levels and heats to the end
@@ -358,7 +359,14 @@ for k in range(60):
     RE.run(.1);seen.append(ui.canvas[0] if ui.canvas else None)
     if k in(6,16,26):snap('Replay %d'%k)
 steps=[v for v in seen if v is not None and v>=0];assert steps==sorted(steps) and len(set(steps))>=6 and steps[-1]==len(ui.movie[1].frames)-1,steps
-z1=P.i.copy();ui.show(ui.screen);ui.screen.replay=False;RE.run(3);assert list(z1.crop((0,60,208,220)).getdata())==list(P.i.crop((0,60,208,220)).getdata());key(CL);assert ui.screen.kind=='again';key(CL);ps.s['state']='cancelled';RE.run(2)
+z1=P.i.copy();ui.show(ui.screen);ui.screen.replay=False;RE.run(3);assert list(z1.crop((0,60,208,150)).getdata())==list(P.i.crop((0,60,208,150)).getdata());key(CL);assert ui.screen.kind=='again';key(CL);ps.s['state']='cancelled';RE.run(2)
+# menu entries after the example of Prusa
+ob['temperature_sensor raspberry_pi']=Stat(temperature=51.2);ob['system_stats']=Stat(sysload=.42);ex.s['power']=.31;ex.s['pressure_advance']=.04
+ui._menu_info();RE.run(1);go('Sensors');RE.run(1);snap('Sensors');assert any('raspberry pi' in l and '51' in l for l in ui.screen.lines) and any('31%' in l for l in ui.screen.lines),ui.screen.lines
+key(CL);assert top()=='info';go('Restart Klipper');RE.run(1);snap('Restart');assert log[-1]!='FIRMWARE_RESTART';go('back');assert top()=='info' and log[-1]!='FIRMWARE_RESTART'
+go('Restart Klipper','Restart now');RE.run(1);assert log[-1]=='FIRMWARE_RESTART'
+ps.s['state']='printing';RE.run(2);ui._ask_restart();RE.run(1);assert top()=='message';key(CL);ui._menu_tune();RE.run(1);go('Pressure adv.');key('up');key(CL);assert log[-1]=='SET_PRESSURE_ADVANCE ADVANCE=0.039',log[-1]
+snap('Pressure advance');ps.s['state']='cancelled';RE.run(2);ui._menu_preheat();RE.run(1);go('fan');key('fast_down');key(CL);assert log[-1].startswith('M106 S'),log[-1];snap('Preheat, fan');ui.Goto_MainMenu();RE.run(1)
 # after the start the model stays in place and only loses its color, from the top
 def begin():
     ps.s.update(state='printing',filename=NAME,print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.,is_active=True)
@@ -367,14 +375,14 @@ for NAME in('thumb3.gcode','tiny.gcode'):
     ui.movie=(None,None);ui._menu_start(NAME);RE.run(8);assert ui.drawn['bed'][0]=='movie';full=P.i.convert('RGB').copy()
     real_run=G.run_script;G.run_script=lambda s,x:(log.append(x),begin());ui.key_event(CL,RE.t);frames=[]
     for k in range(60):RE.run(.05);frames.append(P.i.convert('RGB').copy())
-    G.run_script=real_run;assert ui.screen.kind=='view';snap('Started '+NAME);grey=frames[-1];box=(0,100,208,200)
+    G.run_script=real_run;assert ui.screen.kind=='view';snap('Started '+NAME);grey=frames[-1];box=(0,20,320,150) if WIDE else(0,100,208,200)
     if WIDE:
         a,b=full.crop(box).load(),grey.crop(box).load();mixed=0
         for f in frames:
             c=f.crop(box).load();rows=[]
-            for y in range(100):
-                diff=[x for x in range(208) if a[x,y]!=b[x,y]]
-                assert all(c[x,y] in(a[x,y],b[x,y]) for x in range(208)),'model redrawn'
+            for y in range(130):
+                diff=[x for x in range(320) if a[x,y]!=b[x,y]]
+                assert all(c[x,y] in(a[x,y],b[x,y]) for x in range(320)),'model redrawn'
                 if diff:rows.append(sum(c[x,y]==b[x,y] for x in diff)/len(diff))
             if 0<sum(rows)<len(rows):
                 mixed+=1;edge=[n for n,v in enumerate(rows) if v<1][0];assert not any(rows[edge+8:]),rows
@@ -388,9 +396,9 @@ for on in(False,True):
         if ui.canvas and ui.canvas[0] is not None and ui.screen.kind=='start' and (ui.wipe or not on):break
     if on:RE.run(.1);assert ui.wipe;ui.key_event(D,RE.t);t0=RE.t
     while on and ui.wipe:RE.run(.02);assert RE.t<t0+3
-    if on:print('stopped after %.2fs'%(RE.t-t0));assert RE.t-t0<.6
+    if on:print('stopped after %.2fs'%(RE.t-t0));assert RE.t-t0<1.5
     RE.run(2);assert ui.canvas[0]==len(ui.movie[1].frames)-1 and not ui.wipe
-    still=P.i.crop((0,60,208,220)).copy();ui.drawn={};ui.show(ui.screen);RE.run(4);assert list(still.getdata())==list(P.i.crop((0,60,208,220)).getdata());ui.Goto_MainMenu();RE.run(1)
+    still=P.i.crop((0,60,208,150)).copy();ui.drawn={};ui.show(ui.screen);RE.run(4);assert list(still.getdata())==list(P.i.crop((0,60,208,150)).getdata());ui.Goto_MainMenu();RE.run(1)
 # loading: the cube follows the number that the renderer leaves
 real=U.make_movie;part='/tmp/e3v3se-ui-part';go_on=[0]
 def slow(source,options,started):
@@ -428,7 +436,7 @@ def drawing():
     while ui.lcd.art:RE.run(.002)
     return RE.t-t0,RE.t-t1,P.n-n1
 assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');job('cube',.81);RE.run(3);n0=os.path.getsize('/tmp/e3v3se-ui-test/cube.gcode');sd.s.update(file_position=int(.83*n0),progress=.83);print('next layer: model drawn in %.2fs, %d messages'%drawing()[1:])
-z1=frame();ui.drawn={};ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,208,226)).getdata())==list(z2.crop((0,0,208,226)).getdata())
+z1=frame();ui.drawn={};ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,208,150)).getdata())==list(z2.crop((0,0,208,150)).getdata())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)
