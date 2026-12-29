@@ -198,7 +198,6 @@ def hhmm(seconds):
 
 
 THUMB = 114
-PREVIEW_WAIT = 4.
 LOADING_WAIT = .8
 REPLAY_TIME = 3.5
 PAGES = 3
@@ -206,7 +205,7 @@ CONTROLS_TIMEOUT = 15.
 INFO_TIME = 2.
 
 # Layout of the print screens: the model fills the top, then a bar and a block.
-STAGES = ("view", "start", "done", "again", "pick", "skip")
+STAGES = ("view", "start", "begin", "done", "again", "pick", "skip")
 ROW_Y1, TILE_Y = 236, 254
 TITLE_H = 49
 BED_Y = 88
@@ -328,9 +327,19 @@ class Movie:
         return find_rects(rows, top)
 
 
-def from_below(items):
-    """Order that lets a picture grow from the bottom to the top."""
-    return by_color(sorted(items, key=lambda item: -item[1][3]), 120)
+def sweep(items, upwards=False, band=8):
+    """Order that moves one straight edge over the picture.
+
+    Rectangles are cut into bands, so that nothing appears ahead of the edge.
+    """
+    parts = []
+    for color, (x0, y0, x1, y1) in items:
+        while y0 <= y1:
+            row = y0 // band
+            end = min(y1, row * band + band - 1)
+            parts.append((-row if upwards else row, color, (x0, y0, x1, end)))
+            y0 = end + 1
+    return [part[1:] for part in sorted(parts)]
 
 
 def loading_cube(height):
@@ -1411,19 +1420,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._stage_name(name)
         movie = self._movie(path)
         thumb = None
-        if not movie and (live or movie is False or
-                          self._now() - s.created > PREVIEW_WAIT):
+        if movie is False or live and not movie:
             thumb = self._thumb(path)
         mode = "movie" if movie else "thumb" if thumb else "empty"
         base = self._model_base()
-        if not live and self.drawn.get("bed", ("",))[0] == "thumb":
-            mode = "thumb"
 
         def bed():
             self.canvas = None
             self.lcd.art.clear()
             self._draw_ground(movie if mode == "movie" else None)
-        if self._put("bed", (mode, base), bed):
+        if self._put("bed", (mode, base, mode == "movie" and movie), bed):
             self.drawn.pop("model", None)
             self.drawn.pop("hint", None)
         if mode == "movie":
@@ -1467,9 +1473,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         rows = [[None if a == b or b is None else colors[b] for a, b in zip(p, q)]
                 for p, q in zip(before, new)]
         x, y = self.MODEL_X - 36, BED_Y + 56 - 62
-        self.lcd.art.extend(from_below(
+        self.lcd.art.extend(sweep((
             (color, (x + a, y + b, x + c, y + d))
-            for color, (a, b, c, d) in find_rects(rows, 0)))
+            for color, (a, b, c, d) in find_rects(rows, 0)), True))
 
     def _stage_name(self, name):
         self._put("name", name, lambda: self._centered(33, name))
@@ -1546,11 +1552,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _paint_canvas(self, movie, key, image):
         colors = model_palette(self._model_base())
         shift = self._stage_shift() if movie.zoomed else 0
-        order = from_below if self.canvas[0] is None else by_color
-        self.lcd.art.extend(order(
-            (color, (a, b + shift, c, d + shift)) for color, (a, b, c, d) in
-            movie.changes(self.canvas[1], image, colors, self._stage_top() - shift,
-                          self.BAR_Y - shift)))
+        rects = [(color, (a, b + shift, c, d + shift)) for color, (a, b, c, d) in
+                 movie.changes(self.canvas[1], image, colors,
+                               self._stage_top() - shift, self.BAR_Y - shift)]
+        if self.canvas[0] is None:
+            # The bed at once, then the model from the bottom to the top
+            ground = [r for r in rects if r[0] in colors[-4:]]
+            self.lcd.art.extend(by_color(ground))
+            self.lcd.art.extend(sweep(
+                [r for r in rects if r[0] not in colors[-4:]], True))
+        else:
+            self.lcd.art.extend(
+                sweep(rects) if len(rects) > 240 else by_color(rects))
         self.canvas = (key, image)
 
     def _draw_progress(self, thumb, progress):
@@ -1912,7 +1925,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._draw_tile_frames(2, s.sel)
         info, left = s.info, self.spool["left"] if self.spool else None
         short = left is not None and info.get("grams", 0) > left
-        grams = "%dg" % round(info["grams"]) if "grams" in info else ""
+        grams = "%dg" % round(info["grams"]) if info.get("grams", 0) >= .5 else ""
         lines = ((info.get("time", ""), WHITE),
                  (" ".join(t for t in (info.get("type", ""), grams) if t), WHITE),
                  (self._spool_left() and self._spool_left() + " left",
@@ -2776,13 +2789,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_start(self, path):
         def start():
             self._run('SDCARD_PRINT_FILE FILENAME="%s"' % path)
-            self.show(Screen("menu", "wait", "print", lines=["Starting print..."]))
+            self.show(self._starting(path))
         screen = Screen("start", "start", "print", [
             Row("print", "start", action=start),
             Row("back", "back", action=lambda: self._menu_files(self.subdir))])
         self._movie(path)
         screen.path, screen.info = path, self._file_info(path)
         self.show(screen)
+
+    def _starting(self, path):
+        return Screen("menu", "wait", "print", lines=["Starting print..."])
 
     def _file_info(self, path):
         try:
@@ -3243,6 +3259,32 @@ class WideUI(E3v3seUI):
         self.canvas = None
         self.show(self.screen)
 
+    def show(self, screen):
+        """Keep a model that both screens show, only its colors change."""
+        bed, old = self.drawn.get("bed"), self.screen
+        if not (old is not screen and self._is_full(old)
+                and self._is_full(screen) and bed and bed[0] == "movie"
+                and bed[2] is self.movie[1] and self.canvas
+                and self.canvas[0] is not None
+                and not self.lcd.art and not self.lcd.plain):
+            super().show(screen)
+            return
+        self.screen = screen
+        screen.created = self._now()
+        self.lcd.clear()
+        self.drawn = {"bed": bed}
+        self.lcd.draw_rectangle(1, BLACK, 208, 0, self.W - 1, self.BAR_Y - 1)
+        self.lcd.redraw()
+
+    def _starting(self, path):
+        screen = Screen("begin", "wait", "print")
+        screen.path = path
+        return screen
+
+    def _draw_begin(self, s):
+        self._draw_stage(s, s.path, False)
+        self._draw_bar(0, s.path)
+
     # ---- parts of the panel ----
 
     def _panel(self, key, y, text, color=GREY):
@@ -3278,8 +3320,8 @@ class WideUI(E3v3seUI):
         self._panel("name2", 44, name[13:26], WHITE)
 
     def _stage_name(self, name):
-        titles = {"start": "Start print?", "pick": "Pause before",
-                  "skip": "Skip a part"}
+        titles = {"start": "Start print?", "begin": "Starting...",
+                  "pick": "Pause before", "skip": "Skip a part"}
         if self.screen.kind != "skip":
             self._heading(titles.get(self.screen.kind, "Print done"), name)
 
@@ -3410,7 +3452,7 @@ class WideUI(E3v3seUI):
         movie = self.movie[1] if self.movie[0] == s.path else None
         info, left = s.info, self.spool["left"] if self.spool else None
         short = left is not None and info.get("grams", 0) > left
-        grams = "%dg" % round(info["grams"]) if "grams" in info else ""
+        grams = "%dg" % round(info["grams"]) if info.get("grams", 0) >= .5 else ""
         pauses = len(self._pauses(s.path))
         if s.scrub is not None and movie:
             total = len(movie.layers)

@@ -354,6 +354,25 @@ for k in range(60):
     if k in(6,16,26):snap('Replay %d'%k)
 steps=[v for v in seen if v is not None];assert steps==sorted(steps) and len(set(steps))>=6 and steps[-1]==len(ui.movie[1].frames)-1,steps
 z1=P.i.copy();ui.show(ui.screen);ui.screen.replay=False;RE.run(3);assert list(z1.crop((0,60,208,220)).getdata())==list(P.i.crop((0,60,208,220)).getdata());key(CL);assert ui.screen.kind=='again';key(CL);ps.s['state']='cancelled';RE.run(2)
+# after the start the model stays in place and only loses its color, from the top
+def begin():
+    ps.s.update(state='printing',filename='thumb3.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.,is_active=True)
+ui.movie=(None,None);ui._menu_start('thumb3.gcode');RE.run(8);assert ui.drawn['bed'][0]=='movie';full=P.i.convert('RGB').copy()
+real_run=G.run_script;G.run_script=lambda s,x:(log.append(x),begin());ui.key_event(CL,RE.t);frames=[]
+for k in range(60):RE.run(.05);frames.append(P.i.convert('RGB').copy())
+G.run_script=real_run;assert ui.screen.kind=='view';snap('Started');grey=frames[-1];box=(0,100,208,200)
+if WIDE:
+    a,b=full.crop(box).load(),grey.crop(box).load();mixed=0
+    for f in frames:
+        c=f.crop(box).load();rows=[]
+        for y in range(100):
+            diff=[x for x in range(208) if a[x,y]!=b[x,y]]
+            assert all(c[x,y] in(a[x,y],b[x,y]) for x in range(208)),'model redrawn'
+            if diff:rows.append(sum(c[x,y]==b[x,y] for x in diff)/len(diff))
+        if 0<sum(rows)<len(rows):
+            mixed+=1;edge=[n for n,v in enumerate(rows) if v<1][0];assert not any(rows[edge+8:]),rows
+    assert mixed>=2,mixed
+ps.s['state']='cancelled';sd.s['is_active']=False;RE.run(2)
 # loading: the cube follows the number that the renderer leaves
 real=U.make_movie;part='/tmp/e3v3se-ui-part';go_on=[0]
 def slow(source,options,started):
@@ -391,7 +410,7 @@ def drawing():
     while ui.lcd.art:RE.run(.002)
     return RE.t-t0,RE.t-t1,P.n-n1
 assert ui.movie[1].zoomed==(os.environ.get('ZOOM')!='1');job('cube',.81);RE.run(3);n0=os.path.getsize('/tmp/e3v3se-ui-test/cube.gcode');sd.s.update(file_position=int(.83*n0),progress=.83);print('next layer: model drawn in %.2fs, %d messages'%drawing()[1:])
-z1=frame();ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,208,226)).getdata())==list(z2.crop((0,0,208,226)).getdata())
+z1=frame();ui.drawn={};ui.show(ui._base_screen());print('close view: done after %.2fs, model drawn in %.2fs, %d messages'%drawing());RE.run(3);z2=frame();assert list(z1.crop((0,0,208,226)).getdata())==list(z2.crop((0,0,208,226)).getdata())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
 n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)

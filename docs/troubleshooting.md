@@ -36,8 +36,9 @@ Click to repeat it slowly.
 ## "Reading file..." takes long
 
 Large files need time on a small Raspberry Pi. The work runs with low priority so
-that it does not disturb the print. If the slicer added a thumbnail, it is shown
-in the meantime. Files that are too complex keep the thumbnail.
+that it does not disturb the print. The cube shows how far it is. You can start the
+print at any time: until the model is ready, the print screen shows the thumbnail of
+the slicer. Files that are too complex keep the thumbnail.
 
 ## No Spoolman, no statistics
 
