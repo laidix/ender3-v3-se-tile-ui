@@ -3217,7 +3217,7 @@ class WideUI(E3v3seUI):
             name = (name[start:] + name)[:self.COLS]
         self._put("name", name, lambda: self._text(8, 36, name.ljust(self.COLS)))
         self._draw_bar(percent, path, (8, 54, 311, 61))
-        self._big_percent(percent, 222, 68)
+        self._big_percent(percent, 222, 62)
         facts = self._print_facts(elapsed)
         turn = int((self._now() - s.created) / INFO_TIME) % len(facts)
         caption, value = facts[turn]
