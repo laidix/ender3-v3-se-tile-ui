@@ -1,0 +1,33 @@
+# Tile UI 2.0: design
+
+Pictures only. Nothing here is programmed yet, and the firmware is unchanged.
+
+## Main screen (decided)
+
+Print is the big tile and shows the last model, the other five items are beside or below it.
+
+![Sideways](chosen-sideways.png) ![Upright](chosen-upright.png)
+
+`main-*.png` shows the four ideas this was chosen from (B).
+
+## Menus and pop-ups (idea)
+
+![Menus](menus-sideways.png)
+![More screens](more-sideways.png)
+
+The same screens upright: `menus-upright.png`, `more-upright.png`.
+
+- Rows with round corners, a thin line between them, a simple top line.
+- A value turns orange in its row while it is changed. Z offset has its own screen.
+- Pop-ups: orange title, thin line, text, round buttons. The safe answer is selected first.
+
+## Still open
+
+- Selected row in the menus: orange like the main screen, or white as drawn here.
+- Before a print: small model with numbers beside it, or the big model as in 1.0.
+- New functions these pictures show: purge, print again, print sheets, wrong filament warning, switches.
+
+2.0 needs a new display file, so it has to be flashed once.
+
+The pictures come from `menus.py`, `more.py` and `main_screen.py` (`INTER` is the folder with the Inter font).
+The structure is inspired by Prusa's menus; icons and pictures are our own.
