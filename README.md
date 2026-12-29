@@ -33,14 +33,39 @@ These pictures come from the simulator in `tests/`.
 
 ## You need
 
-- An Ender-3 V3 SE with
-  [jpcurti's Klipper fork](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
-  installed and its screen working
+- An Ender-3 V3 SE that runs Klipper with Moonraker, on a Raspberry Pi or similar
+- [jpcurti's Klipper fork](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
+  in place of the normal Klipper: **Tile UI does not work without it**, see
+  [step 0](#0-klipper-with-display-support)
 - The stock display file `tjc.tft`. It belongs to Creality and is not included.
 - On your PC: Python 3, `pip install cairocffi pillow numpy`, the
   [Inter](https://rsms.me/inter/) font (set `INTER` to the folder with its `.otf`
   files if it is not found), and the `menu-program` branch of the
   [TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/menu-program)
+
+## 0. Klipper with display support
+
+Normal Klipper cannot talk to this display. The fork by jpcurti can, and it is needed
+in **two places**: on the Raspberry Pi and as firmware on the printer's mainboard.
+Skip this step if the original display menu already works with Klipper.
+
+1. On the Raspberry Pi, while nothing is printing, put the fork in the place of the
+   normal Klipper. The old folder is kept, `printer.cfg` is not touched:
+
+   ```
+   sudo systemctl stop klipper
+   mv ~/klipper ~/klipper-original
+   git clone https://github.com/jpcurti/ender3-v3-se-klipper-with-display ~/klipper
+   ```
+
+2. Flash the mainboard with the firmware of the fork. Its
+   [guide](https://github.com/jpcurti/ender3-v3-se-klipper-with-display#installation)
+   explains the settings, which depend on the version of your mainboard.
+3. Add `[e3v3se_display]` to `printer.cfg` and start Klipper again:
+   `sudo systemctl start klipper`
+
+**Continue only when the display shows the original menu and reacts to the knob.** It
+has to run Creality's display firmware 1.0.6, which the fork is made for.
 
 ## 1. Display firmware
 
