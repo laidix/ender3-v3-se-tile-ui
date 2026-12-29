@@ -200,7 +200,7 @@ RE.run(2);sd.s['progress']=.42;ps.s['print_duration']=58*60.;RE.run(2);assert ui
 key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
 key('up',CL);key(CL);RE.run(1.5);snap('Paused');key(CL);RE.run(1.5);assert ps.s['state']=='printing'
 key(D,CL);snap('Stop print');key(CL);assert top()=='printing'
-sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(2);snap('Print done');key(CL);assert ui.screen.kind=='again';key(CL);assert ui.screen.kind=='home'
+sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(3.5);snap('Print done');key(CL);assert ui.screen.kind=='again';key(CL);assert ui.screen.kind=='home'
 ps.s['state']='printing';RE.run(2);key(CL,D,CL,D,CL);RE.run(2);assert ps.s['state']=='cancelled' and top()=='main'
 mp.status={'is_active':True,'z_position':5.};RE.run(2);key(D);assert log[-1]=='TESTZ Z=-1.0';key(CL);snap('Z calibration');key('long_click');mp.status={'is_active':False};RE.run(2)
 assert log.count('ACCEPT')==1
@@ -288,7 +288,7 @@ key('up','up','up','up','up','up','up','up',CL)
 key(CL);RE.run(1.5);assert ps.s['state']=='paused';key('up',CL);assert 'filament' in [x.label for x in ui.screen.rows];snap('Tune when paused');go('filament');assert top()=='filament';go('back');assert top()=='tune';go('back')
 assert ui.screen.kind=='print';RE.run(400);assert ui.is_dimmed and ui.screen.kind=='print';key(D);assert not ui.is_dimmed;key(CL) if ui.screen.sel==1 else key('up',CL)
 RE.run(400);assert ps.s['state']=='printing' and not ui.is_dimmed,'must stay bright while printing'
-ps.s['state']='complete';RE.run(3);assert ui.screen.kind=='done';key(CL,CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
+ps.s['state']='complete';RE.run(3.5);assert ui.screen.kind=='done';key(CL,CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
 ps.s['state']='standby';RE.run(2)
 # slicer estimate at 0%
 shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert ui._estimate(0.)[0]=='47m',ui._estimate(0.);ps.s['state']='cancelled';RE.run(2)
@@ -347,12 +347,16 @@ sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAU
 RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['caption'] in('Paused before','Remaining time');ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
 # a finished print plays once more
-ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state='complete');sd.s['file_size']=0;RE.run(1.05);seen=[]
+ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state='complete');sd.s['file_size']=0;RE.run(1.4);seen=[];assert ui.screen.kind=='view'
+for _ in range(60):
+    if ui.screen.kind=='done':break
+    RE.run(.05)
 assert ui.screen.kind=='done'
+assert U.without_time('Cube_PLA_12m3s')=='Cube_PLA' and U.without_time('a_4h51m')=='a' and U.without_time('part_v3')=='part_v3' and U.without_time('12m3s')=='12m3s'
 for k in range(60):
     RE.run(.1);seen.append(ui.canvas[0] if ui.canvas else None)
     if k in(6,16,26):snap('Replay %d'%k)
-steps=[v for v in seen if v is not None];assert steps==sorted(steps) and len(set(steps))>=6 and steps[-1]==len(ui.movie[1].frames)-1,steps
+steps=[v for v in seen if v is not None and v>=0];assert steps==sorted(steps) and len(set(steps))>=6 and steps[-1]==len(ui.movie[1].frames)-1,steps
 z1=P.i.copy();ui.show(ui.screen);ui.screen.replay=False;RE.run(3);assert list(z1.crop((0,60,208,220)).getdata())==list(P.i.crop((0,60,208,220)).getdata());key(CL);assert ui.screen.kind=='again';key(CL);ps.s['state']='cancelled';RE.run(2)
 # after the start the model stays in place and only loses its color, from the top
 def begin():
@@ -375,6 +379,17 @@ for NAME in('thumb3.gcode','tiny.gcode'):
                 mixed+=1;edge=[n for n,v in enumerate(rows) if v<1][0];assert not any(rows[edge+8:]),rows
         assert mixed>=12,(NAME,mixed)
     ps.s['state']='cancelled';sd.s['is_active']=False;RE.run(2)
+# without animations, and with a knob that is faster than they are
+for on in(False,True):
+    ui.animations=on;ui.movie=(None,None);ui._menu_start('thumb3.gcode')
+    for _ in range(400):
+        RE.run(.01)
+        if ui.canvas and ui.canvas[0] is not None and ui.screen.kind=='start' and (ui.wipe or not on):break
+    if on:RE.run(.1);assert ui.wipe;ui.key_event(D,RE.t);t0=RE.t
+    while on and ui.wipe:RE.run(.02);assert RE.t<t0+3
+    if on:print('stopped after %.2fs'%(RE.t-t0));assert RE.t-t0<.6
+    RE.run(2);assert ui.canvas[0]==len(ui.movie[1].frames)-1 and not ui.wipe
+    still=P.i.crop((0,60,208,220)).copy();ui.drawn={};ui.show(ui.screen);RE.run(4);assert list(still.getdata())==list(P.i.crop((0,60,208,220)).getdata());ui.Goto_MainMenu();RE.run(1)
 # loading: the cube follows the number that the renderer leaves
 real=U.make_movie;part='/tmp/e3v3se-ui-part';go_on=[0]
 def slow(source,options,started):

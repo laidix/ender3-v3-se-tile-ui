@@ -124,6 +124,7 @@ All are optional and go into `[e3v3se_ui]`.
 | `spool_color` | `True` | Draw the model in the color of the Spoolman spool |
 | `preheat_pla`, `preheat_petg`, `preheat_tpu` | `200, 60` / `230, 80` / `220, 50` | Nozzle and bed temperature |
 | `load_length`, `unload_length` | `60` | Filament length in mm |
+| `animations` | `True` | The model grows when it appears, loses its color at the start and is printed once more at the end |
 | `fast_drawing` | `True` | Uses our own command in the display file. `False` if the model stays invisible with an older file |
 | `dim_after` | `300` | Seconds until the screen dims, `0` for never |
 | `screensaver` | `True` | Show a clock when idle |

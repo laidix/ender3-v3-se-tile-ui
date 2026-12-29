@@ -49,6 +49,7 @@ def hhmm(seconds):
 THUMB = 114
 LOADING_WAIT = .8
 REPLAY_TIME = 3.5
+SETTLE_TIME = 1.5
 GROW_TIME, DRAIN_TIME = .7, 1.2
 PAGES = 3
 CONTROLS_TIMEOUT = 15.
@@ -399,6 +400,11 @@ def find_rects(rows, top):
         active = runs
     return [(value, rect) for value, rects in groups.items()
             for rect in rects]
+
+
+def without_time(name):
+    """Slicers add the print time to the name, the screens show it anyway."""
+    return re.sub(r"(?<=.)[_ ](?:\d+[dhms])+$", "", name)
 
 
 def seconds(text):
@@ -884,6 +890,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
+        self.animations = config.getboolean("animations", True)
         self.screen = Screen("home", "main", "home")
         self.last_input = 0.
         self.drawn = {}
@@ -1187,6 +1194,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         percent = max(0, min(100, int(self.progress * 100)))
         return percent, self._status("print_stats").get("print_duration", 0.)
 
+    def _shown_percent(self):
+        """Like the print view: preparation first, then the print itself."""
+        percent, elapsed = self._job()
+        if elapsed <= 0 and self.pd.status == "printing" and self.start:
+            percent = self.start.percent
+        return percent, elapsed
+
     def _estimate(self, elapsed):
         """Time left and end time as text."""
         left = self._seconds_left(elapsed)
@@ -1279,10 +1293,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def bed():
             self.canvas = None
             self.lcd.art.clear()
-            self._draw_ground(movie if mode == "movie" else None)
+            if mode == "empty":
+                self.lcd.draw_rectangle(1, BLACK, 0, self._stage_top(),
+                                        self.MODEL_X * 2 - 1, self.BAR_Y - 1)
+            else:
+                self._draw_ground(movie if mode == "movie" else None)
         if self._put("bed", (mode, base, mode == "movie" and movie), bed):
             self.drawn.pop("model", None)
             self.drawn.pop("hint", None)
+            self.drawn.pop("ground", None)
         if mode == "movie":
             return self._draw_movie(movie, live, s.scrub)
         if mode == "thumb":
@@ -1292,6 +1311,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             else:
                 self._put("model", 1, lambda: self._paint(thumb.preview(), thumb))
         elif movie is False and path in self.thumbs:
+            self._put("ground", 1, lambda: self._draw_ground(None))
             self._put("hint", 1, lambda: self._stage_hint(
                 "No preview in file"))
         else:
@@ -1309,11 +1329,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 percent = 99  # the result has just replaced the number
         percent = max(percent, self.drawn.get("percent", 0))
         self.drawn["percent"] = percent
-        text = "Reading file... %2d%%" % percent
-        self._put("hint", text, lambda: self._stage_hint(text))
         self._again(.25)
         if self._now() - s.created < LOADING_WAIT:
-            return
+            return  # small files are ready before this page would be readable
+        self._put("ground", 1, lambda: self._draw_ground(None))
+        text = "Reading file... %2d%%" % percent
+        self._put("hint", text, lambda: self._stage_hint(text))
         height = 44 * percent // 100
         old, new = self.drawn.get("model"), loading_cube(height)
         if old == height:
@@ -1376,17 +1397,19 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif live:
             layer, frame = movie.find(
                 self._status("virtual_sdcard").get("file_position", 0))
-        elif self.screen.kind == "done" and self.screen.replay is not False:
-            frame = self._replay(frame)
+        elif (self.screen.kind == "done" and self.animations
+              and self.screen.replay is not False):
+            started = self.canvas and self.canvas[0] is not None
+            frame = self._replay(frame) if started and not self.wipe else 0
         if self.canvas is None:
             self.canvas, self.wipe = (None, movie.blank()), None
         first = self.canvas[0] is None
-        if first or self.drain and self.canvas[0] != frame:
+        if self.animations and (first or self.drain and self.canvas[0] != frame):
             self._begin_wipe(movie, frame, first)
         self.drain = False
         if self.wipe:
             self._step_wipe(movie)
-        elif self.canvas[0] != frame and not self.lcd.art:
+        elif self.canvas[0] is None or self.canvas[0] != frame and not self.lcd.art:
             self._paint_canvas(movie, frame, movie.image(frame))
         return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
 
@@ -1413,7 +1436,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if part >= 1.:
                 self.wipe = None
                 self._paint_canvas(movie, frame, new)
+                self.refresh()
                 return
+            part *= part * (3. - 2. * part)  # soft start and end
             if upwards:
                 edge = int(bottom - (bottom - top) * part) * movie.width
                 image = old[:edge] + new[edge:]
@@ -1775,7 +1800,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         return facts
 
     def _draw_print(self, s):
-        percent, elapsed = self._job()
+        percent, elapsed = self._shown_percent()
         path = self.pd.file_name
         name = os.path.splitext(os.path.basename(path or ""))[0]
         name = ascii_text(self._message_text() or name)
@@ -2910,6 +2935,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.marquee = 0
         asleep = self.is_dimmed
         self._wake()
+        if self.wipe:
+            self.wipe[0] = -1e9  # the user is faster than the animation
         try:
             if asleep:
                 if self.screen.kind == "saver":
@@ -3100,9 +3127,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.refresh()
 
     def _show_done(self):
-        screen = Screen("done", "done", "ok")
-        screen.path = self._status("print_stats").get("filename")
-        self.show(screen)
+        """Wait a moment: commands got damaged right at the end of a print."""
+        def ready(eventtime):
+            if self.pd.status == "complete" and self.last_status == "complete":
+                screen = Screen("done", "done", "ok")
+                screen.path = self._status("print_stats").get("filename")
+                self.show(screen)
+        reactor = self.printer.get_reactor()
+        reactor.register_callback(ready, reactor.monotonic() + SETTLE_TIME)
 
 
 class WideUI(E3v3seUI):
@@ -3157,7 +3189,7 @@ class WideUI(E3v3seUI):
     def show(self, screen):
         """Keep a model that both screens show, only its colors change."""
         bed, old = self.drawn.get("bed"), self.screen
-        if not (old is not screen and self._is_full(old)
+        if not (old is not screen and screen.kind != "done" and self._is_full(old)
                 and self._is_full(screen) and bed and bed[0] == "movie"
                 and bed[2] is self.movie[1] and self.canvas
                 and self.canvas[0] is not None and not self.wipe
@@ -3210,7 +3242,7 @@ class WideUI(E3v3seUI):
 
     def _heading(self, title, name):
         self._panel("title", 8, title, ORANGE)
-        name = ascii_text(name)
+        name = ascii_text(without_time(name))
         self._panel("name1", 28, name[:13], WHITE)
         self._panel("name2", 44, name[13:26], WHITE)
 
@@ -3378,7 +3410,7 @@ class WideUI(E3v3seUI):
         self._paragraph("hint", 104, hint, 3, WHITE)
 
     def _draw_print(self, s):
-        percent, elapsed = self._job()
+        percent, elapsed = self._shown_percent()
         path = self.pd.file_name
         name = os.path.splitext(os.path.basename(path or ""))[0]
         name = ascii_text(self._message_text() or name)
