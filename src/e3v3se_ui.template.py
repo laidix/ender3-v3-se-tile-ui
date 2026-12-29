@@ -28,7 +28,9 @@ TITLES = {
     "settings": "Settings", "info": "Info", "files": "Print", "tune": "Tune",
     "stop": "Stop the print?", "message": "Message", "wait": "Please wait",
     "filament": "Filament", "skip": "Skip a part", "graph": "Temperatures",
-    "gone": "Skip this part?", "mesh": "Bed mesh", "stats": "Statistics", "system": "System",
+    "gone": "Skip this part?", "change": "Change filament",
+    "calib": "Calibration", "screen": "Screen", "which": "Material", "material": "Wrong filament?",
+    "fantest": "Fan test", "pid": "Heater tuning", "probe": "Z offset", "mesh": "Bed mesh", "stats": "Statistics", "system": "System",
     "spool": "Spools", "save": "Save?", "control": "Control",
     "heat": "Temperature", "sensors": "Sensors", "restart": "Restart Klipper?",
     "load": "Load filament", "unload": "Unload filament",
@@ -48,6 +50,8 @@ LABELS = {
     "macros": "Macros", "axis": "Move axis", "heat": "Temperature",
     "level": "Level the bed", "sensors": "Sensors",
     "restart": "Restart Klipper", "purge": "Purge", "gone": "Skip",
+    "change": "Change filament", "swap": "Change", "calib": "Calibration",
+    "screen": "Screen", "fantest": "Fan test", "start": "Start", "print": "Print",
 }
 
 
@@ -136,6 +140,17 @@ LOADING_WAIT = .8
 SETTLE_TIME = 1.5
 PAGES = 2  # the model; temperatures and details
 CONTROLS_TIMEOUT = 15.
+SETTINGS = "~/.config/e3v3se_ui.json"  # what was changed on the screen
+# Name in SETTINGS, name on the screen, values and their names
+CHOICES = (
+    ("sort", "Sort files", (("time", "Newest"), ("name", "Name"))),
+    ("close", "Close menus", ((0, "Never"), (30, "30 s"), (60, "1 min"),
+                              (180, "3 min"))),
+    ("dim", "Dim after", ((60, "1 min"), (300, "5 min"), (900, "15 min"),
+                          (0, "Never"))),
+    ("clock", "Idle clock", ((True, "On"), (False, "Off"))))
+MATERIALS = (("pla", (200, 60)), ("petg", (230, 80)), ("abs", (240, 90)),
+             ("asa", (250, 95)), ("tpu", (220, 50)))
 
 # Screens with the model at the top and a block that depends on the screen below
 STAGES = ("view", "print", "start", "begin", "done", "pick", "skip")
@@ -480,6 +495,16 @@ def without_time(name):
     return re.sub(r"(?<=.)[_ ](?:\d+[dhms])+$", "", name)
 
 
+def material_name(name):
+    return name.upper() if len(name) < 5 else name.capitalize()
+
+
+def same_material(a, b):
+    """PLA+ and PLA-CF print like PLA; unknown ones never count as different."""
+    a, b = (re.sub("[^A-Z0-9].*", "", str(t).upper()) for t in (a, b))
+    return not a or not b or a.startswith(b) or b.startswith(a)
+
+
 def seconds(text):
     units = {"d": 86400, "h": 3600, "m": 60, "s": 1}
     return sum(int(n) * units[u] for n, u in re.findall(r"(\d+) *([dhms])", text))
@@ -709,7 +734,7 @@ class Screen:
         self.tick = None
         self.scrub = None
         self.page = 0
-        self.facts = self.part = None
+        self.facts = self.part = self.previous = None
 
 
 class PauseGate:
@@ -1024,8 +1049,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.marquee = 0
         self.presets = [
             (name, config.getintlist("preheat_" + name, default, count=2))
-            for name, default in (("pla", (200, 60)), ("petg", (230, 80)),
-                                  ("tpu", (220, 50)))]
+            for name, default in MATERIALS]
+        for option in config.get_prefix_options("preheat_"):
+            name = option[8:]
+            if name not in dict(MATERIALS):
+                self.presets.append((name.replace("_", " "), config.getintlist(
+                    option, count=2)))
+        self.settings = {"sort": "time", "close": 0, "dim": self.dim_after,
+                         "clock": self.screensaver}
+        self.changed = {}
+        self._read_settings()
+        self.probing = False
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
@@ -1317,7 +1351,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _buttons(self, labels, sel, off=()):
         """Up to three buttons along the lower edge."""
         gap, y = 7, self.H - 44
-        width = (self.W - 16 - gap * (len(labels) - 1)) // len(labels)
+        if self.drawn.get("buttons", len(labels)) != len(labels):
+            self._fill(BLACK, [(8, y, self.W - 9, y + 35)])
+            for n in range(3):
+                self.drawn.pop(("button", n), None)
+        self.drawn["buttons"] = len(labels)
+        width = (self.W - 16 - gap * (len(labels) - 1)) // max(1, len(labels))
         for n, label in enumerate(labels):
             on = n == sel
             x = 8 + n * (width + gap)
@@ -1400,9 +1439,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return ", ".join(t for t in (" ".join(t for t in (
                 self.spool["material"], self.spool["name"]) if t),
                 left and left + " left") if t)
-        return {"preheat": ", ".join(n.upper() for n, _ in self.presets),
-                "filament": "Load, unload, spool",
-                "control": "Move, heat, level", "settings": "Z offset, spool",
+        return {"preheat": ", ".join(material_name(n) for n, _ in self.presets),
+                "filament": "Change, load, unload",
+                "control": "Move, heat, calibrate", "settings": "Z offset, screen",
                 "info": "Graph, mesh, sensors"}[name]
 
     def _draw_menu(self, s):
@@ -1437,12 +1476,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.drawn.get(("line", n), ("",))[0]:
                 self._label(("line", n), x, y + 23 * n, width, "", "text", GREY)
         if s.part is not None:
-            y += 23 * len(rows) + 12
+            y += 23 * max(len(rows), 3 if self.W == 240 else 2) + 14  # the same place in every step
             size = int(width * max(.03, min(1., s.part)))
             self._put("part", size, lambda: (
-                self._fill(PANEL, [(x + size, y, x + width - 1, y + 7)]),
+                self._fill(PANEL, [(x + size, y, x + width - 1, y + 7)]
+                           if size < width else []),
                 self._fill(ORANGE, [(x, y, x + size - 1, y + 7)])))
-        if s.rows:
+        if s.rows or "buttons" in self.drawn:
             self._buttons([self._row_text(row) for row in s.rows], s.sel)
 
     def _row_text(self, row):
@@ -1942,7 +1982,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             long_time(info["seconds"]) if info.get("seconds") else "", " ".join(t for t in (
                 "%d g" % round(grams) if grams >= .5 else "",
                 info.get("type", "")) if t)) if t), GREY
-        if left is not None and grams > left:
+        if self._wrong_filament(info):
+            note, color = "Spool is %s, not %s" % (
+                self.spool["material"], info["type"]), ORANGE
+        elif left is not None and grams > left:
             note, color = "Only %d g left, needs %d g" % (left, round(grams)), ORANGE
         elif pauses:
             note = "%d pause%s planned" % (pauses, "" if pauses == 1 else "s")
@@ -2269,7 +2312,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_preheat(self):
         rows = [self._back(1)]
         for name, temps in self.presets:
-            rows.append(Row("preheat", name, note="%d\u00b0, %d\u00b0" % tuple(temps),
+            rows.append(Row("preheat", text=material_name(name), note="%d\u00b0, %d\u00b0" % tuple(temps),
                             action=lambda t=temps: self._preheat(t)))
         rows.append(Row("cool", "cool", action=self._cooldown))
         self.show(Screen("menu", "preheat", "preheat", rows))
@@ -2280,11 +2323,155 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("move", "axis", more=True, action=self._menu_move),
             Row("nozzle", "heat", more=True, action=self._menu_heat),
             Row("home", "home", action=self._home_axes),
-            Row("mesh", "level", action=self._measure_bed),
             Row("motor", "motor", action=lambda: self._run("M84")),
+            Row("mesh", "calib", more=True, action=self._menu_calibration),
             Row("macro", "macros", more=True, action=self._menu_macros)])
         screen.sel = sel
         self.show(screen)
+
+    # ---- calibration ----
+
+    def _menu_calibration(self, sel=0):
+        known = self.gcode.ready_gcode_handlers
+        rows = [Row("back", "back", action=lambda: self._menu_control(5)),
+                Row("mesh", "level", action=self._measure_bed)]
+        if "PROBE_CALIBRATE" in known:
+            rows.append(Row("z", "zoff", more=True, action=self._ask_probe))
+        rows.append(Row("fan", "fantest", action=self._test_fan))
+        if "PID_CALIBRATE" in known:
+            rows += [Row("nozzle", text="Tune nozzle heater", more=True,
+                         action=lambda: self._ask_pid("extruder", 200)),
+                     Row("bed", text="Tune bed heater", more=True,
+                         action=lambda: self._ask_pid("heater_bed", 60))]
+        screen = Screen("menu", "calib", "mesh", rows)
+        screen.sel = sel
+        self.show(screen)
+
+    def _ask_start(self, title, line, start):
+        if self._job_active():
+            self.show_popup("Not possible during a print.")
+            return
+        self.show(Screen("menu", title, "info", [
+            Row("back", "back", action=self._menu_calibration),
+            Row("ok", "start", action=start)], [line]))
+
+    def _ask_probe(self):
+        def start():
+            self.probing = True
+            self.show(Screen("menu", "wait", "z", lines=[
+                "Z offset", "The printer homes and touches the bed."]))
+            self._run("G28\nPROBE_CALIBRATE")
+        self._ask_start("probe", "Lay a sheet of paper on the bed. You lower the "
+                        "nozzle until the paper only just moves.", start)
+
+    def _ask_pid(self, heater, target):
+        name = "nozzle" if heater == "extruder" else "bed"
+
+        def start():
+            screen = Screen("menu", "pid", name, lines=["", ""])
+
+            def tick():
+                heat = self._heaters()[name][0]
+                # Klipper takes the values from the last of 12 turning points
+                peaks = len(getattr(self._heater_control(heater), "peaks", ()))
+                screen.lines = ["Heating and cooling at %d\u00b0" % target, "Now %d\u00b0" % heat]
+                screen.part = max(screen.part, .2 * min(1., heat / float(target))
+                                  if not peaks else .2 + .8 * min(12, peaks) / 12.)
+
+            def done():
+                if self.screen is not screen:
+                    return
+                if self._status("configfile").get("save_config_pending"):
+                    self._ask_save(["Klipper restarts to save the new heater values."],
+                                   "SAVE_CONFIG", self._menu_calibration)
+                else:
+                    self._menu_calibration()
+            screen.part, screen.tick = 0., tick
+            tick()
+            self.show(screen)
+            self._run("PID_CALIBRATE HEATER=%s TARGET=%d\nTURN_OFF_HEATERS" % (
+                heater, target), done)
+        self._ask_start("pid", "The %s heats to %d\u00b0 several times. This takes %s "
+                        "minutes and cannot be stopped here." % (
+                            name, target, "about 5" if name == "nozzle" else
+                            "10 or more"), start)
+
+    def _heater_control(self, name):
+        try:
+            return self.printer.lookup_object("heaters").lookup_heater(name).control
+        except Exception:
+            return None
+
+    def _test_fan(self):
+        if self._job_active():
+            self.show_popup("Not possible during a print.")
+            return
+        before = self._status("fan").get("speed") or 0.
+        begun = self._now()
+        screen = Screen("menu", "fantest", "fan", lines=[
+            "The fan at the nozzle runs at full speed."])
+
+        def leave():
+            self._run("M106 S%d" % round(before * 255))
+            self._menu_calibration()
+
+        def failed():
+            leave()
+            self.show_popup("Check the cable of the fan and if something "
+                            "blocks its blades.")
+
+        def tick():
+            screen.part = min(1., (self._now() - begun) / 4.)
+            if screen.part < 1.:
+                return
+            speed = self._status("fan").get("rpm")
+            screen.lines = ["Does it blow?" + (
+                " It reports %d turns per minute." % speed if speed else "")]
+            screen.rows = [Row("ok", text="Yes", action=leave),
+                           Row("back", text="No", action=failed)]
+            screen.tick = None
+        screen.part, screen.tick = 0., tick
+        self.show(screen)
+        self._run("M106 S255")
+
+    # ---- settings of the screen ----
+
+    def _read_settings(self):
+        try:
+            with open(os.path.expanduser(SETTINGS)) as f:
+                stored = json.load(f)
+            for key, name, choices in CHOICES:
+                if stored.get(key) in [value for value, _ in choices]:
+                    self.settings[key] = stored[key]
+                    self.changed[key] = stored[key]
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def _next_setting(self, key, choices):
+        values = [value for value, _ in choices]
+        now = self.settings[key]
+        self.settings[key] = self.changed[key] = values[
+            (values.index(now) + 1) % len(values) if now in values else 0]
+        try:
+            path = os.path.expanduser(SETTINGS)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".new", "w") as f:
+                json.dump(self.changed, f)
+            os.rename(path + ".new", path)
+        except OSError:
+            logging.exception("e3v3se_ui: could not save the settings")
+
+    def _setting_name(self, key, choices):
+        now = self.settings[key]
+        return dict(choices).get(now, "%d s" % now if key == "dim" else "")
+
+    def _menu_screen(self):
+        rows = [Row("back", "back", action=self._menu_settings)]
+        for key, name, choices in CHOICES:
+            rows.append(Row("info", text=name,
+                            note=lambda k=key, c=choices: self._setting_name(k, c),
+                            action=lambda k=key, c=choices: self._next_setting(k, c)))
+        self.show(Screen("menu", "screen", "settings", rows))
 
     def _menu_heat(self):
         self.show(Screen("menu", "heat", "nozzle", [
@@ -2363,6 +2550,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("save", "savez", action=self._save_z),
             Row("spool", "spool", more=True,
                 action=lambda: self._menu_spools(self._menu_settings)),
+            Row("settings", "screen", more=True, action=self._menu_screen),
             Row("stop", "restart", more=True, action=self._ask_restart)]))
 
     def _menu_info(self):
@@ -2474,50 +2662,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _menu_filament(self, back=None):
         back = back or (lambda: self._home_at(2))
+
+        def flow(mode):
+            return lambda: self._filament_flow(mode, back)
         self.show(Screen("menu", "filament", "load", [
             Row("back", "back", action=back),
-            Row("load", "load", action=lambda: self._filament_heat("load", back)),
-            Row("unload", "unload",
-                action=lambda: self._filament_heat("unload", back)),
+            Row("load", "change", action=flow("change")),
+            Row("load", "load", action=flow("load")),
+            Row("unload", "unload", action=flow("unload")),
             Row("nozzle", "purge", note="10 mm", action=lambda: self._extrude(10)),
             Row("spool", "spool", more=True, action=lambda: self._menu_spools(
                 lambda: self._menu_filament(back)))]))
-
-    def _filament_heat(self, mode, back, temp=None):
-        def again():
-            self._menu_filament(back)
-        hot = self.pd.thermalManager["temp_hotend"][0]
-        if temp is None and hot["target"] < self.pd.EXTRUDE_MINTEMP:
-            rows = [Row("back", "back", action=again)]
-            for name, temps in self.presets:
-                rows.append(Row("preheat", name, note="%d\u00b0" % temps[0],
-                                action=lambda t=temps[0]:
-                                self._filament_heat(mode, back, t)))
-            self.show(Screen("menu", "filament", "load", rows))
-            return
-
-        def cancel():
-            self._filament_cool()
-            again()
-        goal = temp or hot["target"]
-        if temp is not None:
-            self.filament_heat = True
-            self._run("M104 S%d" % temp)
-        screen = Screen("menu", mode, "load",
-                        [Row("back", "cancel", action=cancel)])
-
-        def tick():
-            screen.lines = ["Heating the nozzle", "%d\u00b0 of %d\u00b0" % (
-                hot["celsius"], goal)]
-            screen.part = hot["celsius"] / max(1., goal)
-            if hot["celsius"] >= goal - 3 and hot["target"] >= goal - 3:
-                if mode == "load":
-                    self._filament_insert(back, cancel)
-                else:
-                    self._filament_move("unload", back)
-        screen.tick = tick
-        self.show(screen)
-        tick()
 
     def _filament_cool(self):
         """Only switch the heater off if this menu switched it on."""
@@ -2525,52 +2680,108 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._run("M104 S0")
         self.filament_heat = False
 
-    def _filament_insert(self, back, cancel):
-        self.show(Screen("menu", "load", "load", [
-            Row("load", "continue", action=lambda: self._filament_move("load", back)),
-            Row("back", "cancel", action=cancel)],
-            ["Push the filament in until it stops, then continue."]))
+    def _filament_flow(self, mode, back, temp=None, origin=None):
+        """Load, unload or change: one screen with one bar for all steps."""
+        origin = origin or (lambda: self._menu_filament(back))
+        hot = self.pd.thermalManager["temp_hotend"][0]
+        if temp is None and hot["target"] < self.pd.EXTRUDE_MINTEMP:
+            rows = [Row("back", "back", action=origin)]
+            for name, temps in self.presets:
+                rows.append(Row("preheat", text=material_name(name),
+                                note="%d\u00b0" % temps[0], action=lambda t=temps[0]:
+                                self._filament_flow(mode, back, t, origin)))
+            self.show(Screen("menu", "which", "load", rows))
+            return
+        # Parts of the bar for heating, unloading and loading
+        warm, out, into = {"load": (.5, 0., .5), "unload": (.6, .4, 0.),
+                           "change": (.35, .2, .45)}[mode]
+        goal, cold = temp or hot["target"], min(hot["celsius"], 25.)
+        screen = Screen("menu", mode, "load")
 
-    def _filament_move(self, mode, back):
-        def split(length, speed):
-            moves = []
-            while abs(length) > .01:
-                part = max(-25., min(25., length))
-                moves.append("G1 E%.2f F%d" % (part, speed))
-                length -= part
-            return moves
-        if mode == "load":
-            text, moves = "Loading", split(self.load_length, 300)
-        elif mode == "more":
-            text, moves = "Loading", split(20., 300)
-        else:
-            text = "Unloading"
-            moves = split(10., 300) + split(-self.unload_length - 10., 1500)
-        waiting = Screen("menu", "wait", "load", lines=[
-            text, "The extruder moves the filament."])
-        self.show(waiting)
+        def step(lines, rows=(), tick=None):
+            screen.lines, screen.rows, screen.sel = lines, list(rows), 0
+            screen.tick = tick
+            self._wake()
+            self.refresh()
+
+        def cancel():
+            self._filament_cool()
+            origin()
 
         def finish():
             self._filament_cool()
-            back()
-
-        def done():
-            if self.screen is not waiting:
-                return
-            if mode == "unload":
-                rows = [Row("load", "load",
-                            action=lambda: self._filament_heat("load", back)),
-                        Row("ok", "done", action=finish)]
-                lines = ["Pull the filament out."]
+            if mode == "change" and self.spool:
+                self._menu_spools(back)
             else:
-                rows = [Row("ok", "done", action=finish),
-                        Row("load", "more",
-                            action=lambda: self._filament_move("more", back))]
-                lines = ["Is the new color coming out clean?"]
-            self.show(Screen("menu", "unload" if mode == "unload" else "load", "load",
-                             rows, lines))
-        self._run("\n".join(["SAVE_GCODE_STATE NAME=_e3v3se_ui", "M83"] + moves + [
-            "RESTORE_GCODE_STATE NAME=_e3v3se_ui", "M400"]), done)
+                back()
+
+        def move(line, moves, first, share, then):
+            """Run (length, speed) moves while the bar follows the clock."""
+            commands, needed = [], .5
+            for length, speed in moves:
+                needed += abs(length) * 60. / speed
+                while abs(length) > .01:
+                    part = max(-25., min(25., length))
+                    commands.append("G1 E%.2f F%d" % (part, speed))
+                    length -= part
+            begun = self._now()
+
+            def tick():
+                screen.part = first + share * min(1., (self._now() - begun) / needed)
+
+            def done():
+                if self.screen is screen:
+                    screen.part = first + share
+                    then()
+            step([line], tick=tick)
+            tick()
+            self._run("\n".join(["SAVE_GCODE_STATE NAME=_e3v3se_ui", "M83"]
+                                + commands
+                                + ["RESTORE_GCODE_STATE NAME=_e3v3se_ui", "M400"]),
+                      done)
+
+        def heating():
+            screen.lines = ["Heating the nozzle", "%d\u00b0 of %d\u00b0" % (
+                hot["celsius"], goal)]
+            screen.part = max(screen.part, warm * max(0., min(1., (
+                hot["celsius"] - cold) / max(1., goal - cold))))
+            if hot["celsius"] >= goal - 3 and hot["target"] >= goal - 3:
+                screen.part = warm
+                (insert if mode == "load" else unload)()
+
+        def unload():
+            move("Unloading the filament", [(10., 300), (-self.unload_length - 10., 1500)],
+                 warm, out, insert if mode == "change" else pulled)
+
+        def pulled():
+            step(["Pull the filament out."], [
+                Row("load", "load", action=lambda: self._filament_flow("load", back)),
+                Row("ok", "done", action=finish)])
+
+        def insert():
+            step(["Pull the old filament out and push the new one in until it stops."
+                  if mode == "change" else
+                  "Push the filament in until it stops, then continue."], [
+                Row("load", "continue", action=load), Row("back", "cancel", action=cancel)])
+
+        def load():
+            move("Loading the filament", [(self.load_length, 300)], warm + out, into,
+                 loaded)
+
+        def more():
+            move("Loading the filament", [(20., 300)], .8, .2, loaded)
+
+        def loaded():
+            step(["Is the new color coming out clean?"], [
+                Row("ok", "done", action=finish), Row("load", "more", action=more)])
+
+        screen.part = 0.
+        step(["Heating the nozzle"], [Row("back", "cancel", action=cancel)], heating)
+        if temp is not None:
+            self.filament_heat = True
+            self._run("M104 S%d" % temp)
+        self.show(screen)
+        heating()
 
     # ---- spools ----
 
@@ -2615,6 +2826,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # ---- saving ----
 
     def _ask_save(self, lines, script, back):
+        self._wake()
+
         def save():
             self.show(Screen("menu", "wait", "save", lines=[
                 "Saving", "Klipper restarts now."]))
@@ -2792,7 +3005,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 return -os.path.getmtime(os.path.join(root, subdir + name))
             except OSError:
                 return 0
-        for name in sorted(names, key=lambda n: (age(n), n.lower())):
+        by_name = self.settings["sort"] == "name"
+        for name in sorted(names, key=lambda n: (
+                0 if by_name else age(n), n.lower())):
             rows.append(Row("print", text=os.path.splitext(name)[0],
                             action=lambda n=name: self._menu_start(subdir + n)))
         self.show(Screen("menu", "files", "folder", rows))
@@ -2800,15 +3015,33 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.screen.lines = ["No files found."]
 
     def _menu_start(self, path):
-        def start():
+        def begin():
             self._run('SDCARD_PRINT_FILE FILENAME="%s"' % path)
             self.show(self._starting(path))
+
+        def start():
+            if not self._wrong_filament(screen.info):
+                begin()
+                return
+            again = lambda: self._menu_start(path)
+            self.show(Screen("menu", "material", "info", [
+                Row("load", "swap", action=lambda: self._filament_flow(
+                    "change", again, origin=again)),
+                Row("print", "print", action=begin),
+                Row("back", "back", action=again)], [
+                    "The file is for %s, the spool is %s." % (
+                        screen.info["type"], " ".join(t for t in (
+                            self.spool["material"], self.spool["name"]) if t))]))
         screen = Screen("start", "start", "print", [
             Row("print", text="Print", action=start), Row("print", text="Layers"),
             Row("back", "back", action=lambda: self._menu_files(self.subdir))])
         self._movie(path)
         screen.path, screen.info = path, self._file_info(path)
         self.show(screen)
+
+    def _wrong_filament(self, info):
+        return bool(self.spool) and not same_material(
+            info.get("type", ""), self.spool["material"])
 
     def _starting(self, path):
         screen = Screen("begin", "wait", "print")
@@ -2837,7 +3070,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 info["seconds"] = int(match.group(1))
         match = re.search(r"^; *filament_type *= *([^\s;,]+)", text, re.M)
         if match:
-            info["type"] = match.group(1).strip('"')[:5]
+            info["type"] = match.group(1).strip('"')[:8]
         match = re.search(r"filament used \[g\] *= *([\d.]+)", text)
         if match:
             info["grams"] = float(match.group(1))
@@ -3057,7 +3290,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         try:
             if asleep:
                 if self.screen.kind == "saver":
-                    self.Goto_MainMenu()
+                    before = self.screen.previous
+                    if before is not None and before.lines and before.rows:
+                        self.show(before)  # a question still needs its answer
+                    else:
+                        self.Goto_MainMenu()
                 return
             if self.checkkey in (self.ManualProbeProcess, self.IconFinder):
                 super().key_event(key, eventtime)
@@ -3215,6 +3452,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.Goto_ManualProbe_Menu()
         elif self.checkkey == self.ManualProbeProcess:
             self.Goto_MainMenu()
+        if self.probing and self.is_manual_probe_active():
+            self.probing = "begun"
+        elif self.probing == "begun":
+            self.probing = False
+            if self._status("configfile").get("save_config_pending"):
+                self._ask_save(["Klipper restarts to save the new Z offset."],
+                               "SAVE_CONFIG", self.Goto_MainMenu)
+        close, s = self.settings["close"], self.screen
+        if (close and s.kind == "menu" and s.edit is None and s.tick is None
+                and not s.lines and self._now() - self.last_input > close):
+            self.Goto_MainMenu()
         if self.screen.kind == "print" and status == "printing" and (
                 self._now() - self.last_input > CONTROLS_TIMEOUT):
             self._switch("view")
@@ -3228,13 +3476,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if self.screen.tick is not None:
             self.screen.tick()
         idle = self._now() - self.last_input
-        if (self.dim_after and idle >= self.dim_after and not self.is_dimmed
+        if (self.settings["dim"] and idle >= self.settings["dim"] and not self.is_dimmed
                 and status != "printing" and self.checkkey == self.MainMenu
-                and self.screen.title != "wait"):
+                and self.screen.title != "wait"
+                and (self.screen.rows or self.screen.kind != "menu")):
             self.lcd.set_backlight_brightness(5)
             self.is_dimmed = True
-            if self.screensaver and not self._job_active():
-                self.show(Screen("saver", "main", "home"))
+            if self.settings["clock"] and not self._job_active():
+                screen = Screen("saver", "main", "home")
+                screen.previous = self.screen
+                self.show(screen)
         if self.checkkey != self.IconFinder:
             self.refresh()
 

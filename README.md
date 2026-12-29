@@ -116,7 +116,7 @@ All are optional and go into `[e3v3se_ui]`.
 | `bed_size` | from the axes | Bed size in mm, if `position_max` of X and Y does not match it |
 | `model_zoom` | automatic | Largest zoom of the model. Smaller numbers keep small models small; `1` is the scale at which the whole bed would fit |
 | `spool_color` | `True` | Draw the model in the color of the Spoolman spool |
-| `preheat_pla`, `preheat_petg`, `preheat_tpu` | `200, 60` / `230, 80` / `220, 50` | Nozzle and bed temperature |
+| `preheat_pla`, `preheat_petg`, `preheat_abs`, `preheat_asa`, `preheat_tpu` | `200, 60` / `230, 80` / `240, 90` / `250, 95` / `220, 50` | Nozzle and bed temperature. Any other name adds a material of your own, for example `preheat_nylon: 250, 70` |
 | `load_length`, `unload_length` | `60` | Filament length in mm |
 | `fast_drawing` | `True` | Uses our own command in the display file. `False` if the model stays invisible with an older file |
 | `dim_after` | `300` | Seconds until the screen dims, `0` for never |

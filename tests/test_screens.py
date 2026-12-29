@@ -181,10 +181,11 @@ class C:
     def getint(s,k,d=None,minval=None):return d
     def getchoice(s,k,ch,d=None):return ch[os.environ.get('LAYOUT',d)] if k=='layout' else ch[ACC]
     def getfloat(s,k,d=None,above=None,minval=None):return float(os.environ.get('ZOOM',d)) if k=='model_zoom' else d
-    def getintlist(s,k,d=None,count=None):return d
+    def getintlist(s,k,d=None,count=None):return (250,70) if k=='preheat_nylon' else d
+    def get_prefix_options(s,p):return ['preheat_nylon']
     def getsection(s,n):return O(getfloat=lambda k,d,note_valid=0:{'position_min':-3.,'position_max':250.}[k])
 import extras.e3v3se_ui as U
-ui=U.load_config(C());shots=[]
+U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);ui=U.load_config(C());shots=[]
 def snap(n):shots.append((n,P.i.copy()))
 def same(what=''):
     """What was changed step by step looks like the same screen drawn at once."""
@@ -284,10 +285,50 @@ names=[x.text for x in ui.screen.rows];key(*[D]*(names.index('PLA Sky Blue')-ui.
 gm.s['homing_origin'][2]=0.;go('savez');assert top()=='message';snap('Nothing to save');key(CL)
 gm.s['homing_origin'][2]=-.045;go('savez');snap('Save Z offset?');go('savenow');RE.run(.5);assert log[-1]=='SET_GCODE_OFFSET Z=-0.045\nZ_OFFSET_APPLY_PROBE\nSAVE_CONFIG',log[-1]
 ui.Goto_MainMenu();ex.s.update(temperature=24.,target=0.);RE.run(1)
-home(2);snap('Filament');n1=len(log);go('purge');assert top()=='message';key(CL);go('load');snap('Load: material');go('pla');assert log[-1]=='M104 S200';ex.s['temperature']=120.;RE.run(2);snap('Load: heating')
-ex.s['temperature']=199.;RE.run(2);snap('Load: insert');go('continue');RE.run(.5);snap('Load: check');s=log[-1];assert s.count('G1 E25.00 F300')==2 and 'G1 E10.00 F300' in s and s.endswith('M400'),s
-go('more');RE.run(.5);assert 'G1 E20.00' in log[-1];go('done');assert log[-1]=='M104 S0' and top()=='main' and ui.screen.sel==2;key(CL)
+home(2);snap('Filament');n1=len(log);go('purge');assert top()=='message';key(CL);go('load');snap('Load: material');go('PLA');assert log[-1]=='M104 S200';ex.s['temperature']=120.;RE.run(2);snap('Load: heating')
+ex.s['temperature']=199.;RE.run(2);snap('Load: insert');go('continue');s=log[-1];RE.run(14);snap('Load: check');assert s.count('G1 E25.00 F300')==2 and 'G1 E10.00 F300' in s and s.endswith('M400'),s
+go('more');assert 'G1 E20.00' in log[-1];RE.run(.5);go('done');assert log[-1]=='M104 S0' and top()=='main' and ui.screen.sel==2;key(CL)
 ex.s.update(target=200.);RE.run(1.2);go('unload');RE.run(1.5);s=log[-1];assert s.count('E-25.00')==2 and 'E-20.00' in s,s;n1=len(log);snap('Unload: done');go('done');assert 'M104 S0' not in log[n1:],'must keep own preheat';ex.s.update(target=0.);RE.run(1);key(CL);go('spool');RE.run(2);go('back');assert top()=='filament';go('back')
+# change of the filament: one bar for all steps, that never goes back
+def bar():
+    x=16;y=ui.ASK_Y+44+23*(2 if WIDE else 3)+17;return sum(P.i.getpixel((k,y))==c565(U.ORANGE) for k in range(x,W-16))
+BUSY=[0.];_run=G.run_script
+def slow_run(s,x):
+    if BUSY[0] and x.endswith('M400'):
+        log.append(x);t=RE.t+BUSY[0];return RE.run(BUSY[0])
+    return _run(s,x)
+ex.s.update(temperature=24.,target=0.);RE.run(1.2);home(2);go('change');RE.run(1);snap('Change: material');assert 'Nylon' in [x.text for x in ui.screen.rows];go('PETG');assert log[-1]=='M104 S230';RE.run(1);bars_=[bar()];S0=ui.screen
+for t in(60.,120.,190.,226.):ex.s['temperature']=t;RE.run(1.);bars_.append(bar());t==120. and (snap('Change: heating'),same('heating'))
+G.run_script=slow_run;BUSY[0]=0;ex.s['temperature']=229.
+RE.run(1);bars_.append(bar());assert ui.screen is S0 and [x.label for x in ui.screen.rows]==['continue','cancel'],ui.screen.lines;assert log[-1].count('E-25.00')==2;same('swap');snap('Change: swap')
+n1=len(log);ui._run=lambda script,done=None:(log.append(script),LATER.append(done));LATER=[]
+go('continue');RE.run(1)
+for k in range(12):
+    RE.run(1);bars_.append(bar());assert not ui.screen.rows
+    if k==5:snap('Change: loading');same('loading');key(CL);assert ui.screen is S0
+del ui._run;LATER[0]();RE.run(1);bars_.append(bar());G.run_script=_run
+assert bars_==sorted(bars_) and bars_[-1]==W-32 and len(set(bars_))>=12,bars_;snap('Change: check');same('check');go('done');RE.run(2);assert top()=='spool' and log[-1]=='M104 S0',(top(),log[-1]);go('back')
+assert ui.screen.kind=='home'
+# wrong filament before a print
+assert U.same_material('PLA+','PLA-CF') and U.same_material('','PLA') and not U.same_material('PETG','PLA')
+old=ui.spool;ui.spool=dict(ui.spool,material='PETG',name='Jet Black');ui.spool_due=1e9;ui._menu_start('thumb3.gcode');RE.run(8);snap('Start: other material');n1=len(log);key(CL);RE.run(.5);assert top()=='material' and len(log)==n1;snap('Wrong filament');same('wrong')
+go('back');assert ui.screen.kind=='start';key(CL);go('swap');assert top()=='which';go('back');assert ui.screen.kind=='start',ui.screen.kind
+key(CL);real_run=G.run_script;G.run_script=lambda s,x:log.append(x);go('print');G.run_script=real_run;assert log[-1].startswith('SDCARD_PRINT');ui.spool=old;ui.spool_due=0;ui.Goto_MainMenu();RE.run(1)
+# calibration
+G.ready_gcode_handlers.update(PROBE_CALIBRATE=1,PID_CALIBRATE=1);ob['configfile'].s['save_config_pending']=False
+home(3);go('calib');RE.run(1);snap('Calibration');same()
+go('fantest');assert log[-1]=='M106 S255';RE.run(2);snap('Fan test');same('fan');RE.run(3);snap('Fan test: question');same('fan?');go('Yes');assert log[-1]=='M106 S0' and top()=='calib'
+go('fantest');RE.run(5);go('No');RE.run(.5);assert top()=='message';snap('Fan test: failed');key(CL);assert top()=='calib'
+PEAKS=O(peaks=[]);ob['heaters']=O(lookup_heater=lambda n:O(control=PEAKS));go('Tune nozzle heater');snap('Heater tuning');same('pid?');LATER=[];ui._run=lambda script,done=None:(log.append(script),LATER.append(done));go('start');assert log[-1].startswith('PID_CALIBRATE HEATER=extruder TARGET=200');b_=[]
+ex.s['temperature']=100.;RE.run(1);b_.append(bar());PEAKS.peaks+=[1]*6;ex.s['temperature']=201.;RE.run(1);b_.append(bar());snap('Heater tuning: running');same('pid');RE.run(400);assert top()=='pid' and not ui.is_dimmed
+ob['configfile'].s['save_config_pending']=True;PEAKS.peaks+=[1]*7;RE.run(1);b_.append(bar());assert b_==sorted(set(b_)) and b_[-1]==W-32,b_;del ui._run;LATER[0]();RE.run(.5);assert top()=='save',(top(),ui.screen.lines);RE.run(400);assert ui.screen.kind=='saver';key(D);assert top()=='save','question lost';same();go('later');assert top()=='calib';ex.s.update(temperature=24.)
+go('zoff');snap('Z offset: paper');go('start');assert log[-1]=='G28\nPROBE_CALIBRATE';mp.status={'is_active':True,'z_position':5.};RE.run(2);snap('Z offset: probe');key('long_click');mp.status={'is_active':False};RE.run(2);assert top()=='save',top();snap('Z offset: save');go('later');assert ui.screen.kind=='home';ob['configfile'].s['save_config_pending']=False
+# settings of the screen are kept
+home(4);go('screen');RE.run(1);snap('Screen settings');key(D,CL);assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
+key(D,CL);assert ui.settings['close']==30;RE.run(25);assert top()=='screen';RE.run(10);assert ui.screen.kind=='home'
+ui._menu_files();names=[x.text for x in ui.screen.rows if not x.more][1:];assert names==sorted(names,key=str.lower),names
+ui.changed={};ui.settings.update(sort='time',close=0);ui._read_settings();assert ui.settings['sort']=='name' and ui.settings['close']==30;ui.settings.update(sort='time',close=0);ui.Goto_MainMenu();RE.run(1)
+ex.s.update(temperature=24.,target=0.);SID[0]=3;ui.spool_due=0;RE.run(3)
 # blue spool, layers on the start screen
 ui._menu_start('thumb3.gcode');RE.run(8);snap('Spool colour');key(D);snap('Layers selected');key(CL);key(*['up']*3);RE.run(5);snap('Scrolling layers');same();assert ui.screen.scrub==76//2-3
 key(CL);snap('Layer menu');go('Pause before layer 36');RE.run(5);assert ui.screen.kind=='start' and ui.screen.scrub is None and list(ui._pauses('thumb3.gcode'))==[35];snap('Start with a pause')

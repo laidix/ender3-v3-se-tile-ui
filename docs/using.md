@@ -30,6 +30,33 @@ print is paused.
 *Pressure adv.* in Tune applies until the next restart of Klipper, put the value into
 `printer.cfg` to keep it.
 
+## Filament
+
+*Change filament* does everything on one screen: it heats, unloads, waits for the new
+filament and loads it. The bar shows how far the whole change is. With Spoolman, it asks
+for the new spool at the end.
+
+If the file is for another material than the active spool, the screen asks before it
+starts the print. PLA+ or PLA-CF count as PLA. This needs Spoolman.
+
+## Calibration
+
+Under *Control*. Not available during a print.
+
+| Entry | What it does |
+|---|---|
+| Level the bed | `BED_MESH_CALIBRATE` |
+| Z offset | `PROBE_CALIBRATE`: lower the nozzle until a sheet of paper only just moves, then hold the knob |
+| Fan test | Runs the fan at the nozzle at full speed |
+| Tune nozzle / bed heater | `PID_CALIBRATE` at 200 and 60 degrees. Cannot be stopped on the screen |
+
+Klipper restarts to save the result, the screen asks first.
+
+## Settings of the screen
+
+*Settings*, *Screen*: click a row for the next value. They are kept in
+`~/.config/e3v3se_ui.json` and win over `dim_after` and `screensaver` in `printer.cfg`.
+
 ## Info
 
 *Sensors* shows the temperatures, how hard the heaters work and every
