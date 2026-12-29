@@ -4,7 +4,11 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 EXTRAS="${KLIPPER_PATH:-$HOME/klipper}/klippy/extras"
 if [ ! -f "$EXTRAS/e3v3se_display.py" ]; then
-    echo "The Klipper fork with display support was not found in $EXTRAS"
+    echo "Klipper with display support was not found in $EXTRAS"
+    echo "Tile UI needs this fork instead of the normal Klipper:"
+    echo "https://github.com/jpcurti/ender3-v3-se-klipper-with-display"
+    echo "See step 0 in the README. Is it in another folder? Then run:"
+    echo "KLIPPER_PATH=/path/to/klipper $0"
     exit 1
 fi
 STATE=$(curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?print_stats" || true)
