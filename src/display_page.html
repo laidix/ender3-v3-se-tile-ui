@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tile UI display file</title>
+<style>
+body { margin: 0; background: #0d0d0d; color: #f2f2f2; font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 620px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; margin: 0 0 4px; border-bottom: 2px solid #ff6a13; padding-bottom: 12px; }
+h2 { font-size: 18px; margin: 32px 0 8px; }
+p, li { color: #c8c8c8; }
+a { color: #ff8a43; }
+code { color: #f2f2f2; }
+fieldset { border: 0; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+label.tile { background: #202020; padding: 12px 18px; cursor: pointer; }
+label.tile:has(input:checked) { outline: 3px solid #ff6a13; }
+input[type=file] { background: #202020; color: #f2f2f2; padding: 12px; width: 100%; box-sizing: border-box; }
+button { background: #ff6a13; color: #000; border: 0; padding: 14px 24px; font: inherit; font-weight: 600; cursor: pointer; margin-top: 16px; }
+button:disabled { background: #333; color: #888; cursor: default; }
+#state { min-height: 26px; margin-top: 16px; }
+.bad { color: #ff7b6b; } .good { color: #7bd88f; }
+</style>
+</head>
+<body>
+<main>
+<h1>Tile UI display file</h1>
+<p>Version @@VERSION@@, for the Ender-3 V3 SE with Klipper. Your file stays on this
+computer, nothing is uploaded.</p>
+
+<h2>1. Accent color</h2>
+<fieldset>
+<label class="tile"><input type="radio" name="color" value="orange" checked> Orange</label>
+<label class="tile"><input type="radio" name="color" value="green"> Green</label>
+</fieldset>
+
+<h2>2. Position of the display</h2>
+<fieldset>
+<label class="tile"><input type="radio" name="layout" value="" checked> Upright (normal)</label>
+<label class="tile"><input type="radio" name="layout" value="-sideways"> Sideways, knob on the right</label>
+</fieldset>
+
+<h2>3. Your stock display file</h2>
+<p>Creality's display firmware 1.0.6 as a <code>.tft</code> file. It belongs to Creality
+and is not part of this project. Keep it: flashing it brings the original screen back.</p>
+<input type="file" id="file" accept=".tft">
+
+<button id="make" disabled>Make tjc.tft</button>
+<p id="state" role="status"></p>
+
+<h2>4. Flash it</h2>
+<ol>
+<li>Format a microSD card as FAT32 with 4096 byte clusters.</li>
+<li>Create a folder <code>TJC_SET</code> on it and put <code>tjc.tft</code> inside.</li>
+<li>Switch the printer off and put the card into the slot of the display.</li>
+<li>Switch it on, wait for the update, switch it off and remove the card.</li>
+</ol>
+<p>You flash at your own risk. The Klipper part is installed separately, see the
+<a href="https://github.com/laidix/ender3-v3-se-tile-ui#readme">README</a>.</p>
+</main>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+const table = new Uint32Array(256).map((_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = table[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+async function inflate(text) {
+  const packed = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function build(data, stock, name) {
+  if (stock.length !== data.size || crc32(stock) !== data.stock) {
+    throw new Error("This is not the stock display file 1.0.6 that Tile UI is made for.");
+  }
+  const variant = data.variants[name], patch = await inflate(variant.patch);
+  const view = new DataView(patch.buffer), result = stock.slice();
+  for (let at = 0; at < patch.length;) {
+    const offset = view.getUint32(at, true), length = view.getUint32(at + 4, true);
+    result.set(patch.subarray(at + 8, at + 8 + length), offset);
+    at += 8 + length;
+  }
+  if (crc32(result) !== variant.crc) throw new Error("The result is damaged. Do not flash it.");
+  return result;
+}
+if (typeof document !== "undefined") {
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const file = document.getElementById("file"), make = document.getElementById("make");
+  const state = document.getElementById("state");
+  const chosen = name => document.querySelector(`input[name=${name}]:checked`).value;
+  file.onchange = () => { make.disabled = !file.files.length; state.textContent = ""; };
+  make.onclick = async () => {
+    make.disabled = true;
+    state.className = "";
+    state.textContent = "Working...";
+    try {
+      const stock = new Uint8Array(await file.files[0].arrayBuffer());
+      const layout = chosen("layout");
+      const result = await build(data, stock, chosen("color") + layout);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([result], { type: "application/octet-stream" }));
+      link.download = "tjc.tft";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      state.className = "good";
+      state.textContent = "Done and checked: tjc.tft is in your downloads." +
+        (layout || chosen("color") === "green" ? " Also set " + [
+          layout && "layout: sideways", chosen("color") === "green" && "accent: green",
+        ].filter(Boolean).join(" and ") + " in printer.cfg." : "");
+    } catch (error) {
+      state.className = "bad";
+      state.textContent = error.message;
+    }
+    make.disabled = false;
+  };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Changelog
+
+## 1.0
+
+The first release. Tested on one printer: an Ender-3 V3 SE with jpcurti's Klipper fork
+on a Raspberry Pi 4B, upright and sideways.
+
+**New since the first versions on GitHub**
+
+- The display file is made in your browser from your own stock file, without Python
+- Sideways layout: the model over the whole width, name, time and percentage below it
+- The percentage and the time left follow the printing time, not the position in the file
+- The model grows when it appears, loses its color at the start (sideways) and is
+  printed once more at the end. `animations: False` turns this off
+- A cube shows how far a large file has been read
+- Menus: sensors, restart of Klipper, fan in Preheat, pressure advance in Tune
+
+**Good to know**
+
+- Normal Klipper is not enough, see step 0 of the README
+- Whoever flashed a display file before 28 December 2026, 22:30 has to flash the new one
+- A damaged picture, a white area or a line, was seen twice when a print ended. The
+  screen now waits a moment and draws itself again. It has not come back since, but the
+  cause is not proven. Please report it with a photo if you see it
+- You flash at your own risk

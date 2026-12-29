@@ -37,11 +37,9 @@ These pictures come from the simulator in `tests/`.
 - [jpcurti's Klipper fork](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
   in place of the normal Klipper: **Tile UI does not work without it**, see
   [step 0](#0-klipper-with-display-support)
-- The stock display file `tjc.tft`. It belongs to Creality and is not included.
-- On your PC: Python 3, `pip install cairocffi pillow numpy`, the
-  [Inter](https://rsms.me/inter/) font (set `INTER` to the folder with its `.otf`
-  files if it is not found), and the `menu-program` branch of the
-  [TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/menu-program)
+- Creality's stock display file, firmware 1.0.6, ending in `.tft`. It belongs to
+  Creality and is not included.
+- A FAT32 microSD card for the display
 
 ## 0. Klipper with display support
 
@@ -69,14 +67,13 @@ has to run Creality's display firmware 1.0.6, which the fork is made for.
 
 ## 1. Display firmware
 
-```
-export TJC_TOOLS=/path/to/TJC-firmware-reverse-engineering
-python3 tools/build.py stock.tft orange
-```
-
-Copy the folder `build/orange/TJC_SET` to a FAT32 microSD card (4096 byte
-clusters). Switch the printer off, put the card into the slot on the side of the
-screen, switch it on and wait for the update. Remove the card afterwards.
+1. Download [tile-ui-display.html](display/tile-ui-display.html) ("Download raw file")
+   and open it in your browser.
+2. Choose the color and the position of the display, select your stock file and click
+   **Make tjc.tft**. The page checks both files. Nothing is uploaded.
+3. Put `tjc.tft` into a folder `TJC_SET` on a FAT32 microSD card (4096 byte clusters).
+4. Switch the printer off, put the card into the slot on the side of the screen, switch
+   it on and wait for the update. Switch it off again and remove the card.
 
 Keep the stock file: flashing it the same way brings back the original pictures.
 You flash at your own risk.
@@ -87,20 +84,15 @@ The display can also be used turned by 90 degrees, with the knob on the right:
 
 ![Sideways](docs/sideways.png)
 
-```
-python3 tools/build.py stock.tft orange sideways
-```
-
-Flash `build/orange-sideways/TJC_SET` instead and add `layout: sideways` to
-`[e3v3se_ui]`. You need a holder for it. Both have to match: with the wrong setting
-the screen is cut off.
+Choose **Sideways** on the page and add `layout: sideways` to `[e3v3se_ui]`. You need a
+holder for it. Both have to match: with the wrong setting the screen is cut off.
 
 ## 2. Klipper module
 
 On the Raspberry Pi, while nothing is printing:
 
 ```
-git clone <this repository> ~/ender3-v3-se-tile-ui
+git clone https://github.com/laidix/ender3-v3-se-tile-ui ~/ender3-v3-se-tile-ui
 ~/ender3-v3-se-tile-ui/install.sh
 ```
 
@@ -137,6 +129,7 @@ All are optional and go into `[e3v3se_ui]`.
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md): the display, the layers and the speed
 - [Development](docs/development.md): files, build, simulator and tests
+- [Changelog](CHANGELOG.md)
 
 ## Credits
 

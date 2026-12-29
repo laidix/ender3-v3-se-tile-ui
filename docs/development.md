@@ -18,7 +18,19 @@ python3 tools/build.py                     # only the module
 python3 tools/build.py stock.tft orange    # module and display file
 ```
 
-The second form needs the programs listed in the README.
+The second form needs Python 3 with `pip install cairocffi pillow numpy`, the
+[Inter](https://rsms.me/inter/) font (set `INTER` to the folder with its `.otf` files if
+it is not found) and the `menu-program` branch of the
+[TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/menu-program),
+with `TJC_TOOLS` set to its folder. Add `sideways` as a third word for that layout.
+
+## Release
+
+1. Build all four display files: `orange` and `green`, each also with `sideways`.
+2. `python3 tools/make_page.py stock.tft 1.0` writes `display/tile-ui-display.html`. It
+   holds only the changed bytes, so nobody gets Creality's file from us.
+3. Describe the version in `CHANGELOG.md` and merge into `main`.
+4. `git tag v1.0 && git push origin v1.0`. A GitHub action creates the release.
 
 ## Simulator
 
