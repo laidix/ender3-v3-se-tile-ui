@@ -49,6 +49,7 @@ def hhmm(seconds):
 THUMB = 114
 LOADING_WAIT = .8
 REPLAY_TIME = 3.5
+GROW_TIME, DRAIN_TIME = .7, 1.2
 PAGES = 3
 CONTROLS_TIMEOUT = 15.
 INFO_TIME = 2.
@@ -896,6 +897,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
         self.movie = (None, None)
+        self.wipe, self.drain = None, False
         self.movie_job = self.movie_part = None
         self.movie_options = [str(v) for v in (
             config.getfloat("model_zoom", 0., minval=0.),) + tuple(
@@ -1309,6 +1311,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.drawn["percent"] = percent
         text = "Reading file... %2d%%" % percent
         self._put("hint", text, lambda: self._stage_hint(text))
+        self._again(.25)
         if self._now() - s.created < LOADING_WAIT:
             return
         height = 44 * percent // 100
@@ -1376,10 +1379,58 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif self.screen.kind == "done" and self.screen.replay is not False:
             frame = self._replay(frame)
         if self.canvas is None:
-            self.canvas = (None, movie.blank())
-        if self.canvas[0] is None or self.canvas[0] != frame and not self.lcd.art:
+            self.canvas, self.wipe = (None, movie.blank()), None
+        first = self.canvas[0] is None
+        if first or self.drain and self.canvas[0] != frame:
+            self._begin_wipe(movie, frame, first)
+        self.drain = False
+        if self.wipe:
+            self._step_wipe(movie)
+        elif self.canvas[0] != frame and not self.lcd.art:
             self._paint_canvas(movie, frame, movie.image(frame))
         return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
+
+    def _begin_wipe(self, movie, frame, upwards):
+        """Change the model row by row, in the same time for every size."""
+        image, width = movie.image(frame), movie.width
+        if upwards:
+            # The bed comes first and at once
+            bed = len(model_palette((0, 0, 0))) - 4
+            self._paint_canvas(movie, -1, image.translate(bytes(
+                v if v >= bed else 0 for v in range(256))))
+        old = self.canvas[1]
+        rows = [y for y in range(len(image) // width) if
+                old[y * width:(y + 1) * width] != image[y * width:(y + 1) * width]]
+        self.wipe = [None, old, image, frame, upwards, min(rows, default=0),
+                     max(rows, default=0) + 1]
+
+    def _step_wipe(self, movie):
+        begun, old, new, frame, upwards, top, bottom = self.wipe
+        if not self.lcd.art:
+            if begun is None:
+                begun = self.wipe[0] = self._now()
+            part = (self._now() - begun) / (GROW_TIME if upwards else DRAIN_TIME)
+            if part >= 1.:
+                self.wipe = None
+                self._paint_canvas(movie, frame, new)
+                return
+            if upwards:
+                edge = int(bottom - (bottom - top) * part) * movie.width
+                image = old[:edge] + new[edge:]
+            else:
+                edge = int(top + (bottom - top) * part) * movie.width
+                image = new[:edge] + old[edge:]
+            self._paint_canvas(movie, -1, image)
+        self._again(.04)
+
+    def _again(self, delay):
+        """Draw the next step of an animation, unless the screen changes."""
+        s, reactor = self.screen, self.printer.get_reactor()
+
+        def step(eventtime):
+            if self.screen is s:
+                self.refresh()
+        reactor.register_callback(step, reactor.monotonic() + delay)
 
     def _replay(self, last):
         """A finished print grows once more, from the first to the last layer."""
@@ -1390,12 +1441,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if part >= 1.:
             s.replay = False
             return last
-
-        def again(eventtime):
-            if self.screen is s and s.kind == "done":
-                self.refresh()
-        reactor = self.printer.get_reactor()
-        reactor.register_callback(again, reactor.monotonic() + .12)
+        self._again(.12)
         return int(last * part)
 
     def _paint_canvas(self, movie, key, image):
@@ -3114,14 +3160,14 @@ class WideUI(E3v3seUI):
         if not (old is not screen and self._is_full(old)
                 and self._is_full(screen) and bed and bed[0] == "movie"
                 and bed[2] is self.movie[1] and self.canvas
-                and self.canvas[0] is not None
+                and self.canvas[0] is not None and not self.wipe
                 and not self.lcd.art and not self.lcd.plain):
             super().show(screen)
             return
         self.screen = screen
         screen.created = self._now()
         self.lcd.clear()
-        self.drawn = {"bed": bed}
+        self.drawn, self.drain = {"bed": bed}, screen.kind == "view"
         self.lcd.draw_rectangle(1, BLACK, 208, 0, self.W - 1, self.BAR_Y - 1)
         self.lcd.redraw()
 
