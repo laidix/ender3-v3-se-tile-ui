@@ -83,7 +83,7 @@ class Reactor:
         end=s.t+d
         while 1:
             for th in threading.enumerate():
-                if th is not threading.main_thread() and not getattr(th,'keep',0):th.join()
+                while th is not threading.main_thread() and not getattr(th,'keep',0) and th.is_alive():th.join(.01)
             h=min(s.tm,key=lambda h:h[0])
             if h[0]>end:break
             s.t=max(s.t,h[0]);h[0]=s.NEVER;w=h[1](s.t)
@@ -346,6 +346,29 @@ sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');asse
 sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
 RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['caption'] in('Paused before','Remaining time');ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
+# a finished print plays once more
+ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state='complete');sd.s['file_size']=0;RE.run(1.05);seen=[]
+assert ui.screen.kind=='done'
+for k in range(60):
+    RE.run(.1);seen.append(ui.canvas[0] if ui.canvas else None)
+    if k in(6,16,26):snap('Replay %d'%k)
+steps=[v for v in seen if v is not None];assert steps==sorted(steps) and len(set(steps))>=6 and steps[-1]==len(ui.movie[1].frames)-1,steps
+z1=P.i.copy();ui.show(ui.screen);ui.screen.replay=False;RE.run(3);assert list(z1.crop((0,60,208,220)).getdata())==list(P.i.crop((0,60,208,220)).getdata());key(CL);assert ui.screen.kind=='again';key(CL);ps.s['state']='cancelled';RE.run(2)
+# loading: the cube follows the number that the renderer leaves
+real=U.make_movie;part='/tmp/e3v3se-ui-part';go_on=[0]
+def slow(source,options,started):
+    started(part);threading.current_thread().keep=1
+    while not go_on[0]:threading.Event().wait(.002)
+    return real(source,options)
+shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/slow.gcode');U.make_movie=slow;ui.movie=(None,None);open(part,'w').write('0');ui._menu_start('slow.gcode');RE.run(.5);fills=[]
+for v in(5,40,75):
+    open(part,'w').write(str(v));RE.run(1.1);snap(f'Loading {v}%');assert ui.drawn.get('percent')==v,(v,ui.drawn);fills.append(ui.drawn['model'])
+assert fills==sorted(set(fills));go_on[0]=1
+for _ in range(1500):
+    RE.run(.05);threading.Event().wait(.02)
+    if ui.movie[0]:break
+RE.run(3);assert ui.movie[1],ui.movie
+assert ui.drawn['bed'][0]=='movie';U.make_movie=real;ui.Goto_MainMenu();RE.run(1)
 # close view of a small model
 shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/cube.gcode');sizes=[]
 def seams(top):

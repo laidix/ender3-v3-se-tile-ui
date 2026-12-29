@@ -57,7 +57,7 @@ def number(names, raw):
     return names.index(name) + 1
 
 
-def parse(path):
+def parse(path, report=lambda part: None):
     """Return segments, kinds, object numbers, object names and layers.
 
     A layer is [z, first segment, file position].
@@ -68,9 +68,13 @@ def parse(path):
     absolute = absolute_e = True
     kind, typed, layer_z, pos = FILL, False, None, 0
     with open(path, "rb") as f:
+        whole, mark = max(1, os.path.getsize(path)), 0
         for line in f:
             start = pos
             pos += len(line)
+            if pos > mark:
+                report(.45 * pos / whole)
+                mark = pos + whole // 40
             head = line[:3]
             if head in (b"G1 ", b"G0 ", b"G2 ", b"G3 "):
                 nx, ny, nz, ne, i, j = x, y, z, None, 0., 0.
@@ -185,7 +189,16 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
         # The sideways layout has no title over the model
         WIDTH, HEIGHT = int(width), int(height)
         BASE_X, TOP_MARGIN = WIDTH // 2, 4
-    seg, kinds, owners, names, layers = parse(path)
+    said = [-1]
+
+    def report(part):
+        """Leave the progress in the file that will hold the result."""
+        percent = int(100 * part)
+        if percent > said[0]:
+            said[0] = percent
+            with open(out, "w") as f:
+                f.write("%d" % percent)
+    seg, kinds, owners, names, layers = parse(path, report)
     layers = merge(layers)
     if not layers:
         raise ValueError("no layers found")
@@ -239,6 +252,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
     first_layer = 0
     for n, (z, first, position) in enumerate(layers):
         end = layers[n + 1][1] if n + 1 < len(layers) else len(kinds)
+        report(.45 + .5 * first / max(1, len(kinds)))
         thick = max(.05, z - last_z) if z > last_z else .2
         pending += thick * kz
         last_z = z

@@ -48,6 +48,8 @@ def hhmm(seconds):
 
 THUMB = 114
 PREVIEW_WAIT = 4.
+LOADING_WAIT = .8
+REPLAY_TIME = 3.5
 PAGES = 3
 CONTROLS_TIMEOUT = 15.
 INFO_TIME = 2.
@@ -175,6 +177,32 @@ class Movie:
         return find_rects(rows, top)
 
 
+def from_below(items):
+    """Order that lets a picture grow from the bottom to the top."""
+    return by_color(sorted(items, key=lambda item: -item[1][3]), 120)
+
+
+def loading_cube(height):
+    """Rows of palette numbers: a cube that is filled up to a height."""
+    half, tall = 36, 44
+    rows = []
+    for y in range(-tall - half // 2, half // 2 + 1):
+        row = []
+        for x in range(-half, half + 1):
+            edge = (half - abs(x)) // 2
+            value = None
+            for level, first in ((height, 8), (tall, 1)):
+                if level and abs(y + level) <= edge:
+                    value = first + 6
+                elif level and -level < y <= edge:
+                    value = first + (5 if x < 0 else 3)
+                if value is not None:
+                    break
+            row.append(value)
+        rows.append(row)
+    return rows
+
+
 def by_color(items, size=240):
     """Same colors next to each other, so that they share a message.
 
@@ -186,11 +214,12 @@ def by_color(items, size=240):
             for item in sorted(items[n:n + size], key=lambda item: item[0])]
 
 
-def make_movie(source, options):
+def make_movie(source, options, started=lambda path: None):
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "e3v3se_layers.py")
     handle, out = tempfile.mkstemp(".layers")
     os.close(handle)
+    started(out)
     try:
         job = subprocess.run([sys.executable, script, source, out] + options,
                              timeout=900,
@@ -567,6 +596,7 @@ class Screen:
         self.tick = None
         self.scrub = None
         self.page = 0
+        self.replay = None
 
 
 class PauseGate:
@@ -857,7 +887,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
         self.movie = (None, None)
-        self.movie_job = None
+        self.movie_job = self.movie_part = None
         self.movie_options = [str(v) for v in (
             config.getfloat("model_zoom", 0., minval=0.),) + tuple(
                 config.getintlist("bed_size", travel_size(config), count=2))
@@ -961,11 +991,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
 
             def done(movie):
-                self.movie_job = None
+                self.movie_job = self.movie_part = None
                 self.movie = (path, movie or False)
                 self.refresh()
+
+            def started(out):
+                self.movie_part = out
             self._background(lambda: make_movie(
-                os.path.join(root, path), self.movie_options), done)
+                os.path.join(root, path), self.movie_options, started), done)
         return None
 
     def _fetch(self, path, body=None):
@@ -1254,8 +1287,38 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._put("hint", 1, lambda: self._stage_hint(
                 "No preview in file"))
         else:
-            self._put("hint", 0, lambda: self._stage_hint("Reading file..."))
+            self._draw_loading(s)
         return "", ""
+
+    def _draw_loading(self, s):
+        """A cube on the bed that fills up while the layers are calculated."""
+        percent = 0
+        if self.movie_job is not None and self.movie_part:
+            try:
+                with open(self.movie_part, "rb") as f:
+                    percent = min(99, int(f.read(3) or 0))
+            except (OSError, ValueError):
+                percent = 99  # the result has just replaced the number
+        percent = max(percent, self.drawn.get("percent", 0))
+        self.drawn["percent"] = percent
+        text = "Reading file... %2d%%" % percent
+        self._put("hint", text, lambda: self._stage_hint(text))
+        if self._now() - s.created < LOADING_WAIT:
+            return
+        height = 44 * percent // 100
+        old, new = self.drawn.get("model"), loading_cube(height)
+        if old == height:
+            return
+        self.drawn["model"] = height
+        before = (loading_cube(old) if old is not None else
+                  [[None] * len(row) for row in new])
+        colors = model_palette(self._model_base())
+        rows = [[None if a == b or b is None else colors[b] for a, b in zip(p, q)]
+                for p, q in zip(before, new)]
+        x, y = self.MODEL_X - 36, BED_Y + 56 - 62
+        self.lcd.art.extend(from_below(
+            (color, (x + a, y + b, x + c, y + d))
+            for color, (a, b, c, d) in find_rects(rows, 0)))
 
     def _stage_name(self, name):
         self._put("name", name, lambda: self._centered(33, name))
@@ -1304,16 +1367,36 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif live:
             layer, frame = movie.find(
                 self._status("virtual_sdcard").get("file_position", 0))
+        elif self.screen.kind == "done" and self.screen.replay is not False:
+            frame = self._replay(frame)
         if self.canvas is None:
             self.canvas = (None, movie.blank())
         if self.canvas[0] is None or self.canvas[0] != frame and not self.lcd.art:
             self._paint_canvas(movie, frame, movie.image(frame))
         return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
 
+    def _replay(self, last):
+        """A finished print grows once more, from the first to the last layer."""
+        s, now = self.screen, self._now()
+        if s.replay is None:
+            s.replay = now
+        part = (now - s.replay) / REPLAY_TIME
+        if part >= 1.:
+            s.replay = False
+            return last
+
+        def again(eventtime):
+            if self.screen is s and s.kind == "done":
+                self.refresh()
+        reactor = self.printer.get_reactor()
+        reactor.register_callback(again, reactor.monotonic() + .12)
+        return int(last * part)
+
     def _paint_canvas(self, movie, key, image):
         colors = model_palette(self._model_base())
         shift = self._stage_shift() if movie.zoomed else 0
-        self.lcd.art.extend(by_color(
+        order = from_below if self.canvas[0] is None else by_color
+        self.lcd.art.extend(order(
             (color, (a, b + shift, c, d + shift)) for color, (a, b, c, d) in
             movie.changes(self.canvas[1], image, colors, self._stage_top() - shift,
                           self.BAR_Y - shift)))
