@@ -31,6 +31,12 @@ The same screens upright: `menus-upright.png`, `more-upright.png`.
 
 Upright: `files-upright.png`.
 
+## Still to do
+
+- Top and bottom panel in the new style, the same on every screen
+- Rows with round corners, file list, pop-ups
+- Animations, last
+
 ## Still open
 
 - Selected row in the menus: orange like the main screen, or white as drawn here.
