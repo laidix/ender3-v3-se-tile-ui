@@ -30,6 +30,8 @@ with `TJC_TOOLS` set to its folder. Add `sideways` as a third word for that layo
 2. `python3 tools/make_page.py stock.tft 1.0` writes `display/tile-ui-display.html`. It
    holds only the changed bytes, so nobody gets Creality's file from us.
 3. Describe the version in `CHANGELOG.md` and merge into `main`.
+   The version is written in `VERSION` in `src/e3v3se_ui.template.py`, the start-up
+   picture takes it from there.
 4. `git tag v1.0 && git push origin v1.0`. A GitHub action creates the release.
 
 ## Simulator

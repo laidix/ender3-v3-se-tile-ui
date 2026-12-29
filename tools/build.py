@@ -40,6 +40,9 @@ def module():
     places = "{\n" + "".join('    "%s": (\n%s    ),\n' % (layout, "".join(
         '        ("%s", %d, %d),\n' % (name, x, y)
         for name, (x, y, w, h) in tiles[layout].items())) for layout in tiles) + "}"
+    sizes = "{\n" + "".join('    "%s": {\n%s    },\n' % (layout, "".join(
+        '        "%s": (%d, %d),\n' % (name, w, h)
+        for name, (x, y, w, h) in tiles[layout].items())) for layout in tiles) + "}"
     with open(ROOT + "/src/fonts.json") as f:
         fonts = json.load(f)
     letters = "{\n" + "".join('    "%s": (%d, %d, bytes((\n%s))),\n' % (
@@ -47,7 +50,7 @@ def module():
             ", ".join(map(str, row)), 78, initial_indent="        ",
             subsequent_indent="        "))
         for name, (number, height, row) in fonts.items()) + "}"
-    source = source.replace("@@FONTS@@", letters).replace("@@TILES@@", places).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
+    source = source.replace("@@FONTS@@", letters).replace("@@TILES@@", places).replace("@@SIZES@@", sizes).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
     with open(ROOT + "/klipper/e3v3se_ui.py", "w") as f:
         f.write(source)
 

@@ -208,7 +208,15 @@ def key(*ks,w=.4):
 D='down';CL='click'
 def top():return ui.screen.title
 tb={}
-ui.handle_ready();RE.run(4);snap('Home')
+# the start-up picture turns into the main screen, no tile goes black in between
+P.i=Image.open(IM[0]).convert('RGB');P.d=ImageDraw.Draw(P.i);assert P.i.size==(W,H);snap('Start-up')
+ui.handle_ready();F=[P.i.copy()]
+for k in range(400):RE.run(.01);F.append(P.i.copy())
+for name,x,y in U.TILES[ui.LAYOUT]:
+    w,h=U.SIZES[ui.LAYOUT][name];q=(x+12,y+h//2);want=F[0].getpixel(q);assert max(want)>=36 and all(max(abs(a-b) for a,b in zip(i.getpixel(q),want))<=8 for i in F),(name,want)
+F=[i for i,j in zip(F[1:],F) if i.tobytes()!=j.tobytes()]
+if os.environ.get('FILM'):os.makedirs('/tmp/film',exist_ok=True);[i.save(f'/tmp/film/boot-{"wide" if WIDE else "up"}-{k:03d}.png') for k,i in enumerate(F)]
+snap('Home');same('start')
 key(CL);snap('Files');same('files');assert top()=='files'
 key(*[D]*10);snap('Files scrolled');key(*['up']*12);key(D,CL);snap('Subfolder');key(CL);assert ui.subdir==''
 names=[r.text for r in ui.screen.rows];key(*[D]*names.index('bracket_v2_PLA_2h22m'));key(CL);snap('Start print')
@@ -447,7 +455,7 @@ ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state
 assert U.without_time('Cube_PLA_12m3s')=='Cube_PLA' and U.without_time('a_4h51m')=='a' and U.without_time('part_v3')=='part_v3' and U.without_time('12m3s')=='12m3s'
 # menu entries after the example of Prusa
 ob['temperature_sensor raspberry_pi']=Stat(temperature=51.2);ob['system_stats']=Stat(sysload=.42);ex.s['power']=.31;ex.s['pressure_advance']=.04
-ui._menu_info();RE.run(1);go('sensors');RE.run(1);snap('Sensors');assert ('Raspberry Pi','51\u00b0') in ui.screen.facts and '31%' in ui.screen.facts[0][1],ui.screen.facts;same()
+ui._menu_info();RE.run(1);go('system');assert ('Tile UI',U.VERSION) in ui.screen.facts;key(CL);go('sensors');RE.run(1);snap('Sensors');assert ('Raspberry Pi','51\u00b0') in ui.screen.facts and '31%' in ui.screen.facts[0][1],ui.screen.facts;same()
 key(CL);assert top()=='info';ui._menu_settings();go('restart');RE.run(1);snap('Restart');assert log[-1]!='FIRMWARE_RESTART';go('back');assert top()=='settings' and log[-1]!='FIRMWARE_RESTART'
 go('restart','Restart');RE.run(1);assert log[-1]=='FIRMWARE_RESTART'
 ps.s['state']='printing';RE.run(2);ui._ask_restart();RE.run(1);assert top()=='message';key(CL);ui._menu_tune();RE.run(1);go('Pressure adv.');key('up');key(CL);assert log[-1]=='SET_PRESSURE_ADVANCE ADVANCE=0.039',log[-1]

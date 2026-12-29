@@ -12,6 +12,7 @@ IMAGES = @@MAP@@
 
 # Main screen: name, x and y of each tile
 TILES = @@TILES@@
+SIZES = @@SIZES@@
 
 # Fonts of the display file: number, height, width of each letter from the space on
 FONTS = @@FONTS@@
@@ -139,6 +140,7 @@ THUMB = 114
 LOADING_WAIT = .8
 SETTLE_TIME = 1.5
 PAGES = 2  # the model; temperatures and details
+VERSION = "2.0"  # also on the start-up picture of the display file
 CONTROLS_TIMEOUT = 15.
 SETTINGS = "~/.config/e3v3se_ui.json"  # what was changed on the screen
 # Name in SETTINGS, name on the screen, values and their names
@@ -1075,7 +1077,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.z_target = None
         self.z_busy = False
         self.homing = False
-        self.started = False
+        self.started = self.shown_once = False
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
         self.movie = (None, None)
@@ -1262,8 +1264,27 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         else:
             self.drawn, self.canvas = {}, None
             self.lcd.clear()
-            self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.H - 1)
+            if screen.kind == "home" and not self.shown_once:
+                self._clear_around_tiles()
+            else:
+                self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.H - 1)
+            self.shown_once = True
         self.lcd.redraw()
+
+    def _clear_around_tiles(self):
+        """The start-up picture has empty tiles in the same places: keep them."""
+        tiles = [(x, y) + SIZES[self.LAYOUT][name] for name, x, y in TILES[self.LAYOUT]]
+        lines = sorted({0, self.H} | {y for _, y, _, _ in tiles}
+                       | {y + h for _, y, _, h in tiles})
+        black = []
+        for top, bottom in zip(lines, lines[1:]):
+            left = 0
+            for x, y, w, h in sorted(tiles):
+                if y <= top and bottom <= y + h:
+                    black.append((left, top, x - 1, bottom - 1))
+                    left = x + w
+            black.append((left, top, self.W - 1, bottom - 1))
+        self._fill(BLACK, [rect for rect in black if rect[0] <= rect[2]])
 
     def refresh(self):
         self.lcd.redraw()
@@ -2695,6 +2716,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         version = str(self.printer.get_start_args().get("software_version", "?"))
         address, wifi = network_info()
         self._info_page("system", [
+            ("Tile UI", VERSION),
             ("Bed", self.pd.MACHINE_SIZE), ("Klipper", version),
             ("Name", socket.gethostname()), ("Address", address),
             ("Wi-Fi", wifi)])

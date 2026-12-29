@@ -162,7 +162,7 @@ for p,i in ring.items():
     n,px=need(i);a=idx[2527+p][3]
     if encode_for_slot(px,*i.size,a)[0] is None: bad+=1
     i.save(f'{OUT}/id{2527+p:04d}_{i.width}x{i.height}.png')
-i=(splash_sideways if SIDEWAYS else splash)(THEME);n,px=need(i);a=idx[0][3];assert idx[0][1:3]==i.size
+i=splash(THEME,'sideways' if SIDEWAYS else 'upright');n,px=need(i);a=idx[0][3];assert idx[0][1:3]==i.size
 if encode_for_slot(px,*i.size,a)[0] is None: sys.exit(f'start picture too big: {n}>{a}')
 i.save(f'{OUT}/id0000_{i.width}x{i.height}.png');print('start picture',n,'of',a,'bytes')
 print('images',len(M),'+101 percent; percent too big:',bad,'left',{k:len(v) for k,v in pool.items() if k in{x.size for x in im.values()}})

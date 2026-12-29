@@ -1,5 +1,5 @@
 """Icons and labels in the style of the UI."""
-import cairocffi as C, math, os
+import cairocffi as C, json, math, os, re
 from PIL import Image, ImageDraw, ImageFont
 W,H=240,320
 BG=(0,0,0);OR=(255,110,16);WH=(255,255,255);GR=(150,150,150);PN=(34,34,34);LN=(60,60,60)
@@ -53,45 +53,31 @@ def icon(name,w,h,fg=WH,bg=PN,ac=OR,pad=.18):
     elif name=='more': L((9,5),(16,12),(9,19));c.stroke()
     s.flush();return Image.frombuffer('RGB',(w,h),bytes(s.get_data()),'raw','BGRX',s.get_stride(),1).copy()
 
-def splash(theme):
-    """Start-up picture: a cube of tiles on the grid, like the print screen."""
-    S=3;top,left,right={'orange':((255,106,16),(196,84,12),(143,60,8)),
-                        'green':((120,200,40),(88,150,28),(60,106,18))}[theme]
-    f=C.ImageSurface(C.FORMAT_RGB24,W*S,H*S);c=C.Context(f);c.scale(S,S)
-    color=lambda t:c.set_source_rgb(*[v/255 for v in t])
-    P=lambda x,y,z,k=50:(120+(x-y)*k,122+(x+y)*k/2-z*k*1.2)
-    def poly(p,t):
-        color(t);c.move_to(*p[0]);[c.line_to(*q) for q in p[1:]];c.close_path();c.fill()
-    def box(x,y,w,h,t): color(t);c.rectangle(x,y,w,h);c.fill()
-    box(0,0,W,H,BG);color((46,50,56));c.set_line_width(1)
-    for k in range(-12,13):
-        for a,b in(((k,-12),(k,12)),((-12,k),(12,k))):
-            c.move_to(*P(*a,0,25));c.line_to(*P(*b,0,25));c.stroke()
-    poly([P(0,0,1),P(1,0,1),P(1,0,0),P(1,1,0),P(0,1,0),P(0,1,1)],BG)
-    for i in range(2):
-        for j in range(2):
-            a,b,d,e=(i+.045)/2,(i+.955)/2,(j+.045)/2,(j+.955)/2
-            poly([P(a,d,1),P(b,d,1),P(b,e,1),P(a,e,1)],WH if i+j==2 else top)
-            poly([P(a,1,d),P(b,1,d),P(b,1,e),P(a,1,e)],left)
-            poly([P(1,a,d),P(1,b,d),P(1,b,e),P(1,a,e)],right)
-    box(0,232,W,88,BG);box(0,228,W,5,top)
-    color(WH);c.new_sub_path()
-    for x,y,a in((126,256,-90),(126,282,0),(18,282,90),(18,256,180)):
-        c.arc(x,y,6,math.radians(a),math.radians(a+90))
-    c.close_path();c.fill();f.flush()
-    i=Image.frombuffer('RGB',(W*S,H*S),bytes(f.get_data()),'raw','BGRX',f.get_stride(),1).copy()
-    d=ImageDraw.Draw(i)
-    d.text((72*S,269.5*S),'TILE UI',BG,ImageFont.truetype(INTER+'/Inter-ExtraBold.otf',26*S),anchor='mm')
-    d.text((228*S,269.5*S),'Starting...',(140,144,150),sans(12.8*S),anchor='rm')
-    return i.resize((W,H),Image.LANCZOS)
+def version():
+    """The version of the module, the only place where it is written."""
+    here=os.path.dirname(os.path.abspath(__file__))
+    with open(here+'/../src/e3v3se_ui.template.py') as f:
+        return re.search(r'^VERSION = "(.*)"',f.read(),re.M).group(1)
 
-def splash_sideways(theme):
-    """Start-up picture for 320 x 240, like the sideways print screen."""
-    tall=splash(theme);i=Image.new('RGB',(320,240),BG)
-    i.paste(tall.crop((16,0,224,228)),(0,4));i.paste(tall.crop((16,0,224,4)),(0,0))
-    d=ImageDraw.Draw(i);d.rectangle((0,232,319,239),fill={'orange':(255,106,16),'green':(120,200,40)}[theme])
-    S=3;b=Image.new('RGB',(112*S,232*S),BG);e=ImageDraw.Draw(b)
-    e.rounded_rectangle((6*S,92*S,106*S,126*S),6*S,fill=WH)
-    e.text((56*S,109.5*S),'TILE UI',BG,ImageFont.truetype(INTER+'/Inter-ExtraBold.otf',22*S),anchor='mm')
-    e.text((56*S,146*S),'Starting...',(140,144,150),sans(12.8*S),anchor='mm')
-    i.paste(b.resize((112,232),Image.LANCZOS),(208,0));return i
+def splash(theme,layout='upright'):
+    """Start-up picture: the main screen with empty tiles in their real places."""
+    here=os.path.dirname(os.path.abspath(__file__))
+    with open(here+'/../src/tiles.json') as f: tiles=json.load(f)[layout]
+    w,h=(320,240) if layout=='sideways' else (240,320);S=4
+    accent={'orange':(255,110,16),'green':(112,196,48)}[theme]
+    i=Image.new('RGB',(w*S,h*S),BG);d=ImageDraw.Draw(i)
+    face=lambda weight,size:ImageFont.truetype(INTER+'/Inter-%s.otf'%weight,size*S)
+    text=lambda x,y,t,c,f:d.text((x*S,y*S),t,c,f,anchor='ls')
+    text(12,27,'Ender-3 V3 SE' if w>h else 'Ender-3',WH,face('Bold',19))
+    for name,(x,y,a,b) in tiles.items():
+        d.rounded_rectangle((x*S,y*S,(x+a)*S-1,(y+b)*S-1),7*S,fill=accent if name=='print' else (40,40,40))
+    x,y,a,b=tiles['print'];k=40;foot=y+b/2+2.12*k/2
+    P=lambda p,q,z:((x+a/2+(p-q)*k)*S,(foot-k+(p+q)*k/2-z*k*1.12)*S)
+    for points,color in(([P(0,1,0),P(1,1,0),P(1,1,1),P(0,1,1)],(30,30,30)),
+                        ([P(1,0,0),P(1,1,0),P(1,1,1),P(1,0,1)],BG),
+                        ([P(0,0,1),P(1,0,1),P(1,1,1),P(0,1,1)],WH)): d.polygon(points,fill=color)
+    y=164 if w>h else 228  # NAME_Y in the module
+    text(14,y+28,'Tile UI',WH,face('Bold',27))
+    text(14+face('Bold',27).getlength('Tile UI ')/S,y+28,version(),GR,face('Bold',19))
+    text(14,y+50,'Starting',GR,face('SemiBold',13))
+    return i.resize((w,h),Image.LANCZOS)
