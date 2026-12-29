@@ -117,13 +117,13 @@ import shape_slots
 SHAPES=shape_slots.sizes('sideways' if SIDEWAYS else 'upright')
 def tile(name,w,h,on):
     """One tile of the main screen: smooth corners, the icon in the middle."""
-    q=4;bg=OR if on else (40,40,40);fg=BG if on else WH;ac=BG if on else OR
+    q=4;bg=OR if on else (36,36,36);fg=ac=BG if on else WH
     m=Image.new('L',(w*q,h*q));ImageDraw.Draw(m).rounded_rectangle((0,0,w*q-1,h*q-1),7*q,fill=255)
     i=Image.new('RGB',(w,h),BG);i.paste(bg,(0,0),m.resize((w,h),Image.LANCZOS))
-    z=70 if name=='print' else 34;n={'filament':'load','control':'move'}.get(name,name)
+    z=70 if name=='print' else 34;n={'filament':'spool','control':'move'}.get(name,name)
     i.paste(newicon(n,z,fg,bg,ac) if n in NEW else OI(n,z,z,fg,bg,ac,.04),((w-z)//2,(h-z)//2));return i
 for k,(w,h) in SHAPES.items():
-    kind,n=k.split('_');im[k]=label(n.capitalize(),w,h,WH,BG,28,wg=700) if kind=='name' else tile(n,w,h,kind=='pick')
+    kind,n=k.split('_');im[k]=tile(n,w,h,kind=='pick')
 ring={}
 for p in range(101):
     i=Image.new('RGB',(92,40 if SIDEWAYS else 92),BG);ImageDraw.Draw(i).text((46,36 if SIDEWAYS else 56),f'{p}%',WH,sans(36 if p<100 else 32,600),anchor='ms');ring[p]=i
@@ -140,7 +140,7 @@ for p in list(range(105,140)):
 shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT);M={}
 def need(i): 
     px=image_to_rgb565(i,*i.size);return len(encode_for_slot(px,*i.size,10**9)[0]),px
-old=json.load(open(MAP));old.update({k:v[:2] for k,v in shape_slots.slots(open(os.environ['PLAIN_TFT'],'rb').read()).items()});B={0:1,6:582,9:782,12:982,15:1182,17:1382,27:2382}
+old={k:v for k,v in json.load(open(MAP)).items() if not k.startswith('name_')};old.update({k:v[:2] for k,v in shape_slots.slots(open(os.environ['PLAIN_TFT'],'rb').read()).items()});B={0:1,6:582,9:782,12:982,15:1182,17:1382,27:2382}
 MOVE=os.environ.get('MOVE');moved=[]
 for k,(l,p) in old.items():
     rid=B[l]+p;s=next(x for x in pool[im[k].size] if x[3]==rid)

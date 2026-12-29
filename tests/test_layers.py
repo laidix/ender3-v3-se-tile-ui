@@ -1,5 +1,5 @@
-"""Close views: solid tops without gaps, model in the middle at every zoom."""
-import json,os,struct,sys,tempfile,zlib
+"""Solid models: whole, in the middle, without gaps, and filled from below."""
+import array,json,os,struct,sys,tempfile,zlib
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));sys.path.insert(0,ROOT+'/klipper')
 import e3v3se_layers as L
 def cube(size,cx,cy,sign):
@@ -16,16 +16,27 @@ def cube(size,cx,cy,sign):
 for size in(10,20,24,30,40,60):
     for cx,cy in((115,115),(60,171.3)):
         for sign in(1,-1):
-            f=tempfile.mktemp();open(f,'w').write(cube(size,cx,cy,sign));L.render(f,f+'.out',0.,230.,230.);d=open(f+'.out','rb').read()
-            n=struct.unpack('>I',d[:4])[0];head=json.loads(d[4:4+n]);_,o,z=head['frames'][-1];im=zlib.decompress(d[4+n:][o:o+z]);W=head['width'];os.unlink(f);os.unlink(f+'.out')
-            cells=[(i%W,i//W) for i,v in enumerate(im) if 0<v<L.BED];xs=[c[0] for c in cells];ys=[c[1] for c in cells]
-            if head['grid']:
-                assert abs((min(xs)+max(xs)+1)/2-120)<=(1.5 if cx==cy else 5.5) and abs((min(ys)+max(ys)+1)/2-113)<=6,(size,min(xs),max(xs),min(ys),max(ys))
-            # every row of the top face is one run, and no top color shows on the walls
-            colour=L.PRINTED+L.LEVEL[L.TOP];rows={y:[x for x,yy in cells if yy==y and im[y*W+x]==colour] for y in range(min(ys),max(ys)+1)}
-            face=[y for y in rows if rows[y]]
-            assert face and all(len(rows[y])==rows[y][-1]-rows[y][0]+1 for y in face),(size,sign,head['zoom'],'gap in the top')
-            assert face[-1]-face[0]<=(max(xs)-min(xs))*.52+2,(size,sign,head['zoom'],'top color on a wall')
+            for W,H in((240,230),(320,160)):
+                f=tempfile.mktemp();open(f,'w').write(cube(size,cx,cy,sign));L.render(f,f+'.out',0.,230.,230.,W,H);d=open(f+'.out','rb').read();os.unlink(f);os.unlink(f+'.out')
+                n=struct.unpack('>I',d[:4])[0];head=json.loads(d[4:4+n]);parts=[];at=4+n
+                for z in head['parts']:parts.append(zlib.decompress(d[at:at+z]));at+=z
+                im=parts[0];born=array.array('H');born.frombytes(parts[1]);born.byteswap() if sys.byteorder=='big' else None
+                what=(size,cx,sign,W);assert (head['width'],head['height'])==(W,H) and len(im)==len(born)==W*H,what
+                body=[(i%W,i//W) for i,v in enumerate(im) if v>=L.MODEL];xs=[c[0] for c in body];ys=[c[1] for c in body];a0,a1,b0,b1=min(xs),max(xs),min(ys),max(ys)
+                plate=[(i%W,i//W) for i,v in enumerate(im) if v];px=[c[0] for c in plate];py=[c[1] for c in plate]
+                assert min(px)>=1 and max(px)<=W-2 and min(py)>=1 and max(py)<=H-2,(what,'cut off')
+                assert abs((min(px)+max(px)+1)/2-W/2)<=4 and abs((min(py)+max(py)+1)/2-H/2)<=6,(what,'not in the middle',min(py),max(py))
+                assert max(max(px)-min(px)+8-W,max(py)-min(py)+8-H)>=-16 or head['scale']>=L.MAX_SCALE,(what,'too small')
+                # no gap: each row of the model is one run, the top face has one tone
+                rows={}
+                for x,y in body:rows.setdefault(y,[]).append(x)
+                assert sorted(rows)==list(range(b0,b1+1)),(what,'gap')
+                for y,row in rows.items():assert len(row)==row[-1]-row[0]+1,(what,'gap',y)
+                face=[(x,y) for x,y in body if im[y*W+x]==L.MODEL+2];assert len(face)>=.9*sum(1 for x,y in body if y<=b0+(a1-a0)/2*L.TILT*.9),(what,'top')
+                # each column of the walls is printed from the bottom to the top
+                for x in range(a0+3,a1-2,5):
+                    c=[born[y*W+x] for y in range(b1,b0-1,-1) if im[y*W+x]>=L.MODEL and im[y*W+x]!=L.MODEL+2];assert all(b>=a-1 for a,b in zip(c,c[1:])),(what,'order',x,c)
+                assert min(born[y*W+x] for x,y in body)<=2 and max(born[y*W+x] for x,y in body)==len(head['layers'])-1,what
 # the clock: pictures and settings do not count, slow layers count more
 def clock(lines):
     f=tempfile.mktemp();open(f,'w').write('\n'.join(lines)+'\n');r=L.parse(f);os.unlink(f);return r[-1],r[-2]

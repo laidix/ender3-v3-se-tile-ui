@@ -7,28 +7,16 @@ Turn the knob to choose, click to confirm. In a menu, the first row goes back.
 Choose a file under **Print**. The start screen shows the model, the time and
 filament from the slicer, and what is left on the spool.
 
-Turn to the information on the right and click it to scroll through the layers.
-Click again on a layer to plan a pause before it. Planned pauses are white marks
-on the progress bar.
+Click **Layers** to scroll through the layers with the knob. Click again on a layer
+to plan a pause before it.
 
 ## While printing
 
-| Page | Shows |
-|---|---|
-| 1 | Model, time left, layer, end time |
-| 2 | Temperature graph |
-| 3 | Speed, flow, height, fan, filament used and more |
+The model fills with color from the first to the last layer. Turn the knob for the
+second page: the temperatures as a graph, speed, flow, height, fan, filament and more.
 
-![The pages](pages.png)
-
-Turn the knob to change the page. The small dots next to the percentage show
-where you are.
-
-**Click** for the buttons: Tune, Pause and Stop. The line above them changes
-every two seconds: end time, time left, printing time, layer, filament left.
-After 15 seconds without input the model comes back.
-
-![Printing, paused and finished](printing.png)
+**Click** for the buttons: Tune, Pause and Stop. After 15 seconds without input
+they disappear again. A planned pause is announced next to the percentage.
 
 **Tune** holds speed, flow, fan, temperatures and the Z offset. *Pause at a
 layer* and *Skip a part* are there too, and *Filament* while the
@@ -53,11 +41,11 @@ blocked during a print.
 | Color | Meaning |
 |---|---|
 | Accent or spool color | Printed |
-| Lighter | The current layer |
 | Grey | Still to be printed |
 | Red | Skipped part |
 
-The skirt, the brim and the purge line are not shown.
+The skirt, the brim and the purge line are not shown. The plate below the model is only
+a bit larger than the model, it is not the bed to scale.
 
 ## Commands
 

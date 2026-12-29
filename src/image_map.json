@@ -639,44 +639,20 @@
 17,
 42
 ],
-"name_control": [
-17,
-152
-],
-"name_filament": [
-6,
-84
-],
-"name_info": [
-15,
-141
-],
-"name_preheat": [
-15,
-152
-],
-"name_print": [
-12,
-158
-],
-"name_settings": [
-6,
-141
-],
 "pick_control": [
-17,
+12,
 158
 ],
 "pick_filament": [
-15,
+17,
 158
 ],
 "pick_info": [
-12,
-71
+15,
+158
 ],
 "pick_preheat": [
-17,
+12,
 71
 ],
 "pick_print": [
@@ -684,8 +660,8 @@
 158
 ],
 "pick_settings": [
-12,
-141
+17,
+71
 ],
 "q_32_0": [
 17,
@@ -1040,27 +1016,27 @@
 26
 ],
 "tile_control": [
+12,
+141
+],
+"tile_filament": [
 6,
 71
 ],
-"tile_filament": [
-17,
-141
-],
 "tile_info": [
-9,
+17,
 141
 ],
 "tile_preheat": [
 9,
-71
+141
 ],
 "tile_print": [
 9,
 158
 ],
 "tile_settings": [
-15,
+9,
 71
 ]
 }

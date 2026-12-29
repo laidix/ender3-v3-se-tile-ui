@@ -11,7 +11,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = 0x38cf4
-NAME_SIZE = (190, 32)
 # Unused pictures of the stock menu, all large ones
 SLOTS = (208, 64), (192, 64)
 
@@ -22,8 +21,6 @@ def sizes(layout):
     result = {}
     for name, (x, y, w, h) in tiles.items():
         result["tile_" + name] = result["pick_" + name] = (w, h)
-    for name in tiles:
-        result["name_" + name] = NAME_SIZE
     return result
 
 
@@ -34,7 +31,7 @@ def slots(fw):
     index = resource_index(fw)
     with open(HERE + "/../src/image_map.json") as f:
         used = {tuple(v) for k, v in json.load(f).items()
-                if not k.startswith(("tile_", "pick_", "name_"))}
+                if not k.startswith(("tile_", "pick_"))}
     free = []
     for lib, base in ((6, 582), (9, 782), (12, 982), (15, 1182), (17, 1382)):
         for pic in range(1, 177):
@@ -43,7 +40,7 @@ def slots(fw):
                 free.append((-entry[3], lib, pic, base + pic))
     free.sort()
     names = sorted(sizes("sideways"), key=lambda n: (
-        not n.endswith("_print"), n.startswith("name_"), n))
+        not n.endswith("_print"), n))
     return {name: free[n][1:] for n, name in enumerate(names)}
 
 

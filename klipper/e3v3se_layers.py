@@ -4,19 +4,16 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import array, json, math, os, re, struct, sys, zlib
 
-WIDTH, HEIGHT = 240, 226
-BASE_X, BASE_Y = 120, 144
-TOP_MARGIN = 52  # some screens show a title over these rows
-BED_HALF_WIDTH = 101.
+WIDTH, HEIGHT = 240, 230
 MAX_SEGMENTS = 4000000
-MAX_FRAMES = 600
 OUTER, TOP, SOLID, INNER, FILL, SUPPORT, SKIP = range(7)
-LEVEL = {TOP: 7, SOLID: 6, INNER: 5, FILL: 3, SUPPORT: 2}
-PRINTED, CURRENT = 7, 14
-BED, BED_EDGE, OUTSIDE = 29, 31, 32
-# Close views: width of a grid cell in pixels and cells across the bed. The grid
-# itself is a stored picture of one of these widths.
-LEVELS = ((64, 14), (64, 12), (64, 10), (64, 8), (32, 14), (32, 12), (32, 10))
+# Values of the picture: around the plate, its top and two sides, then the
+# model in three tones: right, left and upper surfaces
+OUTSIDE, PLATE, PLATE_LEFT, PLATE_RIGHT, MODEL = range(5)
+TONES = {TOP: 2, SOLID: 2, INNER: 1, FILL: 1, SUPPORT: 0}
+TILT, RISE = .5, 1.225
+MAX_SCALE = 5.
+PLATE_HEIGHT = 5
 
 
 def classify(name):
@@ -185,30 +182,59 @@ def merge(layers):
     return result
 
 
-def draw_bed(kx, ky, ox, oy, bed_x, bed_y):
-    """Bed, its edge and what lies outside in a close view, without the grid."""
-    result = bytearray([OUTSIDE]) * (WIDTH * HEIGHT)
-    half = 0.5 / kx
-    for row in range(HEIGHT):
-        v = (row + .5 - oy) / ky
-        for column in range(WIDTH):
-            u = (column + .5 - ox) / kx
-            x, y = (u + v) / 2, (u - v) / 2
-            if not (-half <= x <= bed_x + half and -half <= y <= bed_y + half):
+def draw_plate(corner):
+    """A plain plate as wide and deep as the four corners say."""
+    left, back, right, front = corner
+    picture = bytearray(WIDTH * HEIGHT)
+
+    def height(x, a, b):
+        """Where the edge from a to b is in this column."""
+        return a[1] + (b[1] - a[1]) * (x - a[0]) / max(.01, b[0] - a[0])
+    for x in range(max(0, int(left[0])), min(WIDTH, int(right[0]) + 1)):
+        at = min(right[0], max(left[0], x + .5))
+        top = height(at, left, back) if at < back[0] else height(at, back, right)
+        near = at < front[0]
+        bottom = height(at, left, front) if near else height(at, front, right)
+        for y in range(max(0, int(top)), min(HEIGHT, int(bottom) + PLATE_HEIGHT)):
+            picture[y * WIDTH + x] = PLATE if y < bottom else (
+                PLATE_LEFT if near else PLATE_RIGHT)
+    return picture
+
+
+def calm(tones, seen):
+    """Give each point the most common tone around it, 5 x 5 points."""
+    result = bytearray(tones)
+    counts = []
+    for tone in range(3):
+        total, row = [], [0] * (WIDTH + 1)
+        total.append(row)
+        for y in range(HEIGHT):
+            run, line = 0, [0]
+            for x in range(y * WIDTH, y * WIDTH + WIDTH):
+                run += seen[x] and tones[x] == tone
+                line.append(run + row[x - y * WIDTH + 1])
+            row = line
+            total.append(row)
+        counts.append(total)
+    for y in range(HEIGHT):
+        y0, y1 = max(0, y - 2), min(HEIGHT, y + 3)
+        for x in range(WIDTH):
+            cell = y * WIDTH + x
+            if not seen[cell]:
                 continue
-            value = BED
-            if min(x, y, bed_x - x, bed_y - y) < half:
-                value = BED_EDGE
-            result[row * WIDTH + column] = value
-    return bytes(result)
+            x0, x1 = max(0, x - 2), min(WIDTH, x + 3)
+            votes = [t[y1][x1] - t[y0][x1] - t[y1][x0] + t[y0][x0] for t in counts]
+            best = max(votes)
+            if votes[tones[cell]] < best:
+                result[cell] = votes.index(best)
+    return result
 
 
 def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
-    global WIDTH, HEIGHT, BASE_X, BASE_Y, TOP_MARGIN
+    """The finished surface of the model and the layer that made each point."""
+    global WIDTH, HEIGHT
     if width:
-        # The sideways layout has no title over the model
         WIDTH, HEIGHT = int(width), int(height)
-        BASE_X, BASE_Y, TOP_MARGIN = WIDTH // 2, HEIGHT - 58, 4
     said = [-1]
 
     def report(part):
@@ -222,129 +248,93 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
     layers = merge(layers)
     if not layers:
         raise ValueError("no layers found")
-    xs = seg[0::4]
-    ys = seg[1::4]
-    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    us = array.array("f", (x + y for x, y in zip(xs, ys)))
-    half_u = max(max(us) - cx - cy, cx + cy - min(us), .5)
-    us = array.array("f", (x - y for x, y in zip(xs, ys)))
-    low, high = max(us) - cx + cy, cx - cy - min(us)
-    del xs, ys, us
-    top = max(l[0] for l in layers)
-    bed = 2 * BED_HALF_WIDTH / (bed_x + bed_y)
-    tall = lambda k: ((low + high) * .5 + top * 1.225) * k
-    wide, high_limit = (WIDTH * 2 // 3, min(136, HEIGHT - 26)) if not zoom else (
-        WIDTH - 22, min(150, HEIGHT - 12))
-    views = [(cell * cells / (2. * bed_x), cell) for cell, cells in LEVELS]
-    views = [v for v in views if zoom != 1 and 2 * half_u * v[0] <= wide
-             and tall(v[0]) <= high_limit]
+    xs, ys = seg[0::2], seg[1::2]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    del xs, ys
+    # The plate is not to scale: a bit wider than the model
+    edge = max(3., .1 * max(x1 - x0, y1 - y0))
+    x0, x1, y0, y1 = x0 - edge, x1 + edge, y0 - edge, y1 + edge
+    wide = x1 - x0 + y1 - y0
+    # From the front corner of the plate to its back corner or the highest point
+    high = (x0 - y1) * TILT
+    for n, (z, first, position) in enumerate(layers):
+        end = layers[n + 1][1] if n + 1 < len(layers) else len(kinds)
+        if end > first:
+            points = seg[first * 4:end * 4]
+            high = min(high, TILT * min(map(
+                float.__sub__, points[0::2], points[1::2])) - z * RISE)
+    tall = (x1 - y0) * TILT - high
+    kx = min((WIDTH - 20) / wide, (HEIGHT - 14 - PLATE_HEIGHT) / tall, MAX_SCALE)
     if zoom:
-        views.sort(key=lambda v: abs(v[0] - bed * zoom))
-    kx, cell = views[0] if views else (bed, 0)
-    if not cell:
-        kx = min(kx, (BASE_X - 3) / half_u,
-                 (HEIGHT - BASE_Y - 3) / max(.5, low * .515),
-                 (BASE_Y - TOP_MARGIN) / max(.5, high * .515 + top * 1.225))
-    ky, kz = kx * (.5 if cell else .515), kx * 1.225
+        kx = min(kx, zoom * 404. / (2 * (bed_x + bed_y)))
+    ky, kz = kx * TILT, kx * RISE
+    ox = WIDTH / 2. - (x0 + x1 + y0 + y1) / 2 * kx
+    low = (HEIGHT + tall * kx - PLATE_HEIGHT) / 2.
+    oy = low - (x1 - y0) * ky
+
+    def place(x, y):
+        return ox + (x + y) * kx, oy + (x - y) * ky
+    plate = draw_plate((place(x0, y0), place(x0, y1), place(x1, y1), place(x1, y0)))
     pen = max(1, int(.45 * 1.41 * kx + .5))
     pen_y = max(1, (pen + 1) // 2)
     solid_pen = max(pen, int(.5 * 1.42 * kx) + 1)  # leaves no gaps
     size = WIDTH * HEIGHT
     depth = [0] * size
-    pixels = bytearray(size)
-    owner_map = bytearray(size)
-    frames, touched = [], []
-    group = max(.6, top * kz / MAX_FRAMES)
-    pending, last_z = 0., 0.
-    dx, dy = cx - bed_x / 2, cy - bed_y / 2
-    px, py = BASE_X + (dx + dy) * bed, BASE_Y + (dx - dy) * bed * .515
-    px = min(WIDTH - 3 - half_u * kx, max(half_u * kx + 3, px))
-    py = min(HEIGHT - 3 - low * ky, max(high * ky + top * kz + TOP_MARGIN, py))
-    if cell:
-        px, py = WIDTH / 2, HEIGHT / 2 + ((high - low) * ky + top * kz) / 2
-    ox, oy = px - (cx + cy) * kx, py - (cx - cy) * ky
-    ground = grid = None
-    if cell:
-        # The stored pictures of the grid exist for every eighth pixel
-        ox, oy = 8 * int(round(ox / 8.)), 8 * int(round(oy / 8.))
-        grid = (cell, ox, oy)
-        ground = draw_bed(kx, ky, ox, oy, bed_x, bed_y)
-    first_layer = 0
+    tones, seen, owner_map = bytearray(size), bytearray(size), bytearray(size)
+    births = array.array("H", bytes(2 * size))
+    last_z = 0.
     for n, (z, first, position) in enumerate(layers):
         end = layers[n + 1][1] if n + 1 < len(layers) else len(kinds)
         report(.45 + .5 * first / max(1, len(kinds)))
         thick = max(.05, z - last_z) if z > last_z else .2
-        pending += thick * kz
         last_z = z
         drop = pen_y + int(math.ceil(min(thick, 1.) * kz)) - 1
         lift = z * kz
         base = int(z * 100) * 8
         for s in range(first, end):
             kind = kinds[s]
-            x0, y0, x1, y1 = seg[s * 4:s * 4 + 4]
+            ax, ay, bx, by = seg[s * 4:s * 4 + 4]
             if kind == OUTER:
-                dx, dy = x1 - x0, y1 - y0
-                level = 5 - int(2. * dy * dy / (dx * dx + dy * dy + 1e-9) + .5)
+                # Walls along y face left, walls along x face right
+                tone = 1 if abs(bx - ax) < abs(by - ay) else 0
             else:
-                level = LEVEL[kind]
-            rank_level = level
-            level += CURRENT
+                tone = TONES[kind]
             wide = solid_pen if kind in (TOP, SOLID) else pen
             owner = owners[s]
             # Nearer walls win, then lighter ones, so that edges stay straight
-            rank = (base + 6 - kind) * 8192 + rank_level
-            ax, ay = ox + (x0 + y0) * kx, oy + (x0 - y0) * ky - lift
-            bx, by = ox + (x1 + y1) * kx, oy + (x1 - y1) * ky - lift
+            rank = (base + 6 - kind) * 8192 + tone
+            ax, ay = ox + (ax + ay) * kx, oy + (ax - ay) * ky - lift
+            bx, by = ox + (bx + by) * kx, oy + (bx - by) * ky - lift
             steps = int(max(abs(bx - ax), abs(by - ay)) * 1.5) + 1
             sx, sy = (bx - ax) / steps, (by - ay) / steps
-            seen = -1
+            before = -1
             for _ in range(steps):
                 ax += sx
                 ay += sy
                 cell = int(ay) * WIDTH + int(ax)
-                if cell == seen:
+                if cell == before:
                     continue
-                seen = cell
+                before = cell
                 key = rank + int(ay + lift) * 8 if ay + lift > 0 else rank
                 for row in range(cell, cell + drop * WIDTH, WIDTH):
                     for c in range(row, row + wide):
                         if 0 <= c < size and depth[c] <= key:
                             depth[c] = key
-                            pixels[c] = level
+                            tones[c], seen[c] = tone, 1
+                            births[c] = n
                             owner_map[c] = owner
-                            touched.append(c)
-        if pending >= group or n == len(layers) - 1:
-            frames.append((first_layer, zlib.compress(bytes(pixels), 1)))
-            for c in touched:
-                if pixels[c] > CURRENT:
-                    pixels[c] -= CURRENT - PRINTED
-            touched, pending, first_layer = [], 0., n + 1
-    frames.append((len(layers) + 1, zlib.compress(bytes(pixels), 1)))
-    ghost = bytes(pixels).translate(bytes(
-        [0] + [max(0, v - PRINTED) if v > PRINTED else v for v in range(1, 256)]))
-    ghost_int = int.from_bytes(ghost, "big")
-    hole = bytes([255] + [0] * 255)
-    ground_int = int.from_bytes(ground, "big") if ground else 0
-    index, blob = [], b""
-    frames.insert(0, (-1, zlib.compress(bytes(size), 1)))
-    for first, data in frames:
-        raw = zlib.decompress(data)
-        mask = int.from_bytes(raw.translate(hole), "big")
-        full = (mask & ghost_int) | int.from_bytes(raw, "big")
-        if ground:
-            mask = int.from_bytes(full.to_bytes(size, "big").translate(hole), "big")
-            full |= mask & ground_int
-        data = zlib.compress(full.to_bytes(size, "big"), 6)
-        index.append((first, len(blob), len(data)))
-        blob += data
-    owner_data = zlib.compress(bytes(owner_map), 6)
-    head = json.dumps({"zoom": round(kx / bed, 2), "grid": grid,
-                       "width": WIDTH, "height": HEIGHT, "frames": index,
-                       "names": names, "owners": (len(blob), len(owner_data)),
+    tones = calm(tones, seen)
+    picture = bytes(MODEL + tones[c] if seen[c] else plate[c] for c in range(size))
+    if sys.byteorder == "big":
+        births.byteswap()
+    parts = [zlib.compress(bytes(data), 6) for data in (
+        picture, births.tobytes(), owner_map)]
+    head = json.dumps({"width": WIDTH, "height": HEIGHT, "names": names,
+                       "scale": round(kx, 3), "parts": [len(p) for p in parts],
                        "clock": [(at, round(part, 4)) for at, part in clock],
                        "layers": [l[2] for l in layers]}).encode()
     with open(out + ".part", "wb") as f:
-        f.write(struct.pack(">I", len(head)) + head + blob + owner_data)
+        f.write(struct.pack(">I", len(head)) + head + b"".join(parts))
     os.rename(out + ".part", out)
 
 

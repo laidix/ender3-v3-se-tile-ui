@@ -2,9 +2,9 @@
 # Needs the matching display firmware (ender3-se-ui-display.tft).
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import base64, bisect, collections, datetime, json, logging, os, random, re
-import socket, struct, subprocess, sys, tempfile, textwrap, threading, time
-import urllib.request, zlib
+import array, base64, bisect, collections, datetime, json, logging, os, random, re
+import socket, struct, subprocess, sys, tempfile, threading, time
+import unicodedata, urllib.request, zlib
 from . import e3v3se_display
 from .TJC3224 import TJC3224_LCD
 
@@ -19,7 +19,36 @@ FONTS = @@FONTS@@
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = @@BIG@@
 
-PERCENT_LIB, PERCENT_BASE = 27, 145
+# Signs that take the place of characters we do not need, see tools/make_fonts.py
+MORE = "^"
+
+TITLES = {
+    "main": "Ender-3 V3 SE", "printing": "Printing", "paused": "Paused",
+    "preheat": "Preheat", "move": "Move axis", "macros": "Macros",
+    "settings": "Settings", "info": "Info", "files": "Print", "tune": "Tune",
+    "stop": "Stop the print?", "message": "Message", "wait": "Please wait",
+    "filament": "Filament", "skip": "Skip a part", "graph": "Temperatures",
+    "gone": "Skip this part?", "mesh": "Bed mesh", "stats": "Statistics", "system": "System",
+    "spool": "Spools", "save": "Save?", "control": "Control",
+    "heat": "Temperature", "sensors": "Sensors", "restart": "Restart Klipper?",
+    "load": "Load filament", "unload": "Unload filament",
+}
+
+LABELS = {
+    "back": "Back", "nozzle": "Nozzle", "bed": "Bed", "fan": "Fan",
+    "speed": "Speed", "flow": "Flow", "zoff": "Z offset", "home": "Auto home",
+    "motor": "Disable motors", "cool": "Cooldown", "pla": "PLA", "petg": "PETG",
+    "tpu": "TPU", "mx": "Move X", "my": "Move Y", "mz": "Move Z",
+    "me": "Extruder", "ok": "OK", "stop": "Stop", "keep": "Keep printing",
+    "savez": "Save Z offset", "filament": "Filament", "skip": "Skip a part",
+    "graph": "Temperatures", "mesh": "Bed mesh", "stats": "Statistics",
+    "system": "System", "spool": "Spool", "load": "Load filament",
+    "unload": "Unload filament", "more": "Load more", "continue": "Continue",
+    "done": "Done", "later": "Not now", "savenow": "Save", "cancel": "Cancel",
+    "macros": "Macros", "axis": "Move axis", "heat": "Temperature",
+    "level": "Level the bed", "sensors": "Sensors",
+    "restart": "Restart Klipper", "purge": "Purge", "gone": "Skip",
+}
 
 
 def rgb(r, g, b):
@@ -29,73 +58,100 @@ def rgb(r, g, b):
 BLACK, WHITE = 0x0000, 0xFFFF
 ORANGE = rgb(255, 110, 16)
 GREY = rgb(150, 150, 150)
-PANEL = rgb(34, 34, 34)
+PANEL = rgb(36, 36, 36)
 LINE = rgb(60, 60, 60)
-EMPTY = rgb(40, 40, 40)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
 BLUE = rgb(70, 160, 255)
 
-ROW_Y = 34
-ROW_H = 32
-CHAR_W = 8
+ROW_Y = 38
+ROW_H = 33
 TEXT_FONT = 0x01
 
 
 def ascii_text(text):
-    return str(text).encode("ascii", "replace").decode()
+    """The fonts have no letters with accents: \u00fc becomes u."""
+    text = unicodedata.normalize("NFKD", str(text).replace("\u00df", "ss"))
+    return "".join(c for c in text if not unicodedata.combining(c)).encode(
+        "ascii", "replace").decode()
+
+
+def raw_width(text, font):
+    widths = FONTS[font][2]
+    return sum(widths[ord(c) - 32] for c in text)
 
 
 def text_width(text, font):
-    widths = FONTS[font][2]
-    return sum(widths[ord(c) - 32] for c in ui_text(text))
+    return raw_width(ui_text(text), font)
 
 
 def ui_text(text):
     """The degree sign has the place of ` in the fonts of the display file."""
-    return ascii_text(str(text).replace("`", "'").replace("\u00b0", "`"))
+    return ascii_text(str(text).replace("\u00b0", "`"))
 
 
-def hhmm(seconds):
+def cut(text, font, width):
+    """As many letters as there is room for."""
+    widths, size = FONTS[font][2], 0
+    for n, c in enumerate(ui_text(text)):
+        size += widths[ord(c) - 32]
+        if size > width:
+            return ui_text(text)[:n]
+    return ui_text(text)
+
+
+def fit(text, font, width):
+    """Shorten a text and mark that something is missing."""
+    text = ui_text(text)
+    if raw_width(text, font) <= width:
+        return text
+    return cut(text, font, width - raw_width("..", font)).rstrip() + ".."
+
+
+def wrap(text, font, width):
+    lines, line = [], ""
+    for word in ui_text(text).split():
+        longer = line + " " + word if line else word
+        if line and raw_width(longer, font) > width:
+            lines.append(line)
+            longer = word
+        while raw_width(longer, font) > width:
+            part = cut(longer, font, width)
+            lines.append(part)
+            longer = longer[len(part):]
+        line = longer
+    return lines + [line] if line else lines
+
+
+def long_time(seconds):
     minutes = int(seconds) // 60
     if minutes < 60:
-        return "%dm" % minutes
-    return "%dh %02dm" % (minutes // 60, minutes % 60)
+        return "%d min" % minutes
+    return "%d h %02d min" % (minutes // 60, minutes % 60)
 
 
 THUMB = 114
 LOADING_WAIT = .8
-REPLAY_TIME = 3.5
 SETTLE_TIME = 1.5
-GROW_TIME, DRAIN_TIME = .7, 1.2
-PAGES = 4  # model, hundred tiles, graph, details
+PAGES = 2  # the model; temperatures and details
 CONTROLS_TIMEOUT = 15.
-INFO_TIME = 2.
 
-# Layout of the print screens: the model fills the top, then a bar and a block.
-STAGES = ("view", "start", "begin", "done", "again", "pick", "skip")
-ROW_Y1, TILE_Y = 236, 254
-TITLE_H = 49
+# Screens with the model at the top and a block that depends on the screen below
+STAGES = ("view", "print", "start", "begin", "done", "pick", "skip")
 
 
-
-def shades(base, low):
-    result = []
-    for n in range(7):
-        k = low + (1. - low) * n / 6
-        result.append(rgb(*[int(c * k) for c in base]))
-    return result
-
-
-BED_VALUE, BED_COLOR, GRID_COLOR = 29, rgb(44, 48, 54), rgb(92, 98, 106)
+MODEL = 4  # first value of the model in a picture, see e3v3se_layers.py
 
 
 def model_palette(base):
-    """Colors for: empty, to be printed, printed, current layer, skipped, bed."""
-    light = tuple(c + (255 - c) * 6 // 10 for c in base)
-    return ([0] + shades((112, 120, 132), .35) + shades(base, .35)
-            + shades(light, .45) + shades((130, 40, 44), .35)
-            + [BED_COLOR, rgb(92, 98, 106), rgb(150, 156, 164), BLACK])
+    """Colors for: outside, the plate, and the model in three tones each.
+
+    To be printed, printed and skipped.
+    """
+    return ([BLACK, rgb(42, 42, 44), rgb(24, 24, 26), rgb(18, 18, 20)]
+            + [rgb(v, v, v + 4) for v in (74, 100, 132)]
+            + [rgb(*[int(c * k) for c in base]) for k in (.56, .78, 1.)]
+            + [rgb(*[int(c * k) for c in (150, 44, 44)]) for k in (.56, .78, 1.)])
 
 
 def readable(color):
@@ -155,43 +211,44 @@ def render_mesh(matrix, width, height):
 
 
 class Movie:
-    """Layer frames made by e3v3se_layers.py."""
+    """A solid model and the layer that makes each point, by e3v3se_layers.py."""
 
     def __init__(self, path):
         with open(path, "rb") as f:
             size = struct.unpack(">I", f.read(4))[0]
             head = json.loads(f.read(size).decode())
-            self.blob = f.read()
+            parts = [zlib.decompress(f.read(size)) for size in head["parts"]]
         self.names, self.clock = head.get("names", []), head.get("clock", [])
-        self.grid = head.get("grid")
-        self.zoomed = bool(self.grid)
-        offset, size = head.get("owners", (0, 0))
-        self.owners = (zlib.decompress(self.blob[offset:offset + size])
-                       if size else b"")
         self.width, self.height = head["width"], head["height"]
-        self.layers, self.frames = head["layers"], head["frames"]
-        self.firsts = [frame[0] for frame in self.frames]
+        self.layers = head["layers"]
+        self.empty, births, self.owners = parts
+        self.births = array.array("H")
+        self.births.frombytes(births)
+        if sys.byteorder == "big":
+            self.births.byteswap()
+        # The points of the model in the order in which they are printed
+        self.order = sorted((n for n, v in enumerate(self.empty) if v >= MODEL),
+                            key=self.births.__getitem__)
+        self.starts = [self.births[n] for n in self.order]
 
-    def find(self, position=None, layer=None):
-        if layer is None:
-            layer = bisect.bisect_right(self.layers, position) - 1
-        return layer, bisect.bisect_right(self.firsts, layer) - 1
+    def find(self, position):
+        """The layer at a place in the file, -1 before the first."""
+        return bisect.bisect_right(self.layers, position) - 1
 
-    def image(self, frame):
-        first, offset, size = self.frames[frame]
-        return zlib.decompress(self.blob[offset:offset + size])
+    def image(self, layer):
+        """The model in color up to and with a layer."""
+        picture = bytearray(self.empty)
+        for n in self.order[:bisect.bisect_right(self.starts, layer)]:
+            picture[n] += 3
+        return bytes(picture)
 
-    def blank(self):
-        """Canvas before the first frame, see _draw_ground()."""
-        return bytes([BED_VALUE if self.zoomed else 0]) * (self.width * self.height)
-
-    def changes(self, old, new, colors, top, bottom):
+    def changes(self, old, new, colors):
         rows, width = [], self.width
-        for start in range(top * width, bottom * width, width):
+        for start in range(0, len(new), width):
             a, b = old[start:start + width], new[start:start + width]
             rows.append([] if a == b else [
-                colors[q] if q != p and q else None for p, q in zip(a, b)])
-        return find_rects(rows, top)
+                colors[q] if q != p else None for p, q in zip(a, b)])
+        return find_rects(rows, 0)
 
 
 def time_part(clock, position):
@@ -203,21 +260,6 @@ def time_part(clock, position):
     return part + (more - part) * (position - at) / max(1, later - at)
 
 
-def sweep(items, upwards=False, band=8):
-    """Order that moves one straight edge over the picture.
-
-    Rectangles are cut into bands, so that nothing appears ahead of the edge.
-    """
-    parts = []
-    for color, (x0, y0, x1, y1) in items:
-        while y0 <= y1:
-            row = y0 // band
-            end = min(y1, row * band + band - 1)
-            parts.append((-row if upwards else row, color, (x0, y0, x1, end)))
-            y0 = end + 1
-    return [part[1:] for part in sorted(parts)]
-
-
 def loading_cube(height):
     """Rows of palette numbers: a cube that is filled up to a height."""
     half, tall = 36, 44
@@ -227,11 +269,11 @@ def loading_cube(height):
         for x in range(-half, half + 1):
             edge = (half - abs(x)) // 2
             value = None
-            for level, first in ((height, 8), (tall, 1)):
+            for level, first in ((height, MODEL + 3), (tall, MODEL)):
                 if level and abs(y + level) <= edge:
-                    value = first + 6
+                    value = first + 2
                 elif level and -level < y <= edge:
-                    value = first + (5 if x < 0 else 3)
+                    value = first + (0 if x < 0 else 1)
                 if value is not None:
                     break
             row.append(value)
@@ -437,11 +479,6 @@ def seconds(text):
     return sum(int(n) * units[u] for n, u in re.findall(r"(\d+) *([dhms])", text))
 
 
-def short_time(text):
-    parts = text.split()
-    return " ".join(parts[:2] if len(parts) > 2 else parts)
-
-
 class PacedLCD(TJC3224_LCD):
     """Queues frames and sends them no faster than the display link allows."""
 
@@ -455,6 +492,7 @@ class PacedLCD(TJC3224_LCD):
         self.running = False
         self.dirty = False
         self.art = collections.deque()
+        self.waiting = False
         self.palette = None
         self.pace = 0.003
         self.plain = False
@@ -472,7 +510,8 @@ class PacedLCD(TJC3224_LCD):
         color = self.art[0][0]
         frame = struct.pack(">BBH", 0xAA, 0x09, color)
         for count in range(12):
-            if not self.art or self.art[0][0] != color or self.art[0][1][2] > 255:
+            if (not self.art or self.art[0][0] != color
+                    or max(self.art[0][1]) > 255):
                 break
             x0, y0, x1, y1 = self.art[0][1]
             longer = frame + bytes((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
@@ -511,6 +550,7 @@ class PacedLCD(TJC3224_LCD):
     def clear(self):
         self.queue.clear()
         self.art.clear()
+        self.waiting = False
 
     def redraw(self):
         self.dirty = True
@@ -530,7 +570,7 @@ class PacedLCD(TJC3224_LCD):
             if self.queue:
                 frame = self.queue.popleft()
             elif self.art and self.fast and not self.plain and (
-                    self.art[0][1][2] < 256):
+                    max(self.art[0][1]) < 256):
                 frame = self._fast_frame()
                 floor = self.pace
             elif self.art:
@@ -544,6 +584,9 @@ class PacedLCD(TJC3224_LCD):
                     frame = struct.pack(">BB4H", 0xAA, self.cmd_fill_rectangle,
                                         *rect)
                 floor = self.pace
+            elif self.waiting:
+                self.waiting, self.dirty = False, True
+                return self.reactor.NOW
             else:
                 self.running = False
                 self.idle_since = self.reactor.monotonic()
@@ -626,10 +669,9 @@ class Row:
 
 
 class Screen:
-    def __init__(self, kind, title, icon, rows=(), lines=(), first_row=0):
+    def __init__(self, kind, title, icon, rows=(), lines=()):
         self.kind, self.title, self.icon = kind, title, icon
         self.rows, self.lines = list(rows), list(lines)
-        self.first_row = first_row
         self.sel = self.top = 0
         self.edit = None
         self.path = None
@@ -637,7 +679,7 @@ class Screen:
         self.tick = None
         self.scrub = None
         self.page = 0
-        self.replay = None
+        self.facts = self.part = None
 
 
 class PauseGate:
@@ -926,18 +968,10 @@ LESSONS = "~/.cache/e3v3se_ui.json"
 
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # Sizes that differ between the layouts
-    W, H, COLS, ROWS = 240, 320, 28, 8
-    TILE_X = (16, 88, 160)
-    FOOTER_Y, PAGE_FOOTER_Y, FOOTER_X = 291, 198, (4, 90, 176)
-    BAR_Y, BLOCK_Y, BED_Y = 226, 232, 88
-    MODEL_X, BED_X, GRID_X = 120, 16, (0, 32)
-    GRID_Y = 112
-    CANVAS = ()
-    VALUE_X = 136
-    MESH_AT, MESH_AREA, MESH_SCALE_Y = (16, 53), (0, 53, 239, 196), 214
-    PROBE_Y = (90, 130, 190)
-    SAVER_Y = (100, 172, 184, 296)
-    LAYOUT, NAME_AT, HUNDRED_AT = "upright", (10, 224, 262), (40, 36)
+    LAYOUT, W, H, COLS, ROWS = "upright", 240, 320, 28, 8
+    STAGE_H, NUMBER_Y, SIDE_X, NAME_Y, ASK_Y = 230, 10, 106, 228, 56
+    PLOT, MESH = (8, 42, 224, 122), (16, 40, 24, 192)  # x, y, ...
+    SAVER_Y = 108
 
     def __init__(self, config):
         super().__init__(config)
@@ -965,7 +999,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
-        self.animations = config.getboolean("animations", True)
+        config.getboolean("animations", True)  # an option of version 1.0
         self.screen = Screen("home", "main", "home")
         self.last_input = 0.
         self.drawn = {}
@@ -979,13 +1013,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
         self.movie = (None, None)
-        self.wipe, self.drain = None, False
         self.clocks = collections.OrderedDict()
         self.movie_job = self.movie_part = None
         self.movie_options = [str(v) for v in (
             config.getfloat("model_zoom", 0., minval=0.),) + tuple(
                 config.getintlist("bed_size", travel_size(config), count=2))
-                + self.CANVAS]
+                + (self.W, self.STAGE_H)]
         self.canvas = None
         self.spool = None
         self.spool_due = 0.
@@ -1140,7 +1173,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _spool_left(self):
         if not self.spool or self.spool["left"] is None:
             return ""
-        return "%dg" % self.spool["left"]
+        return "%d g" % self.spool["left"]
 
     def _heater_max(self, name, margin, fallback):
         try:
@@ -1150,25 +1183,40 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         except Exception:
             return fallback
 
+    # ---- building blocks ----
+
     def show(self, screen):
-        self.screen = screen
+        """Keep the model when the next screen shows the same one."""
+        old, self.screen = self.screen, screen
         screen.created = self._now()
-        self.drawn = {}
-        self.lcd.clear()
         self.lcd.plain = False
-        self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.H - 1)
+        if (old is not screen and self._has_stage(old) and self._has_stage(screen)
+                and old.path == screen.path and self.canvas):
+            self._clear_block()
+        else:
+            self.drawn, self.canvas = {}, None
+            self.lcd.clear()
+            self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.H - 1)
         self.lcd.redraw()
 
     def refresh(self):
         self.lcd.redraw()
 
-    # ---- drawing ----
+    def _has_stage(self, s):
+        return s.kind in STAGES and not s.page
+
+    def _clear_block(self):
+        """Forget and clear everything below the model."""
+        self.drawn = {key: value for key, value in self.drawn.items()
+                      if key == "stage"}
+        self.lcd.draw_rectangle(1, BLACK, 0, self.STAGE_H, self.W - 1, self.H - 1)
 
     def _image(self, name, x, y):
         lib, pic = IMAGES[name]
         self.lcd.draw_icon(True, lib, pic, x, y)
 
     def _text(self, x, y, text, color=WHITE, background=BLACK):
+        """Text in equal cells, only the test pages use it."""
         if text:
             self.lcd.draw_string(True, TEXT_FONT, color, background, x, y,
                                  ascii_text(text))
@@ -1183,89 +1231,128 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return True
         return False
 
+    def _print_text(self, x, y, text, font, color=WHITE, back=BLACK):
+        """The display takes 40 letters at once."""
+        text = ui_text(text)
+        while text:
+            self.lcd.draw_string(True, FONTS[font][0], color, back, x, y, text[:40])
+            x += raw_width(text[:40], font)
+            text = text[40:]
+
+    def _label(self, key, x, y, width, text, font="text", color=WHITE, back=BLACK,
+               align="left"):
+        """One line of text that replaces what was there before."""
+        text = fit(text, font, width)
+        old = self.drawn.get(key)
+
+        def draw():
+            size = text_width(text, font)
+            left = {"left": x, "right": x + width - size,
+                    "center": x + (width - size) // 2}[align]
+            height = FONTS[font][1]
+            if old is not None:
+                # Only what the new text does not cover, so nothing blinks
+                before, after = old[4]
+                for a, b in ((before, left - 1), (left + size, after)):
+                    if a <= b:
+                        self.lcd.draw_rectangle(1, back, a, y, b, y + height - 1)
+            self._print_text(left, y, text, font, color, back)
+            self.drawn[key] = (text, font, color, back, (left, left + size - 1))
+        if old is None or old[:4] != (text, font, color, back):
+            draw()
+
+    def _fill(self, color, rects):
+        """Rectangles of one color at once, wide ones in two parts."""
+        parts = []
+        for x0, y0, x1, y1 in rects:
+            if x1 - x0 > 250:
+                parts += [(x0, y0, 199, y1), (200, y0, x1, y1)]
+            else:
+                parts.append((x0, y0, x1, y1))
+        if self.lcd.fast and max(map(max, parts)) < 256:
+            self.lcd.fast_fill(color, parts)
+            return
+        for part in parts:
+            self.lcd.draw_rectangle(1, color, *part)
+
+    def _box(self, x, y, w, h, color):
+        """A rectangle with round corners."""
+        self._fill(color, [(x + a, y + b, x + w - 1 - a, y + h - 1 - b)
+                           for a, b in ((0, 6), (1, 3), (2, 2), (3, 1), (5, 0))])
+
+    def _buttons(self, labels, sel, off=()):
+        """Up to three buttons along the lower edge."""
+        gap, y = 7, self.H - 44
+        width = (self.W - 16 - gap * (len(labels) - 1)) // len(labels)
+        for n, label in enumerate(labels):
+            on = n == sel
+            x = 8 + n * (width + gap)
+            back = ORANGE if on else PANEL
+            color = BLACK if on else GREY if n in off else WHITE
+            font = "text" if text_width(label, "text") <= width - 10 else "small"
+
+            def draw(x=x, back=back, color=color, font=font, label=label):
+                self._box(x, y, width, 36, back)
+                text = fit(label, font, width - 6)
+                self._print_text(x + (width - text_width(text, font)) // 2,
+                                 y + (36 - FONTS[font][1]) // 2, text, font,
+                                 color, back)
+            self._put(("button", n), (label, on, n in off), draw)
+
+    def _facts(self, facts, x, y, width, step=27, font="text"):
+        """Names on the left, values on the right."""
+        for n, (name, value) in enumerate(facts):
+            size = text_width(name, font)
+            self._label(("name", x, n), x, y + step * n, size, name, font, GREY)
+            self._label(("value", x, n), x + size + 6, y + step * n,
+                        width - size - 6, value, font, align="right")
+
     def _flush(self):
         if not self.started or self.checkkey == self.IconFinder:
             return
         s = self.screen
         if s.kind in ("rotate", "link", "commands", "speed"):
             return
-        if s.kind == "saver":
-            self._draw_saver(s)
-            return
         if s.kind in ("view", "print"):
             s.title = "paused" if self.pd.status == "paused" else "printing"
-        if not self._is_full(s):
-            if self._put("header", (s.icon, s.title), lambda: self._draw_header(s)):
-                self.drawn.pop("clock", None)
-            clock = time.strftime("%H:%M")
-            self._put("clock", clock, lambda: self._text(
-                self.W - 48, 8, clock))
         getattr(self, "_draw_" + s.kind)(s)
-        if s.kind not in STAGES:
-            self._draw_footer(self.FOOTER_Y)
-        elif s.page:
-            self._draw_footer(self.PAGE_FOOTER_Y)
 
-    def _is_full(self, s):
-        """The model of a running print uses the whole upper part."""
-        return s.kind == "view" and not s.page
+    def _draw_top(self, title):
+        """Title on the left; temperatures and clock small on the right."""
+        x = self.W - 12
+        clock, title = time.strftime("%H:%M"), TITLES.get(title, title)
+        heat = self._heaters()
+        places = [("clock", clock, text_width("00:00", "small"), GREY)]
+        for step in ("bed", "nozzle"):
+            value, target = heat[step]
+            warming = target > 0 and value < target - 2
+            text = "%d\u00b0" % value
+            places.append((step, text, text_width(
+                "00\u00b0" if step == "bed" else "000\u00b0", "small"),
+                WHITE if warming else GREY))
+        if x - sum(p[2] + 12 for p in places) < 12 + text_width(title, "title"):
+            del places[0]  # a long title in the upright layout
+        for key, text, width, color in places:
+            x -= width
+            self._label(("top", key), x - 10, 13, width + 10, text, "small", color,
+                        align="right")
+            x -= 12
+        self._label(("top", "title"), 12, 7, x - 12, title, "title")
 
-    def _draw_header(self, s):
-        self._image("i_" + s.icon, 8, 6)
-        if "t_" + s.title in IMAGES:
-            self._image("t_" + s.title, 35, 5)
-        else:
-            self._text(35, 8, s.title)
-        if s.kind != "home":
-            self.lcd.draw_rectangle(1, ORANGE, 0, 31, self.W - 1, 32)
-
-    def _draw_footer(self, y):
-        def frame():
-            if self.screen.kind != "home":
-                self.lcd.draw_rectangle(1, LINE, 0, y, self.W - 1, y)
-            for x, icon in zip(self.FOOTER_X, ("nozzle", "bed", "speed")):
-                self._image("i_" + icon, x, y + 5)
-        self._put("footer", 1, frame)
-        hot = self.pd.thermalManager["temp_hotend"][0]
-        bed = self.pd.thermalManager["temp_bed"]
-        texts = (
-            (7, "%d/%d" % (hot["celsius"], hot["target"])),
-            (7, "%d/%d" % (bed["celsius"], bed["target"])),
-            (5, "%d%%" % round(self.pd.feedrate_percentage)))
-        for x, (width, text) in zip(self.FOOTER_X, texts):
-            x += 23
-            text = text[:width].ljust(width)
-            self._put(("footer", x), text, lambda x=x, t=text: self._text(
-                x, y + 7, t))
-
-    def _draw_tiles(self, y, strip, labels, sel, first):
-        images = self._put(("strip", y), strip, lambda: self._image(
-            strip, self.TILE_X[0], y))
-        for n, label in enumerate(labels):
-            on = sel == first + n
-            x = self.TILE_X[n]
-
-            def draw(x=x, on=on, label=label):
-                for k in range(3):
-                    self.lcd.draw_rectangle(0, ORANGE if on else PANEL,
-                                            x + k, y + k, x + 63 - k, y + 63 - k)
-                self._image(("c_" if on else "b_") + label, x - 2, y + 65)
-            if images:
-                self.drawn.pop(("tile", y, n), None)
-            self._put(("tile", y, n), (on, label), draw)
+    # ---- main screen and lists ----
 
     def _draw_home(self, s):
         """Six stored tiles. A turn of the knob repaints two and the name."""
+        self._draw_top("main" if self.W > 240 else "Ender-3")
         tiles = TILES[self.LAYOUT]
         for n, (name, x, y) in enumerate(tiles):
             kind = "pick_" if n == s.sel else "tile_"
             self._put(("tile", n), kind, lambda k=kind + name, x=x, y=y:
                       self._image(k, x, y))
         name = tiles[s.sel][0]
-        x, y, note_y = self.NAME_AT
-        self._put("name", name, lambda: self._image("name_" + name, x, y))
-        note = ascii_text(self._home_note(name))[:self.COLS - 1].ljust(self.COLS - 1)
-        self._put("note", note, lambda: self._text(x, note_y, note, ORANGE))
+        self._label("name", 14, self.NAME_Y, self.W - 28, name.capitalize(), "large")
+        self._label("note", 14, self.NAME_Y + 36, self.W - 28,
+                    self._home_note(name), "small", GREY)
 
     def _home_note(self, name):
         message = self._message_text()
@@ -1273,34 +1360,236 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return message
         if name == "print":
             busy = self.pd.nozzleIsHeating() or self.pd.bedIsHeating()
-            return "Heating" if busy else "Printer ready"
+            return "Heating" if busy else "Ready"
         if name == "filament" and self.spool:
-            return " ".join(t for t in (self.spool["material"], self.spool["name"])
-                            if t)[:20] + "  " + self._spool_left()
+            left = self._spool_left()
+            return ", ".join(t for t in (" ".join(t for t in (
+                self.spool["material"], self.spool["name"]) if t),
+                left and left + " left") if t)
         return {"preheat": ", ".join(n.upper() for n, _ in self.presets),
                 "filament": "Load, unload, spool",
                 "control": "Move, heat, level", "settings": "Z offset, spool",
                 "info": "Graph, mesh, sensors"}[name]
 
-    def _draw_hundred(self, percent):
-        """A hundred tiles, one for each percent, filled from the bottom."""
-        old = self.drawn.get("hundred")
-        if old == percent:
-            return
-        self.drawn["hundred"] = percent
-        light = rgb(*[c + (255 - c) * 6 // 10 for c in self.accent])
+    def _draw_menu(self, s):
+        if s.facts is not None:
+            self._draw_top(s.title)
+            self._facts(s.facts[:7 if self.W > 240 else 10], 14, 43, self.W - 28)
+        elif s.lines or s.title == "wait":
+            self._draw_question(s)
+        else:
+            self._draw_top(s.title)
+            self._draw_rows(s)
 
-        def color(n, percent):
-            return ORANGE if n < percent else light if n == percent else EMPTY
-        left, top = self.HUNDRED_AT
-        rects = []
-        for n in range(100):
-            if old is None or color(n, old) != color(n, percent):
-                x, y = left + 16 * (n % 10), top + 16 * (9 - n // 10)
-                rects += [(color(n, percent), (x + 1, y, x + 12, y + 13)),
-                          (color(n, percent), (x, y + 1, x + 13, y + 12))]
-        self.lcd.art.extend(by_color(rects))
-        self.lcd.kick()
+    def _draw_question(self, s):
+        """Large title, a few grey lines and buttons."""
+        lines = list(s.lines)
+        title = TITLES.get(s.title, s.title)
+        if s.title == "wait" and lines:
+            title = lines.pop(0).rstrip(".")
+        x, width = 16, self.W - 32
+        font = "large" if text_width(title, "large") <= width else "title"
+        y = self.ASK_Y
+        self._label("ask", x, y, width, title, font)
+        y += 44
+        rows = []
+        for line in lines:
+            rows += wrap(line, "text", width) if line else []
+        bottom = self.H - (50 if s.rows else 8)
+        room = (bottom - y) // 23
+        for n, line in enumerate(rows[:room]):
+            self._label(("line", n), x, y + 23 * n, width, line, "text", GREY)
+        for n in range(len(rows), 8):
+            if self.drawn.get(("line", n), ("",))[0]:
+                self._label(("line", n), x, y + 23 * n, width, "", "text", GREY)
+        if s.part is not None:
+            y += 23 * len(rows) + 12
+            size = int(width * max(.03, min(1., s.part)))
+            self._put("part", size, lambda: (
+                self._fill(PANEL, [(x + size, y, x + width - 1, y + 7)]),
+                self._fill(ORANGE, [(x, y, x + size - 1, y + 7)])))
+        if s.rows:
+            self._buttons([self._row_text(row) for row in s.rows], s.sel)
+
+    def _row_text(self, row):
+        return LABELS.get(row.label, row.label) if row.label else row.text
+
+    def _draw_rows(self, s):
+        visible = self.ROWS
+        if s.sel < s.top:
+            s.top = s.sel
+        elif s.sel >= s.top + visible:
+            s.top = s.sel - visible + 1
+        for slot in range(visible):
+            index = s.top + slot
+            y = ROW_Y + ROW_H * slot
+            if index >= len(s.rows):
+                if self.drawn.pop(("row", slot), None):
+                    self.lcd.draw_rectangle(1, BLACK, 6, y, self.W - 7, y + 31)
+                continue
+            row = s.rows[index]
+            on = index == s.sel
+            editing = on and s.edit is not None
+            value = ""
+            if row.value is not None:
+                value = row.value.fmt % (s.edit if editing else row.value.get())
+            elif row.note:
+                value = row.note() if callable(row.note) else row.note
+            elif row.more:
+                value = MORE
+            self._draw_row(slot, y, index, row, on, editing, value)
+        if len(s.rows) > visible:
+            def scrollbar():
+                size = ROW_H * visible - 1
+                a = ROW_Y + size * s.top // len(s.rows)
+                b = ROW_Y + size * (s.top + visible) // len(s.rows)
+                x = self.W - 4
+                for color, y0, y1 in ((BLACK, ROW_Y, a - 1), (LINE, a, b),
+                                      (BLACK, b + 1, ROW_Y + size)):
+                    if y0 <= y1:
+                        self.lcd.draw_rectangle(1, color, x, y0, x + 1, y1)
+            self._put("scroll", s.top, scrollbar)
+
+    def _draw_row(self, slot, y, index, row, on, editing, value):
+        text = self._row_text(row)
+        x = 18 if row.swatch is None else 40
+        right = self.W - 18
+        size = text_width(value, "text") if value else 0
+        room = right - x - (size + 10 if value else 0)
+        back = WHITE if editing else ORANGE if on else BLACK
+        color = BLACK if on else WHITE
+        key = ("row", slot)
+        old = self.drawn.get(key)
+        if old is None or old[0] != (index, on, editing, text):
+            if on:
+                self._box(6, y, self.W - 12, 32, back)
+                self.marquee = 0
+            elif old is not None:
+                self.lcd.draw_rectangle(1, BLACK, 6, y, self.W - 7, y + 31)
+            if row.swatch is not None:
+                self.lcd.draw_rectangle(1, WHITE, 18, y + 8, 33, y + 23)
+                self.lcd.draw_rectangle(1, row.swatch, 19, y + 9, 32, y + 22)
+            self.drawn.pop(("text", slot), None)
+            self.drawn.pop(("value", slot), None)
+            self.drawn[key] = ((index, on, editing, text),)
+        if on and text_width(text, "text") > room:
+            # A long name moves while it is selected, after a short moment
+            text = ui_text(text) + "   "
+            start = max(0, self.marquee - 3) * 2 % len(text)
+            text = cut(text[start:] + text[:start], "text", room)
+        self._label(("text", slot), x, y + 5, room, text, "text", color, back)
+        if value:
+            self._label(("value", slot), right - max(size, 40), y + 5, max(size, 40),
+                        value, "text", color if on else GREY, back, "right")
+
+    # ---- the model ----
+
+    def _draw_stage(self, path, live, scrub=None):
+        """The solid model on its plate, in color up to the current layer."""
+        movie = self._movie(path)
+        if movie:
+            layer = -1
+            if scrub is not None:
+                layer = scrub
+            elif not live:
+                layer = len(movie.layers)
+            elif self._printing_yet():
+                layer = self._layer(movie)
+            self._paint_model(movie, layer, movie.image(layer))
+            return
+        thumb = self._thumb(path) if movie is False or live else None
+        if thumb:
+            part = self.progress if live else 1.
+            line = int(round(thumb.height * (1. - part)))
+            last = self.canvas[1] if self.canvas and self.canvas[0] == path else None
+            if line == last:
+                return
+            if last is None:
+                self._clear_stage()
+                rects = (thumb.progress(0, thumb.height, line, self._model_base())
+                         if live else thumb.preview())
+            else:
+                rects = thumb.progress(min(line, last), max(line, last), line,
+                                       self._model_base())
+            self.canvas = (path, line)
+            x, y = (self.W - thumb.width) // 2, (self.STAGE_H - thumb.height) // 2
+            self.lcd.art.extend(by_color((color, (x + a, y + b, x + c, y + d))
+                                         for color, (a, b, c, d) in rects))
+        elif movie is False and path in self.thumbs:
+            self._stage_hint("No preview in this file")
+        else:
+            self._draw_loading()
+
+    def _clear_stage(self):
+        self.lcd.art.clear()
+        if self.drawn.pop("stage", None) or self.canvas:
+            self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.STAGE_H - 1)
+        self.drawn = {key: value for key, value in self.drawn.items()
+                      if key not in ("hint", "cube", "percent")}
+
+    def _stage_hint(self, text):
+        self._label("hint", 20, self.STAGE_H - 34, self.W - 40, text, "small", GREY,
+                    align="center")
+        self.drawn["stage"] = 1
+
+    def _paint_model(self, movie, key, image):
+        colors = model_palette(self._model_base())
+        key = (movie, key, tuple(colors))
+        if self.canvas and self.canvas[0] == key:
+            return
+        old = None
+        if self.canvas and isinstance(self.canvas[0], tuple) and (
+                self.canvas[0][0] is movie and self.canvas[0][2] == key[2]):
+            if self.lcd.art:
+                self.lcd.waiting = True  # finish the last change first
+                return
+            old = self.canvas[1]
+        else:
+            self._clear_stage()
+            old = bytes(len(image))
+        self.canvas = (key, image)
+        self.lcd.art.extend(by_color(movie.changes(old, image, colors), 4000))
+
+    def _draw_loading(self):
+        """A cube that fills up while the file is read."""
+        percent = 0
+        if self.movie_job is not None and self.movie_part:
+            try:
+                with open(self.movie_part, "rb") as f:
+                    percent = min(99, int(f.read(3) or 0))
+            except (OSError, ValueError):
+                percent = 99  # the result has just replaced the number
+        percent = max(percent, self.drawn.get("percent", 0))
+        self.drawn["percent"] = percent
+        self._again(.25)
+        if self._now() - self.screen.created < LOADING_WAIT:
+            return  # small files are ready before this page would be readable
+        self._stage_hint("Reading the file, %d%%" % percent)
+        height = 44 * percent // 100
+        old, new = self.drawn.get("cube"), loading_cube(height)
+        if old == height:
+            return
+        self.drawn["cube"] = height
+        before = (loading_cube(old) if old is not None else
+                  [[None] * len(row) for row in new])
+        colors = model_palette(self._model_base())
+        rows = [[None if a == b or b is None else colors[b] for a, b in zip(p, q)]
+                for p, q in zip(before, new)]
+        x, y = self.W // 2 - 36, self.STAGE_H // 2 - 46
+        self.lcd.art.extend(by_color(
+            (color, (x + a, y + b, x + c, y + d))
+            for color, (a, b, c, d) in find_rects(rows, 0)))
+
+    def _again(self, delay):
+        """Look at this screen again soon, unless it changes."""
+        s, reactor = self.screen, self.printer.get_reactor()
+
+        def step(eventtime):
+            if self.screen is s:
+                self.refresh()
+        reactor.register_callback(step, reactor.monotonic() + delay)
+
+    # ---- facts about the print ----
 
     def _message_text(self):
         if self.display_status is not None:
@@ -1316,20 +1605,25 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         percent = max(0, min(100, int(self.progress * 100)))
         return percent, self._status("print_stats").get("print_duration", 0.)
 
-    def _shown_percent(self):
-        """Like the print view: preparation first, then the print itself."""
-        percent, elapsed = self._job()
-        if elapsed <= 0 and self.pd.status == "printing" and self.start:
-            percent = self.start.percent
-        return percent, elapsed
+    def _printing_yet(self):
+        """False while the printer heats, homes and levels."""
+        elapsed = self._status("print_stats").get("print_duration", 0.)
+        return elapsed > 0 or self.pd.status != "printing"
 
-    def _estimate(self, elapsed):
-        """Time left and end time as text."""
-        left = self._seconds_left(elapsed)
-        if left is None:
-            return "--", "--:--"
-        return hhmm(left), time.strftime(
-            "%H:%M", time.localtime(time.time() + left))
+    def _layer(self, movie):
+        return movie.find(self._status("virtual_sdcard").get("file_position", 0))
+
+    def _layer_text(self):
+        movie = self._movie(self.pd.file_name)
+        if not movie:
+            return ""
+        return "%d of %d" % (max(0, self._layer(movie) + 1), len(movie.layers))
+
+    def _end_text(self, left):
+        """Time of day, with the weekday if it is not today."""
+        end = time.localtime(time.time() + left)
+        today = datetime.date(*end[:3]) == datetime.date.today()
+        return "Ends " + time.strftime("%H:%M" if today else "%a %H:%M", end)
 
     def _seconds_left(self, elapsed):
         """From the slicer estimate and the file progress; None if unknown."""
@@ -1352,365 +1646,370 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return None
         return left
 
-    def _digits(self, x, y, text):
-        for n, char in enumerate(text):
-            if self.drawn.get(("digit", x, n)) != char:
-                for m in range(n, len(text)):
-                    self.drawn[("digit", x, m)] = text[m]
-                    if text[m] == " ":
-                        self.lcd.draw_rectangle(1, BLACK, x + 13 * m, y,
-                                                x + 13 * m + 19, y + 19)
-                    else:
-                        self._image("d_%d" % "0123456789:-hm".index(text[m]),
-                                    x + 13 * m, y)
-                break
+    def _job_name(self, path):
+        name = os.path.splitext(os.path.basename(path or ""))[0]
+        return without_time(name)
 
-    # The print screens share one grid: model on the bed, progress bar, and a
-    # block that depends on the screen. Those that are not about the running
-    # print have a header and the file name over the top of the model.
+    # ---- print screens: the model, and a block below it ----
 
     def _switch(self, kind):
-        if self.screen.page:
-            self._set_page(0)
-        whole = "print" in (kind, self.screen.kind)
-        self.screen.kind = kind
-        self.screen.sel = 1
-        if whole:
-            self.show(self.screen)
-            return
-        self._clear_block()
-        self.refresh()
-
-    def _clear_block(self):
-        for key in list(self.drawn):
-            if isinstance(key, tuple) and key[0] in ("block", "digit"):
-                del self.drawn[key]
-        self.lcd.draw_rectangle(1, BLACK, 0, self.BLOCK_Y, 239, 319)
+        """Another block below the same model."""
+        s = self.screen
+        page, s.page = s.page, 0
+        s.kind, s.sel = kind, 1
+        if page or not self.canvas:
+            self.show(s)
+        else:
+            s.created = self._now()
+            self._clear_block()
+            self.refresh()
 
     def _set_page(self, page):
-        """Swap the upper part of the print view."""
         self.screen.page = page
-        for key in list(self.drawn):
-            if key in ("header", "clock", "footer", "name", "bed", "model", "hint",
-                       "graph") or (isinstance(key, tuple) and key[0] in (
-                           "footer", "column", "detail")):
-                del self.drawn[key]
-        self.canvas = None
-        self.lcd.art.clear()
-        self.lcd.draw_rectangle(1, BLACK, 0, 0, 239, self.BAR_Y - 1)
-        self.refresh()
+        self.show(self.screen)
 
-    def _draw_stage(self, s, path, live):
-        """Model on the bed; returns the layer as text when it is known."""
-        name = os.path.splitext(os.path.basename(path or ""))[0]
-        if not live:
-            self._stage_name(name)
-        movie = self._movie(path)
-        thumb = None
-        if movie is False or live and not movie:
-            thumb = self._thumb(path)
-        mode = "movie" if movie else "thumb" if thumb else "empty"
-        base = self._model_base()
+    def _big_number(self, number, unit="%"):
+        """The large number on the left; returns where it ends."""
+        y = self.STAGE_H + self.NUMBER_Y
+        text = str(number)
+        width = text_width(text, "huge")
+        old = self.drawn.get("number")
+        if old and text_width(old[0], "huge") != width:
+            # The unit moves, too
+            del self.drawn["number"], self.drawn["unit"]
+            self.lcd.draw_rectangle(1, BLACK, 10, y, 123, y + FONTS["huge"][1] - 1)
+        self._label("number", 10, y, 100, text, "huge")
+        self._label("unit", 13 + width, y + 1, 124 - 13 - width, unit, "title", GREY)
 
-        def bed():
-            self.canvas = None
-            self.lcd.art.clear()
-            if mode == "empty":
-                self.lcd.draw_rectangle(1, BLACK, 0, self._stage_top(),
-                                        self.MODEL_X * 2 - 1, self.BAR_Y - 1)
-            else:
-                self._draw_ground(movie if mode == "movie" else None)
-        if self._put("bed", (mode, base, mode == "movie" and movie), bed):
-            self.drawn.pop("model", None)
-            self.drawn.pop("hint", None)
-            self.drawn.pop("ground", None)
-            self.drawn.pop("above", None)
-        if mode == "movie":
-            return self._draw_movie(movie, live, s.scrub)
-        if mode == "thumb":
-            thumb = self._thumb(path)
-            if live or s.kind == "done":
-                self._draw_progress(thumb, self.progress if live else 1.)
-            else:
-                self._put("model", 1, lambda: self._paint(thumb.preview(), thumb))
-        elif movie is False and path in self.thumbs:
-            self._put("ground", 1, lambda: self._draw_ground(None))
-            self._put("hint", 1, lambda: self._stage_hint(
-                "No preview in file"))
-        else:
-            self._draw_loading(s)
-        return "", ""
-
-    def _draw_loading(self, s):
-        """A cube on the bed that fills up while the layers are calculated."""
-        percent = 0
-        if self.movie_job is not None and self.movie_part:
-            try:
-                with open(self.movie_part, "rb") as f:
-                    percent = min(99, int(f.read(3) or 0))
-            except (OSError, ValueError):
-                percent = 99  # the result has just replaced the number
-        percent = max(percent, self.drawn.get("percent", 0))
-        self.drawn["percent"] = percent
-        self._again(.25)
-        if self._now() - s.created < LOADING_WAIT:
-            return  # small files are ready before this page would be readable
-        self._put("ground", 1, lambda: self._draw_ground(None))
-        text = "Reading file... %2d%%" % percent
-        self._put("hint", text, lambda: self._stage_hint(text))
-        height = 44 * percent // 100
-        old, new = self.drawn.get("model"), loading_cube(height)
-        if old == height:
-            return
-        self.drawn["model"] = height
-        before = (loading_cube(old) if old is not None else
-                  [[None] * len(row) for row in new])
-        colors = model_palette(self._model_base())
-        rows = [[None if a == b or b is None else colors[b] for a, b in zip(p, q)]
-                for p, q in zip(before, new)]
-        x, y = self.MODEL_X - 36, self.BED_Y + 56 - 62
-        self.lcd.art.extend(sweep((
-            (color, (x + a, y + b, x + c, y + d))
-            for color, (a, b, c, d) in find_rects(rows, 0)), True))
-
-    def _stage_name(self, name):
-        self._put("name", name, lambda: self._centered(33, name))
-
-    def _stage_hint(self, text):
-        self._centered(60, text)
-
-    def _draw_ground(self, movie):
-        """The bed: one stored picture, or the repeating grid of a close view."""
-        top = self._stage_top()
-        if movie and movie.zoomed:
-            self._draw_grid(movie.grid, top)
-        else:
-            self.lcd.draw_rectangle(1, BLACK, 0, top, self.MODEL_X * 2 - 1,
-                                    self.BAR_Y - 1)
-            self._image("r_bed", self.BED_X, self.BED_Y)
-            self.drawn.pop("bar", None)
-
-    def _draw_grid(self, grid, top):
-        """Four stored pictures cover the whole area; the grid repeats."""
-        cell, ox, oy = grid
-        oy += self._stage_shift()
-        step = cell // 4
-        for y in (top and 48, self.GRID_Y):
-            for x in self.GRID_X:
-                rows, low = divmod(oy - y, step)
-                part = (ox - x - cell // 2 * rows) % cell
-                self._image("q_%d_%d" % (cell, part) + ("_%d" % low if low else ""),
-                            x, y)
-        if top:
-            self.lcd.draw_rectangle(1, BLACK, 0, 48, 239, 48)
-        self.lcd.draw_rectangle(1, BLACK, 0, self.BAR_Y, self.W - 1,
-                                self.BLOCK_Y - 1)
-        self.drawn.pop("bar", None)
-
-    def _stage_shift(self):
-        """Close views move down where a title covers the top."""
-        return 0 if self._is_full(self.screen) else TITLE_H // 2
-
-    def _stage_top(self):
-        return 0 if self._is_full(self.screen) else TITLE_H
-
-    def _draw_movie(self, movie, live, scrub=None):
-        layer, frame = len(movie.layers) - 1, len(movie.frames) - 1
-        if scrub is not None:
-            layer, frame = movie.find(layer=scrub)
-        elif live:
-            layer, frame = movie.find(
-                self._status("virtual_sdcard").get("file_position", 0))
-        elif (self.screen.kind == "done" and self.animations
-              and self.screen.replay is not False):
-            started = self.canvas and self.canvas[0] is not None
-            frame = self._replay(frame) if started and not self.wipe else 0
-        if self.canvas is None:
-            self.canvas, self.wipe = (None, movie.blank()), None
-        first = self.canvas[0] is None
-        if self.animations and (first or self.drain and self.canvas[0] != frame):
-            self._begin_wipe(movie, frame, first)
-        self.drain = False
-        if self.wipe:
-            self._step_wipe(movie)
-        elif self.canvas[0] is None or self.canvas[0] != frame and not self.lcd.art:
-            self._paint_canvas(movie, frame, movie.image(frame))
-        return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
-
-    def _begin_wipe(self, movie, frame, upwards):
-        """Change the model row by row, in the same time for every size."""
-        image, width = movie.image(frame), movie.width
-        if upwards:
-            # The bed comes first and at once
-            bed = len(model_palette((0, 0, 0))) - 4
-            self._paint_canvas(movie, -1, image.translate(bytes(
-                v if v >= bed else 0 for v in range(256))))
-        old = self.canvas[1]
-        rows = [y for y in range(len(image) // width) if
-                old[y * width:(y + 1) * width] != image[y * width:(y + 1) * width]]
-        self.wipe = [None, old, image, frame, upwards, min(rows, default=0),
-                     max(rows, default=0) + 1]
-
-    def _step_wipe(self, movie):
-        begun, old, new, frame, upwards, top, bottom = self.wipe
-        if not self.lcd.art:
-            if begun is None:
-                begun = self.wipe[0] = self._now()
-            part = (self._now() - begun) / (GROW_TIME if upwards else DRAIN_TIME)
-            if part >= 1.:
-                self.wipe = None
-                self._paint_canvas(movie, frame, new)
-                self.refresh()
-                return
-            part *= part * (3. - 2. * part)  # soft start and end
-            if upwards:
-                edge = int(bottom - (bottom - top) * part) * movie.width
-                image = old[:edge] + new[edge:]
-            else:
-                edge = int(top + (bottom - top) * part) * movie.width
-                image = new[:edge] + old[edge:]
-            self._paint_canvas(movie, -1, image)
-        self._again(.04)
-
-    def _again(self, delay):
-        """Draw the next step of an animation, unless the screen changes."""
-        s, reactor = self.screen, self.printer.get_reactor()
-
-        def step(eventtime):
-            if self.screen is s:
-                self.refresh()
-        reactor.register_callback(step, reactor.monotonic() + delay)
-
-    def _replay(self, last):
-        """A finished print grows once more, from the first to the last layer."""
-        s, now = self.screen, self._now()
-        if s.replay is None:
-            s.replay = now
-        part = (now - s.replay) / REPLAY_TIME
-        if part >= 1.:
-            s.replay = False
-            return last
-        self._again(.12)
-        return int(last * part)
-
-    def _paint_canvas(self, movie, key, image):
-        colors = model_palette(self._model_base())
-        shift = self._stage_shift() if movie.zoomed else 0
-        rects = [(color, (a, b + shift, c, d + shift)) for color, (a, b, c, d) in
-                 movie.changes(self.canvas[1], image, colors,
-                               self._stage_top() - shift, self.BAR_Y - shift)]
-        if self.canvas[0] is None:
-            # The bed at once, then the model from the bottom to the top
-            ground = [r for r in rects if r[0] in colors[-4:]]
-            self.lcd.art.extend(by_color(ground))
-            self.lcd.art.extend(sweep(
-                [r for r in rects if r[0] not in colors[-4:]], True))
-        else:
-            self.lcd.art.extend(
-                sweep(rects) if len(rects) > 240 else by_color(rects))
-        self.canvas = (key, image)
-
-    def _draw_progress(self, thumb, progress):
-        line = int(round(thumb.height * (1. - progress)))
-        last = self.drawn.get("model")
-        if line == last:
-            return
-        self.drawn["model"] = line
-        if last is None:
-            top, bottom = 0, thumb.height
-        else:
-            top, bottom = min(line, last), max(line, last)
-        self._paint(thumb.progress(top, bottom, line, self._model_base()), thumb)
-
-    def _pair(self, key, y, left, right, left_color, right_color):
-        """One row of text with a left and a right part."""
-        room = 28 - len(right[:28])
-        left = left[:room].ljust(room)
-        self._put(("block", key), (left, right, left_color, right_color), lambda: (
-            self._text(8, y, left, left_color),
-            self._text(8 + 8 * room, y, right[:28], right_color)))
-
-    def _block_row(self, left, right, left_color=GREY, right_color=GREY, y=ROW_Y1):
-        self._pair("row", y, left, right, left_color, right_color)
-
-    def _draw_bar(self, percent, path=None, box=None):
-        """Progress bar; planned pauses of a file show as white marks."""
-        marks = tuple(sorted(self._pauses(path)))
-        x0, y0, x1, y1 = box or (0, self.BAR_Y, self.W - 1, self.BLOCK_Y - 1)
-
-        def draw():
-            self.lcd.draw_rectangle(1, PANEL, x0, y0, x1, y1)
-            if percent:
-                self.lcd.draw_rectangle(1, ORANGE, x0, y0,
-                                        x0 + (x1 - x0) * percent // 100, y1)
-            for layer in marks:
-                if self.screen.scrub is not None:
-                    part = (layer + 1.) / len(self.movie[1].layers)
-                else:
-                    part = self.gate.targets[layer] / float(max(
-                        1, os.path.getsize(self.gate.path)))
-                x = x0 + int((x1 - x0 - 1) * min(1., part))
-                self.lcd.draw_rectangle(1, WHITE, x, y0, x + 1, y1)
-        self._put("bar", (percent, marks), draw)
-
-    def _draw_percent(self, percent, caption, digits):
-        def picture():
-            self.lcd.draw_icon(True, PERCENT_LIB, PERCENT_BASE + percent, 140, 228)
-            self.drawn.pop("bar", None)
-        if self._put(("block", "percent"), percent, picture):
-            self.drawn.pop(("block", "info"), None)
-        self._draw_bar(percent, self.pd.file_name if self._job_active() else None)
-        self._put(("block", "caption"), caption,
-                  lambda: self._image("g_" + caption, 8, 240))
-        self._digits(7, 266, digits.replace(" ", "")[:7].ljust(7))
-
-    def _info_row(self, left, right, left_color=GREY, right_color=GREY):
-        self._pair("info", 298, left, right, left_color, right_color)
-
-    def _draw_tile_frames(self, count, sel, y=TILE_Y):
-        for n in range(count):
-            on = n == sel
-
-            def frame(x=self.TILE_X[n], color=ORANGE if on else PANEL):
-                for k in range(3):
-                    self.lcd.draw_rectangle(0, color, x + k, y + k,
-                                            x + 63 - k, y + 63 - k)
-            self._put(("block", "tile", n), on, frame)
+    def _side(self, title, lines, color=WHITE):
+        """Lines at the right edge, the first one larger."""
+        x = self.SIDE_X
+        y, width = self.STAGE_H + self.NUMBER_Y - 1, self.W - 12 - x
+        self._label("side", x, y, width, title, "title", color, align="right")
+        for n, (text, shade) in enumerate(lines):
+            self._label(("side", n), x, y + 26 + 20 * n, width, text, "small",
+                        shade, align="right")
 
     def _draw_view(self, s):
+        if s.page:
+            self._draw_details(s)
+            return
+        s.path = self.pd.file_name
         percent, elapsed = self._job()
-        ready = elapsed > 0 or self.pd.status != "printing"
-        if self.drawn.get(("block", "ready")) not in (None, ready):
-            self._clear_block()
-        self.drawn[("block", "ready")] = ready
-        remain, ends = self._estimate(elapsed)
-        if s.page == 1:
-            self._draw_hundred(percent if ready else self._start_percent())
-            row = self._layer_row()
-        elif s.page == 2:
-            row = self._draw_plot()
-        elif s.page == 3:
-            row = self._draw_details(elapsed)
-        else:
-            row = self._draw_stage(s, self.pd.file_name, True)
-        if ready:
-            self._draw_percent(percent, "remaining", remain)
-            message = self._message_text()
-            if s.page == 2:
-                self._info_row(*row)
-            elif message:
-                self._info_row(message, "", WHITE)
+        ready = self._printing_yet()
+        self._draw_stage(s.path, True)
+        message = self._message_text()
+        if not ready:
+            self._big_number(self._start_percent())
+            step, heat = self._start_step() or "Preparing", []
+            for name in ("bed", "nozzle"):
+                value, target = self._heaters()[name]
+                goal = self.start.goals.get(name, 0.) if self.start else target
+                if goal:
+                    heat.append("%s %d%s" % (name, value, "/%d" % goal if (
+                        value < goal - 2) else "\u00b0"))
+            known = self.start and self.start.learned and self.start.left is not None
+            second = message or (known and self._minutes_left()) or (
+                "" if step == "Preparing" else "Preparing")
+            if self.W > 240:
+                self._side(step, [(", ".join(heat).capitalize(), GREY), (second, GREY)])
             else:
-                layer, ends = " ".join(row), "Ends " + ends
-                if len(layer) + len(ends) > 26:
-                    layer = layer.replace(" of ", "/")
-                self._info_row(layer, ends)
+                self._side(step, [(second, GREY)])
+                self._corners(*[h.capitalize() for h in (heat + ["", ""])[:2]])
+            return
+        self._big_number(percent)
+        left = self._seconds_left(elapsed)
+        title = "--" if left is None else long_time(left)
+        end = "" if left is None else self._end_text(left)
+        layer = self._layer_text()
+        if self.W > 240:
+            if layer:
+                end += ("  " if end else "") + "Layer " + layer.replace(" of ", "/")
+            self._side(title + (" left" if left is not None else ""), [
+                (end, GREY), (message or self._next_pause(s.path)
+                              or self._job_name(s.path),
+                              WHITE if message else GREY)])
         else:
-            self._draw_getting_ready()
-        self._put(("block", "dots"), s.page, lambda: [
-            self.lcd.draw_rectangle(1, ORANGE if n == s.page else LINE,
-                                    234, 260 + 8 * n, 237, 263 + 8 * n)
-            for n in range(PAGES)])
+            self._side(title, [("left" if left is not None else "", GREY)])
+            if message:
+                self._corners(message, "")
+            else:
+                self._corners(self._next_pause(s.path)
+                              or layer and "Layer " + layer, end)
+
+    def _next_pause(self, path):
+        """Text about the next planned pause, empty without one."""
+        movie = self._movie(path)
+        now = self._layer(movie) if movie else 0
+        ahead = [n for n in self._pauses(path) if n > now]
+        return "Pause at layer %d" % (min(ahead) + 1) if ahead else ""
+
+    def _corners(self, left, right):
+        """Two small texts in the last line of the upright layout."""
+        y, size = self.H - 24, text_width(right, "small")
+        self._label("left", 12, y, self.W - 30 - size, left, "small", GREY)
+        self._label("right", self.W - 12 - max(size, 96), y, max(size, 96), right,
+                    "small", GREY, align="right")
+
+    def _start_percent(self):
+        if self.start is None:
+            self._begin_start()
+            self._watch_start()
+        return self.start.percent if self.start is not None else 0
+
+    def _start_step(self):
+        """What the printer is doing right now, in one word."""
+        start = self.start
+        for step, name in (("homing", "Homing"), ("mesh", "Leveling"),
+                           ("load", "Loading mesh"), ("nozzle", "Heating"),
+                           ("bed", "Heating")):
+            if start and step in start.active and step not in start.done:
+                return name
+        return ""
+
+    def _minutes_left(self):
+        minutes = int(self.start.left / 60. + .5)
+        return "About %d min" % minutes if minutes else "Less than 1 min"
+
+    def _draw_details(self, s):
+        """The other page of a running print: temperatures and live numbers."""
+        self._draw_top(s.title)
+        x, y, width, height = self.PLOT
+        height = min(height, 84)
+        self._draw_plot(x, y, width, height)
+        elapsed = self._status("print_stats").get("print_duration", 0.)
+        move, motion = self._status("gcode_move"), self._status("motion_report")
+        flow = max(0., motion.get("live_extruder_velocity") or 0.) * 2.405
+        position = move.get("gcode_position") or (0, 0, 0)
+        used = (self._status("print_stats").get("filament_used") or 0.) / 1000.
+        facts = [
+            ("Speed", "%d mm/s" % (motion.get("live_velocity") or 0.)),
+            ("Fan", "%d%%" % round((self._status("fan").get("speed") or 0) * 100)),
+            ("Height", "%.1f mm" % position[2]),
+            ("Flow", "%.1f mm\u00b3/s".replace("\u00b3", "3") % flow),
+            ("Layer", self._layer_text() or "--"),
+            ("Time", long_time(elapsed)),
+            ("Used", "%.1f m" % used),
+            ("Spool", self._spool_left() or "--")]
+        y += height + 10
+        if self.W == 240:
+            self._facts(facts, 14, y, self.W - 28, 22)
+            return
+        half = (self.W - 28 - 20) // 2
+        self._facts(facts[0::2], 14, y, half, 25)
+        self._facts(facts[1::2], 34 + half, y, half, 25)
+
+    def _draw_print(self, s):
+        """Buttons for the running print."""
+        s.path = self.pd.file_name
+        percent, elapsed = self._job()
+        ready, paused = self._printing_yet(), self.pd.status == "paused"
+        self._draw_stage(s.path, True)
+        left = self._seconds_left(elapsed)
+        if not ready:
+            title, note = "Preparing", "%d%%" % self._start_percent()
+        elif paused:
+            title, note = "Paused", "%d%%" % percent
+            if self.paused_at is not None:
+                note = "Before layer %d" % (self.paused_at + 1)
+        else:
+            title = "%d%%" % percent
+            note = "" if left is None else long_time(left) + " left"
+        self._two_lines(self._message_text() or title, note)
+        self._buttons(("Tune", "Resume" if paused else "Pause", "Stop"), s.sel)
+
+    def _two_lines(self, title, note, color=GREY):
+        """A title and a note above the buttons."""
+        y = self.STAGE_H + 3
+        if self.W > 240:
+            size = min(150, text_width(note, "small"))
+            self._label("title", 14, y, self.W - 38 - size, title, "text")
+            self._label("line", self.W - 14 - 150, y + 3, 150, note, "small", color,
+                        align="right")
+        else:
+            self._label("title", 14, y, self.W - 28, title, "text")
+            self._label("line", 14, y + 21, self.W - 28, note, "small", color)
+
+    def _draw_begin(self, s):
+        self._draw_stage(s.path, False, -1)
+        self._big_number(0)
+        self._side("Starting", [(self._job_name(s.path), GREY)])
+
+    def _draw_done(self, s):
+        self._draw_stage(s.path, False)
+        stats = self._status("print_stats")
+        used = (stats.get("filament_used") or 0.) / 1000.
+        self._two_lines("Print done", long_time(stats.get("print_duration", 0.))
+                        + (", %.1f m used" % used if used >= .1 else ""))
+        self._buttons(("Print again", "Close"), s.sel)
+
+    def _draw_start(self, s):
+        movie = self.movie[1] if self.movie[0] == s.path else None
+        self._draw_stage(s.path, False, s.scrub)
+        if s.scrub is not None:
+            if self.drawn.get("mode") != "layers":
+                self._clear_block()
+                self.drawn["mode"] = "layers"
+            self._pick_block(s, "Click: options")
+            return
+        if self.drawn.get("mode") == "layers":
+            self._clear_block()
+        info, left = s.info, self.spool["left"] if self.spool else None
+        grams = info.get("grams", 0)
+        pauses = len(self._pauses(s.path))
+        note, color = ", ".join(t for t in (
+            long_time(info["seconds"]) if info.get("seconds") else "", " ".join(t for t in (
+                "%d g" % round(grams) if grams >= .5 else "",
+                info.get("type", "")) if t)) if t), GREY
+        if left is not None and grams > left:
+            note, color = "Only %d g left, needs %d g" % (left, round(grams)), ORANGE
+        elif pauses:
+            note = "%d pause%s planned" % (pauses, "" if pauses == 1 else "s")
+        self._two_lines(self._job_name(s.path), note, color)
+        self._buttons(("Print", "Layers", "Back"), s.sel, () if movie else (1,))
+
+    def _pick_block(self, s, hint):
+        """A chosen layer in place of the percentage."""
+        total = len(self.movie[1].layers)
+        self._big_number(s.scrub + 1, "")
+        planned = s.scrub in self._pauses(s.path)
+        self._side("of %d%s" % (total, " layers" if total < 1000 else ""), [(
+            "Pause planned" if planned else hint, ORANGE if planned else GREY)])
+
+    def _draw_pick(self, s):
+        self._draw_stage(s.path, False, s.scrub)
+        back = s.scrub == s.first
+        self._pick_block(s, "Click: go back" if back else "Click: pause here")
+
+    def _draw_skip(self, s):
+        """Whole model with the chosen part highlighted."""
+        movie = self.movie[1]
+        gone = self._status("exclude_object").get("excluded_objects", [])
+        name = s.parts[s.sel] if s.sel < len(s.parts) else None
+        shift = [0] * 256
+        for n, part in enumerate(movie.names):
+            shift[n + 1] = 6 if part in gone else 3 if part == name else 0
+        full = movie.image(-1)
+        self._paint_model(movie, (name, len(gone)), bytes(
+            v + shift[o] if v >= MODEL else v for v, o in zip(full, movie.owners)))
+        title = "Back" if name is None else part_name(name)
+        self._two_lines(title, "" if name is None else "%d of %d" % (
+            s.sel + 1, len(s.parts)))
+        self._label("hint2", 14, self.H - 30, self.W - 28, (
+            "Click: go back" if name is None else
+            "Already skipped" if name in gone else "Click: skip this part"),
+            "small", GREY)
+
+    # ---- other pages ----
+
+    def _draw_plot(self, x0, y0, width, height):
+        """Nozzle in color and bed in grey over the last minutes."""
+        data = list(self.history)
+        heat = self._heaters()
+        peak = max([60, heat["nozzle"][1], heat["bed"][1]] + [max(p) for p in data])
+        scale = (int(peak) // 50 + 1) * 50
+        left, last = x0 + (width - 224) // 2, y0 + height - 1
+
+        def y_of(value):
+            return last - int((height - 3) * max(0., min(1., value / float(scale))))
+        if self._put("graph", scale, lambda: self.lcd.draw_rectangle(
+                1, BLACK, left, y0, left + 223, last)):
+            for column in range(112):
+                self.drawn.pop(("column", column), None)
+        layers = [], [], [], []
+        for n in range(len(data)):
+            column = 112 - len(data) + n
+            now, before = data[n], data[max(0, n - 1)]
+            spans = tuple((min(y_of(a), y_of(b)) - 1, max(y_of(a), y_of(b)))
+                          for a, b in zip(now, before))
+            key = ("column", column)
+            if self.drawn.get(key) == spans:
+                continue
+            x = left + 2 * column
+            if key in self.drawn:
+                layers[0].append((BLACK, (x, y0, x + 1, last)))
+            self.drawn[key] = spans
+            layers[1].append((PANEL, (x, last, x + 1, last)))
+            layers[2].append((GREY, (x, spans[1][0], x + 1, spans[1][1])))
+            layers[3].append((ORANGE, (x, spans[0][0], x + 1, spans[0][1])))
+        if not self.lcd.art:
+            for layer in layers:
+                self.lcd.art.extend(layer)
+        else:
+            for n in range(112):
+                self.drawn.pop(("column", n), None)
+
+    def _draw_graph(self, s):
+        self._draw_top("graph")
+        x, y, width, height = self.PLOT
+        height = self.H - y - 72
+        self._draw_plot(x, y, width, height)
+        heat = self._heaters()
+        self._facts([(name, "%d\u00b0" % heat[step][0] + (
+            " of %d\u00b0" % heat[step][1] if heat[step][1] else ""))
+            for step, name in (("nozzle", "Nozzle"), ("bed", "Bed"))],
+            14, y + height + 12, self.W - 28, 25)
+
+    def _draw_mesh(self, s):
+        self._draw_top("mesh")
+        matrix = self._status("bed_mesh").get("probed_matrix") or [[]]
+        x, y, fact_x, fact_y = self.MESH
+        if not matrix[0]:
+            self._label("none", 14, 60, self.W - 28, "Not measured yet", "text", GREY)
+        else:
+            low = min(min(row) for row in matrix)
+            high = max(max(row) for row in matrix)
+            copy = [list(row) for row in matrix]
+            if self.drawn.get("bed") != copy:
+                self.drawn["bed"] = copy
+
+                def done(pixels):
+                    if pixels is None or self.screen is not s:
+                        return
+                    rows = [[MESH_COLORS[v] if v else None
+                             for v in pixels[k:k + 208]]
+                            for k in range(0, len(pixels), 208)]
+                    self.lcd.art.clear()
+                    self.lcd.draw_rectangle(1, BLACK, x, y, x + 207, y + 143)
+                    self.lcd.art.extend(by_color(
+                        (color, (x + a, y + b, x + c, y + d))
+                        for color, (a, b, c, d) in find_rects(rows, 0)))
+                    self.refresh()
+                self._background(lambda: render_mesh(copy, 208, 144), done)
+            self._facts([("Range", "%.2f" % (high - low)), ("High", "%+.2f" % high),
+                         ("Low", "%+.2f" % low)], fact_x, fact_y,
+                        self.W - 14 - fact_x, 24)
+        self._buttons(("Measure", "Back"), s.sel)
+
+    def _draw_probe(self, s):
+        z = self.manual_probe.status.get("z_position")
+        step = self.MANUAL_PROBE_STEPS[self.manual_probe_step_index]
+        x, width = 16, self.W - 32
+        self._label("z", x, self.ASK_Y, width,
+                    "Z  %.3f" % z if z is not None else "Z  --", "large")
+        self._label("step", x, self.ASK_Y + 44, width, "Step %.2f mm" % step, "text",
+                    ORANGE)
+        for n, hint in enumerate(("Turn: move the nozzle", "Click: change the step",
+                                  "Hold: save the position")):
+            self._label(("hint", n), x, self.ASK_Y + 80 + 23 * n, width, hint, "text",
+                        GREY)
+
+    def _draw_saver(self, s):
+        clock = time.strftime("%H:%M")
+        x = self.W // 2 - sum(BIG_DIGITS[c][0] for c in clock) // 2
+        old, y = self.drawn.get("saver", " " * 5), self.SAVER_Y
+        for n, char in enumerate(clock):
+            width, rects = BIG_DIGITS[char]
+            if old[n] != char:
+                self.lcd.art.append((BLACK, (x, y, x + width - 1, y + 63)))
+                data = bytes.fromhex(rects)
+                for k in range(0, len(data), 4):
+                    a, b, c, d = data[k:k + 4]
+                    self.lcd.art.append((WHITE, (x + a, y + b, x + c, y + d)))
+            x += width
+        self.drawn["saver"] = clock
+        self._label("date", 12, y + 76, self.W - 24, time.strftime("%A, %d %B"),
+                    "text", GREY, align="center")
 
     # ---- before the first line ----
 
@@ -1789,22 +2088,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if when > now - 2.:
                 self.start.homing(when, finished)
 
-    def _start_percent(self):
-        if self.start is None:
-            self._begin_start()
-            self._watch_start()
-        return self.start.percent if self.start is not None else 0
-
-    def _start_step(self):
-        """What the printer is doing right now, in one word."""
-        start = self.start
-        for step, name in (("homing", "Homing"), ("mesh", "Leveling"),
-                           ("load", "Loading mesh"), ("nozzle", "Heating"),
-                           ("bed", "Heating")):
-            if start and step in start.active and step not in start.done:
-                return name
-        return ""
-
     def _watch_start(self):
         if self._status("print_stats").get("print_duration", 0.) <= 0.:
             self.start.update(self._now(), self._heaters(), *self._mesh())
@@ -1820,462 +2103,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         except OSError:
             logging.exception("e3v3se_ui: could not save the start times")
 
-    def _draw_getting_ready(self):
-        """Heating, homing and leveling before the first line is printed."""
-        if self.start is None:
-            self._begin_start()
-            self._watch_start()
-            if self.start is None:
-                return
-        start, places = self.start, []
-        if self.drawn.get(("block", "skipped"), start.skipped) != start.skipped:
-            self._clear_block()
-        self.drawn[("block", "skipped")] = set(start.skipped)
-        for n, (step, name) in enumerate((("bed", "Bed"), ("nozzle", "Nozzle"))):
-            value, target = self._heaters()[step]
-            goal = start.goals.get(step, 0.)
-            text = "%s %d/%d" % (name, value, goal) if goal else name
-            if step in start.done:
-                text = "%s %d" % (name, goal)
-            places.append((step, step, text, 8, 260 + 30 * n, 14))
-        names = {"homing": ("home", "Homing"), "mesh": ("mesh", "Leveling"),
-                 "load": ("mesh", "Mesh")}
-        shown = [step for step in start.steps[2:] if step not in start.skipped]
-        for n, step in enumerate(shown):
-            places.append((step,) + names[step] + (
-                148, 260 + 30 * (n if len(shown) == 2 else 1), 8))
-        self._start_steps(places)
-        self._draw_bar(start.percent)
-        note = "%d%%" % start.percent
-        if start.learned and start.left is not None:
-            note = "%s  %s" % (self._minutes_left(), note)
-        self._block_row("Getting ready", note, ORANGE)
-
-    def _minutes_left(self):
-        minutes = int(self.start.left / 60. + .5)
-        return "~%d min" % minutes if minutes else "<1 min"
-
-    def _start_steps(self, places):
-        start = self.start
-        for step, icon, text, x, y, width in places:
-            done, active = step in start.done, step in start.active
-            icon = "i_ok" if done else "i_" + icon
-            color = WHITE if done or active else GREY
-            self._put(("block", "icon", step), icon,
-                      lambda i=icon, x=x, y=y: self._image(i, x, y))
-            text = text[:width]
-            if step != "homing":
-                text = text.ljust(width)
-            self._put(("block", "step", step), (text, color),
-                      lambda x=x, y=y, t=text, c=color:
-                      self._text(x + 24, y + 2, t, c))
-
-    def _draw_details(self, elapsed):
-        """Live numbers of the running print."""
-        move = self._status("gcode_move")
-        motion = self._status("motion_report")
-        stats = self._status("print_stats")
-        flow = max(0., motion.get("live_extruder_velocity") or 0.) * 2.405
-        position = move.get("gcode_position") or (0, 0, 0)
-        used = "%.2f m" % ((stats.get("filament_used") or 0.) / 1000.)
-        lines = (
-            ("Speed", "%d mm/s" % (motion.get("live_velocity") or 0.)),
-            ("Flow", "%.1f mm3/s" % flow),
-            ("Height", "%.2f mm" % position[2]),
-            ("Fan", "%d%%" % round((self._status("fan").get("speed") or 0) * 100)),
-            ("Speed setting", "%d%%" % round(move.get("speed_factor", 1.) * 100)),
-            ("Flow setting", "%d%%" % round(move.get("extrude_factor", 1.) * 100)),
-            ("Filament used", used),
-            ("Elapsed", hhmm(elapsed)))
-        if self.spool:
-            lines += (("Spool", " ".join((self.spool["material"][:5],
-                                          self._spool_left()))),)
-        for n, (name, value) in enumerate(lines):
-            y = 38 + 17 * n
-            self._put(("detail", n), name,
-                      lambda y=y, t=name: self._text(8, y, t, GREY))
-            value = value.rjust(11)
-            self._put(("detail", n, "value"), value,
-                      lambda y=y, t=value: self._text(self.VALUE_X, y, t))
-        return self._layer_row()
-
-    def _layer_row(self):
-        movie = self._movie(self.pd.file_name)
-        if not movie:
-            return "", ""
-        layer = movie.find(self._status("virtual_sdcard").get("file_position", 0))[0]
-        return "Layer %d" % max(0, layer + 1), "of %d" % len(movie.layers)
-
-    def _draw_done(self, s):
-        elapsed = self._status("print_stats").get("print_duration", 0.)
-        self._draw_stage(s, s.path, False)
-        self._draw_percent(100, "elapsed", hhmm(elapsed))
-        self._info_row("Finished", "Click: options", ORANGE)
-
-    def _draw_again(self, s):
-        self._draw_stage(s, s.path, False)
-        self._draw_bar(100)
-        self._put(("block", "strip"), 1, lambda: self._image("r_again", 16, TILE_Y))
-        self._draw_tile_frames(2, s.sel)
-        self._block_row(("Print again", "Close")[s.sel], "Finished", ORANGE)
-
-    def _print_facts(self, elapsed):
-        """Lines that take turns on the screen with the buttons."""
-        facts, path = [], self.pd.file_name
-        movie, left = self._movie(path), self._seconds_left(elapsed)
-        paused = self.pd.status == "paused"
-        if paused and self.paused_at is not None:
-            facts.append(("Paused before", "Layer %d" % (self.paused_at + 1)))
-        if left is not None:
-            if not paused:
-                end = time.localtime(time.time() + left)
-                days = (datetime.date(*end[:3]) - datetime.date.today()).days
-                day = ("Today at", "Tomorrow")[days] if days < 2 else (
-                    time.strftime("%a at", end))
-                facts.append(("Print will end", day + time.strftime(" %H:%M", end)))
-            facts.append(("Remaining time", hhmm(left)))
-        facts.append(("Printing time", hhmm(elapsed)))
-        if movie:
-            layer = movie.find(
-                self._status("virtual_sdcard").get("file_position", 0))[0]
-            facts.append(("Layer", "%d of %d" % (
-                max(0, layer + 1), len(movie.layers))))
-        if self.spool:
-            facts.append(("Filament left", " ".join(
-                (self.spool["material"][:5], self._spool_left()))))
-        return facts
-
-    def _draw_print(self, s):
-        percent, elapsed = self._shown_percent()
-        path = self.pd.file_name
-        name = os.path.splitext(os.path.basename(path or ""))[0]
-        name = ascii_text(self._message_text() or name)
-        if len(name) > 28:
-            name += "   "
-            start = max(0, self.marquee - 1) * 3 % len(name)
-            name = (name[start:] + name)[:28]
-        self._put("name", name, lambda: self._text(8, 41, name.ljust(28)))
-        self._draw_bar(percent, path, (8, 63, 231, 72))
-        self._put(("block", "percent"), percent, lambda: self.lcd.draw_icon(
-            True, PERCENT_LIB, PERCENT_BASE + percent, 140, 77))
-        facts = self._print_facts(elapsed)
-        turn = int((self._now() - s.created) / INFO_TIME) % len(facts)
-        caption, value = facts[turn]
-        self._put("caption", caption, lambda: self._text(
-            8, 90, caption[:15].ljust(15), GREY))
-        self._put("value", value, lambda: self._text(8, 110, value[:15].ljust(15)))
-
-        def dots():
-            self.lcd.draw_rectangle(1, BLACK, 8, 134, 80, 138)
-            for n in range(len(facts)):
-                self.lcd.draw_rectangle(1, WHITE if n == turn else LINE,
-                                        8 + 9 * n, 134, 12 + 9 * n, 138)
-        self._put("turn", (turn, len(facts)), dots)
-        paused = self.pd.status == "paused"
-        self._draw_tiles(180, "r_paused" if paused else "r_print",
-                         ("tune", "resume" if paused else "pause", "stop"), s.sel, 0)
-
-    def _draw_start(self, s):
-        self._draw_stage(s, s.path, False)
-
-        def tiles():
-            y = TILE_Y
-            self._image("r_home1", 16, y)
-            self.lcd.draw_rectangle(1, BLACK, 80, y, 239, y + 63)
-            self.lcd.draw_rectangle(1, PANEL, 88, y, 151, y + 63)
-            self.lcd.draw_rectangle(1, WHITE, 116, y + 29, 137, y + 34)
-            for k in range(14):
-                self.lcd.draw_rectangle(1, WHITE, 104 + k, y + 31 - k,
-                                        104 + k, y + 32 + k)
-        self._put(("block", "strip"), 1, tiles)
-        self._draw_tile_frames(2, s.sel)
-        info, left = s.info, self.spool["left"] if self.spool else None
-        short = left is not None and info.get("grams", 0) > left
-        grams = "%dg" % round(info["grams"]) if info.get("grams", 0) >= .5 else ""
-        lines = ((info.get("time", ""), WHITE),
-                 (" ".join(t for t in (info.get("type", ""), grams) if t), WHITE),
-                 (self._spool_left() and self._spool_left() + " left",
-                  ORANGE if short else GREY))
-        for n, (text, color) in enumerate(lines):
-            text = text[:9].rjust(9)
-            self._put(("block", "info", n), (text, color),
-                      lambda y=TILE_Y + 4 + 20 * n, t=text, c=color:
-                      self._text(160, y, t, c))
-
-        def info_frame(color=ORANGE if s.sel == 2 else BLACK):
-            self.lcd.draw_rectangle(0, color, 156, TILE_Y, 236, TILE_Y + 63)
-        self._put(("block", "info frame"), s.sel == 2, info_frame)
-        if s.scrub is not None:
-            total = len(self.movie[1].layers)
-            self._draw_bar(100 * (s.scrub + 1) // total, s.path)
-            self._block_row("Layer %d" % (s.scrub + 1), "of %d" % total, ORANGE)
-            return
-        self._draw_bar(0, s.path)
-        pauses = len(self._pauses(s.path))
-        self._block_row(("Print", "Back", "Show layers")[s.sel],
-                        "Not enough!" if short else
-                        "%d pause%s" % (pauses, "" if pauses == 1 else "s")
-                        if pauses else info.get("layer", ""),
-                        ORANGE, ORANGE if short else GREY)
-
-    def _paint(self, rects, thumb):
-        x, y = self.MODEL_X - thumb.width // 2, self.BED_Y + 90 - thumb.height
-        self.lcd.art.extend(by_color((color, (x + a, y + b, x + c, y + d))
-                                     for color, (a, b, c, d) in rects))
-
-    def _draw_menu(self, s):
-        first, cols = self._first_row(s), self.COLS
-        for n, line in enumerate(self._menu_lines(s.lines, first)):
-            self._put(("line", n), line,
-                      lambda n=n, t=line: self._text(
-                          8, 40 + 18 * n,
-                          t[:cols].ljust(cols) if s.tick else t[:cols]))
-        visible = self.ROWS - first
-        if s.sel < s.top:
-            s.top = s.sel
-        elif s.sel >= s.top + visible:
-            s.top = s.sel - visible + 1
-        for slot in range(visible):
-            index = s.top + slot
-            y = ROW_Y + ROW_H * (first + slot)
-            if index >= len(s.rows):
-                self._put(("row", slot), None if not self.drawn.get(("row", slot))
-                          else "", lambda y=y: self.lcd.draw_rectangle(
-                              1, BLACK, 0, y, self.W - 1, y + 31))
-                continue
-            row = s.rows[index]
-            on = index == s.sel
-            editing = on and s.edit is not None
-            value = ""
-            if row.value is not None:
-                value = row.value.fmt % (s.edit if editing else row.value.get())
-            elif row.note:
-                value = row.note() if callable(row.note) else row.note
-            signature = (index, on, editing, value)
-            if self._put(("row", slot), signature,
-                         lambda a=(y, row, on, editing, value): self._draw_row(*a)):
-                self.drawn.pop("scroll", None)
-                if on:
-                    self.drawn.pop("marquee", None)
-            limit = self._text_limit(row, value)
-            if on and row.text and len(row.text) > limit:
-                text = ascii_text(row.text) + "   "
-                start = self.marquee * 3 % len(text)
-                part = (text + text)[start:start + limit]
-                self._put("marquee", part, lambda y=y, t=part: self._text(
-                    35, y + 7, t, BLACK, ORANGE))
-        if len(s.rows) > visible:
-            def scrollbar():
-                top = ROW_Y + ROW_H * first
-                size = ROW_H * visible - 2
-                self.lcd.draw_rectangle(1, PANEL, self.W - 3, top, self.W - 1,
-                                        top + size)
-                self.lcd.draw_rectangle(
-                    1, GREY, self.W - 3, top + size * s.top // len(s.rows), self.W - 1,
-                    top + size * (s.top + visible) // len(s.rows))
-            self._put("scroll", s.top, scrollbar)
-
-    def _text_limit(self, row, value):
-        if row.more:
-            return self.COLS - 6
-        return self.COLS - 3 - (len(value) + 1 if value else 0)
-
-    def _first_row(self, s):
-        return s.first_row
-
-    def _menu_lines(self, lines, first):
-        return lines
-
-    def _draw_row(self, y, row, on, editing, value):
-        back = ORANGE if on else BLACK
-        self.lcd.draw_rectangle(1, back, 0, y, self.W - 1, y + 30)
-        self._image(("s_" if on else "i_") + row.icon, 8, y + 5)
-        if row.swatch is not None:
-            self.lcd.draw_rectangle(1, WHITE, 8, y + 5, 27, y + 24)
-            self.lcd.draw_rectangle(1, row.swatch, 10, y + 7, 25, y + 22)
-        if row.label:
-            self._image(("m_" if on else "l_") + row.label, 35, y)
-        else:
-            self._text(35, y + 7, ascii_text(row.text)[:self._text_limit(row, value)],
-                       BLACK if on else WHITE, back)
-        if value:
-            x = self.W - 8 - CHAR_W * len(value)
-            if editing:
-                self.lcd.draw_rectangle(1, BLACK, x - 6, y + 3, self.W - 3, y + 27)
-                self._text(x, y + 7, value, WHITE, BLACK)
-            else:
-                self._text(x, y + 7, value, BLACK if on else GREY, back)
-        elif row.more:
-            self._image("s_more" if on else "i_more", self.W - 26, y + 5)
-        self.lcd.draw_rectangle(1, BLACK if on else PANEL, 8, y + 31, self.W - 9,
-                                y + 31)
-
-    def _draw_saver(self, s):
-        clock = time.strftime("%H:%M")
-        x = self.W // 2 - sum(BIG_DIGITS[c][0] for c in clock) // 2
-        old = self.drawn.get("saver", " " * 5)
-        y, rule_y, date_y, temp_y = self.SAVER_Y
-        for n, char in enumerate(clock):
-            width, rects = BIG_DIGITS[char]
-            if old[n] != char:
-                self.lcd.art.append((BLACK, (x, y, x + width - 1, y + 63)))
-                data = bytes.fromhex(rects)
-                for k in range(0, len(data), 4):
-                    a, b, c, d = data[k:k + 4]
-                    self.lcd.art.append((WHITE, (x + a, y + b, x + c, y + d)))
-            x += width
-        self.drawn["saver"] = clock
-        date = time.strftime("%A, %d %B")
-        self._put("date", date, lambda: self._centered(date_y, date))
-        self._put("rule", 1, lambda: self.lcd.draw_rectangle(
-            1, ORANGE, self.W // 2 - 20, rule_y, self.W // 2 + 19, rule_y + 1))
-        hot = self.pd.thermalManager["temp_hotend"][0]["celsius"]
-        bed = self.pd.thermalManager["temp_bed"]["celsius"]
-        temps = "Nozzle %d  Bed %d" % (hot, bed)
-        self._put("temps", temps, lambda: self._centered(temp_y, temps))
-
-    def _draw_plot(self):
-        data = list(self.history)
-        hot = self.pd.thermalManager["temp_hotend"][0]
-        bed = self.pd.thermalManager["temp_bed"]
-        peak = max([60, hot["target"], bed["target"]] + [max(p) for p in data])
-        scale = (int(peak) // 50 + 1) * 50
-
-        def y_of(value):
-            return 194 - int(148 * max(0., min(1., value / float(scale))))
-        if self._put("graph", scale, lambda: self.lcd.draw_rectangle(
-                1, BLACK, 0, 36, 239, 196)):
-            for column in range(112):
-                self.drawn.pop(("column", column), None)
-            self._text(8, 36, str(scale), GREY)
-        layers, steps = ([], [], [], []), (scale // 2, 0)
-        for n in range(len(data)):
-            column = 112 - len(data) + n
-            now, before = data[n], data[max(0, n - 1)]
-            spans = tuple((min(y_of(a), y_of(b)) - 1, max(y_of(a), y_of(b)))
-                          for a, b in zip(now, before))
-            key = ("column", column)
-            if self.drawn.get(key) == spans:
-                continue
-            x = 8 + 2 * column
-            if key in self.drawn:
-                layers[0].append((BLACK, (x, 53, x + 1, 194)))
-            self.drawn[key] = spans
-            layers[1].extend((LINE, (x, y_of(v), x + 1, y_of(v))) for v in steps)
-            layers[2].append((BLUE, (x, spans[1][0], x + 1, spans[1][1])))
-            layers[3].append((ORANGE, (x, spans[0][0], x + 1, spans[0][1])))
-        if not self.lcd.art:
-            for layer in layers:
-                self.lcd.art.extend(layer)
-        else:
-            for n in range(112):
-                self.drawn.pop(("column", n), None)
-        return ("Nozzle %d/%d" % (hot["celsius"], hot["target"]),
-                "Bed %d/%d" % (bed["celsius"], bed["target"]), ORANGE, BLUE)
-
-    def _draw_graph(self, s):
-        self._block_row(*self._draw_plot(), y=197)
-        self._put("hint", 1, lambda: (
-            self._centered(228, "Last 7 minutes"),
-            self._centered(262, "Click: back")))
-
-    def _draw_mesh(self, s):
-        status = self._status("bed_mesh")
-        matrix = status.get("probed_matrix") or [[]]
-        if not matrix[0]:
-            self._put("name", "", lambda: self._centered(36, "No mesh loaded"))
-            self._put("bed", 1, lambda: self._image("r_bed", 16, 80))
-            low = high = None
-        else:
-            low = min(min(row) for row in matrix)
-            high = max(max(row) for row in matrix)
-            name = "Profile: " + (status.get("profile_name") or "unsaved")
-            self._put("name", name, lambda: self._centered(36, name))
-            copy = [list(row) for row in matrix]
-            if self.drawn.get("bed") != copy:
-                self.drawn["bed"] = copy
-
-                def done(pixels):
-                    if pixels is None or self.screen is not s:
-                        return
-                    rows = [[MESH_COLORS[v] if v else None
-                             for v in pixels[k:k + 208]]
-                            for k in range(0, len(pixels), 208)]
-                    self.lcd.art.clear()
-                    self.lcd.draw_rectangle(1, BLACK, *self.MESH_AREA)
-                    dx, dy = self.MESH_AT
-                    self.lcd.art.extend(by_color(
-                        (color, (dx + a, dy + b, dx + c, dy + d))
-                        for color, (a, b, c, d) in find_rects(rows, 0)))
-                    self.refresh()
-                self._background(lambda: render_mesh(copy, 208, 144), done)
-
-            def legend(y=self.MESH_SCALE_Y):
-                for n in range(9):
-                    self.lcd.draw_rectangle(1, MESH_COLORS[n + 1], 8 + 25 * n, y,
-                                            32 + 25 * n if n < 8 else 231, y + 7)
-            self._put(("block", "legend"), 1, legend)
-        self._mesh_block(s, low, high)
-
-    def _mesh_block(self, s, low, high):
-        self._put(("block", "strip"), 1, lambda: self._image("r_mesh", 16, 225))
-        self._draw_tile_frames(2, s.sel, 225)
-        lines = ("", "", "") if low is None else (
-            "High", "%+.3f" % high, "Low %+.2f" % low)
-        for n, text in enumerate(lines):
-            self._put(("block", "info", n), text, lambda y=229 + 20 * n, t=text:
-                      self._text(160, y, t[:9].rjust(9),
-                                 GREY if t == "High" else WHITE))
-        self._block_row(("Measure bed", "Back")[s.sel],
-                        "" if low is None else "%.3f mm" % (high - low), ORANGE,
-                        y=197)
-
-    def _draw_skip(self, s):
-        """Whole model with the chosen part highlighted."""
-        movie = self.movie[1]
-        gone = self._status("exclude_object").get("excluded_objects", [])
-        name = s.parts[s.sel] if s.sel < len(s.parts) else None
-        self._stage_name("Turn to choose a part")
-
-        def bed():
-            self.canvas = (None, movie.blank())
-            self._draw_ground(movie)
-        self._put("bed", 1, bed)
-        self._draw_bar(0)
-        key = (name, len(gone))
-        if self.canvas[0] is None or self.canvas[0] != key and not self.lcd.art:
-            shift = [0] * 256
-            for n, part in enumerate(movie.names):
-                shift[n + 1] = 14 if part in gone else 0 if part == name else -7
-            shift[0] = -7
-            full = movie.image(len(movie.frames) - 1)
-            image = bytes(v + shift[o] if 0 < v < BED_VALUE else v
-                          for v, o in zip(full, movie.owners))
-            self._paint_canvas(movie, key, image)
-        title = "Back" if name is None else part_name(name)
-        count = "" if name is None else "%d of %d" % (s.sel + 1, len(s.parts))
-        self._skip_block(title, count, (
-            "Click: go back" if name is None else
-            "Already skipped" if name in gone else "Click: skip this part"))
-
-    def _skip_block(self, title, count, hint):
-        self._block_row(title, count, ORANGE)
-        self._put(("block", "hint"), hint, lambda: self._centered(272, hint, WHITE))
-
-    def _draw_probe(self, s):
-        status = self.manual_probe.status
-        z = status.get("z_position")
-        text = "Z %.3f" % z if z is not None else "Z ---"
-        step = "Step %.2f mm" % self.MANUAL_PROBE_STEPS[self.manual_probe_step_index]
-        self._put("z", text, lambda: self._centered(self.PROBE_Y[0], text, WHITE))
-        self._put("step", step, lambda: self._centered(self.PROBE_Y[1], step, ORANGE))
-
-        def hints():
-            for n, hint in enumerate(("Turn: move nozzle", "Click: change step",
-                                      "Hold: save position")):
-                self._centered(self.PROBE_Y[2] + 22 * n, hint)
-        self._put("hints", 1, hints)
-
     # ---- screens ----
 
     def _base_screen(self):
@@ -2283,13 +2110,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return self._controls_screen()
         if self._job_active():
             screen = Screen("view", "printing", "print")
+            screen.path = self.pd.file_name
         else:
             screen = Screen("home", "main", "home")
         return screen
 
     def _controls_screen(self):
         screen = Screen("print", "printing", "print")
-        screen.sel = 1
+        screen.path, screen.sel = self.pd.file_name, 1
         return screen
 
     def _controls(self):
@@ -2327,7 +2155,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             limit = self._heater_max("heater_bed", 10, self.pd.BED_MAX_TARGET)
             command = "M140 S%d"
         return Value(lambda: data["target"], lambda v: self._run(command % v),
-                     1, 10, 0, limit)
+                     1, 10, 0, limit, "%d\u00b0")
 
     def _z_value(self):
         def apply(v):
@@ -2360,7 +2188,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_preheat(self):
         rows = [self._back(1)]
         for name, temps in self.presets:
-            rows.append(Row("preheat", name, note="%d/%d" % tuple(temps),
+            rows.append(Row("preheat", name, note="%d\u00b0, %d\u00b0" % tuple(temps),
                             action=lambda t=temps: self._preheat(t)))
         rows.append(Row("cool", "cool", action=self._cooldown))
         self.show(Screen("menu", "preheat", "preheat", rows))
@@ -2398,7 +2226,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.screen.title == "wait":
                 self.show(origin)
         self.homing = True
-        self.show(Screen("menu", "wait", "home", lines=["Homing all axes..."]))
+        self.show(Screen("menu", "wait", "home", lines=["Homing", "All axes move to their end."]))
         self._run("G28", done)
 
     def _axis_value(self, axis):
@@ -2433,7 +2261,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         for axis, icon in (("x", "x"), ("y", "y"), ("z", "zaxis")):
             rows.append(Row(icon, "m" + axis, value=self._axis_value(axis)))
         rows += [Row("e", "me", value=Value(lambda: 0, self._extrude, 1, 5,
-                                            -50, 50, "%dmm")),
+                                            -50, 50, "%d mm")),
                  Row("motor", "motor", action=lambda: self._run("M84"))]
         self.show(Screen("menu", "move", "move", rows))
 
@@ -2444,9 +2272,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                             action=lambda m=macro: self._run(m["gcode"])))
         self.show(Screen("menu", "macros", "macro", rows))
         if not self.custom_macros:
-            self.screen.first_row = 6
-            self.screen.lines = ["No macros yet.", "", "Add sections named",
-                                 "[e3v3se_display MACRO1]", "to printer.cfg."]
+            self.screen.lines = ["No macros yet. Add sections named "
+                                 "[e3v3se_display MACRO1] to printer.cfg."]
 
     def _menu_settings(self):
         self.show(Screen("menu", "settings", "settings", [
@@ -2469,26 +2296,24 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _show_sensors(self):
         """Live values, also those of [temperature_sensor] sections."""
         def tick():
-            lines = []
+            facts = []
             for step, name, source in (("nozzle", "Nozzle", "extruder"),
                                        ("bed", "Bed", "heater_bed")):
                 power = self._status(source).get("power") or 0.
-                lines.append("%-14s%4d C %4d%%" % (
-                    name, self._heaters()[step][0], round(100 * power)))
+                facts.append((name, "%d\u00b0, %d%% power" % (
+                    self._heaters()[step][0], round(100 * power))))
             for name, sensor in self.printer.lookup_objects("temperature_sensor"):
                 value = sensor.get_status(self._now()).get("temperature")
                 if value is not None:
-                    lines.append("%-14s%4d C" % (
-                        name.split(None, 1)[-1].replace("_", " ")[:14], value))
+                    facts.append((name.split(None, 1)[-1].replace("_", " ")
+                                  .capitalize().replace(" pi", " Pi")[:16], "%d\u00b0" % value))
             load = self._status("system_stats").get("sysload")
             if load is not None:
-                lines.append("%-14s%6.2f" % ("Pi load", load))
-            screen.lines = lines[:7 if self.H > 240 else 5]
-        screen = Screen("menu", "sensors", "nozzle", [
-            Row("back", "back", action=self._menu_info)], first_row=7)
+                facts.append(("Pi load", "%.2f" % load))
+            screen.facts = facts
+        screen = self._info_page("sensors", [])
         screen.tick = tick
         tick()
-        self.show(screen)
 
     def _ask_restart(self):
         if self._job_active():
@@ -2496,17 +2321,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return
 
         def restart():
-            self.show(Screen("menu", "wait", "info", lines=["Restarting..."]))
+            self.show(Screen("menu", "wait", "info", lines=["Restarting", "Klipper is back in a moment."]))
             self._run("FIRMWARE_RESTART")
         self.show(Screen("menu", "restart", "stop", [
             Row("back", "back", action=self._menu_settings),
-            Row("stop", text="Restart now", action=restart)],
-            ["Restart Klipper?", "", "Changes that are not saved,",
-             "like the Z offset, are lost."], first_row=6))
+            Row("stop", text="Restart", action=restart)],
+            ["Changes that are not saved, like the Z offset, are lost."]))
 
-    def _info_page(self, title, icon, lines):
-        screen = Screen("menu", title, icon, [
-            Row("back", "back", action=self._menu_info)], lines, first_row=7)
+    def _info_page(self, title, facts, lines=()):
+        """Names and values, or a line of text while there are none."""
+        screen = Screen("menu", title, "info", [
+            Row("back", "back", action=self._menu_info)], lines)
+        screen.facts = None if lines else facts
         self.show(screen)
         return screen
 
@@ -2523,14 +2349,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _measure_bed(self):
         waiting = Screen("menu", "wait", "mesh", lines=[
-            "Measuring the bed...", "", "This takes a few minutes."])
+            "Leveling the bed", "This takes a few minutes."])
         self.show(waiting)
 
         def done():
             if self.screen is waiting:
                 if self._status("configfile").get("save_config_pending"):
-                    self._ask_save(["Save the new bed mesh?", "",
-                                    "Klipper restarts to save it."],
+                    self._ask_save(["Klipper restarts to save the new bed mesh."],
                                    "SAVE_CONFIG", self._show_mesh)
                 else:
                     self._show_mesh()
@@ -2538,22 +2363,20 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._run(home + "BED_MESH_CALIBRATE", done)
 
     def _show_stats(self):
-        screen = self._info_page("stats", "stats", ["Loading..."])
+        screen = self._info_page("stats", [], ["Asking Moonraker"])
 
         def done(totals):
             if self.screen is not screen:
                 return
             if not totals:
-                self._info_page("stats", "stats", ["No statistics available."])
+                self._info_page("stats", [], ["No statistics available."])
                 return
-            hours = totals.get("total_print_time", 0) / 3600.
-            longest = totals.get("longest_print", 0) / 3600.
-            meters = totals.get("total_filament_used", 0) / 1000.
-            self._info_page("stats", "stats", [
-                "Prints", "  %d" % totals.get("total_jobs", 0), "",
-                "Print time", "  %.1f hours" % hours, "",
-                "Longest print", "  %.1f hours" % longest, "",
-                "Filament used", "  %.1f m" % meters])
+            self._info_page("stats", [
+                ("Prints", "%d" % totals.get("total_jobs", 0)),
+                ("Print time", "%.1f h" % (totals.get("total_print_time", 0) / 3600.)),
+                ("Longest print", "%.1f h" % (totals.get("longest_print", 0) / 3600.)),
+                ("Filament", "%.1f m" % (
+                    totals.get("total_filament_used", 0) / 1000.))])
         self._background(lambda: self._fetch(
             "/server/history/totals")["job_totals"], done)
 
@@ -2561,11 +2384,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.pd.get_additional_values()
         version = str(self.printer.get_start_args().get("software_version", "?"))
         address, wifi = network_info()
-        self._info_page("system", "info", [
-            "Creality Ender-3 V3 SE", "  Bed " + self.pd.MACHINE_SIZE, "",
-            "Klipper", "  " + version[:26], "",
-            "Network", "  " + socket.gethostname()[:26], "  " + address, "",
-            "Wi-Fi", "  " + wifi])
+        self._info_page("system", [
+            ("Bed", self.pd.MACHINE_SIZE), ("Klipper", version),
+            ("Name", socket.gethostname()), ("Address", address),
+            ("Wi-Fi", wifi)])
 
     # ---- filament ----
 
@@ -2576,7 +2398,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("load", "load", action=lambda: self._filament_heat("load", back)),
             Row("unload", "unload",
                 action=lambda: self._filament_heat("unload", back)),
-            Row("nozzle", "purge", note="10mm", action=lambda: self._extrude(10)),
+            Row("nozzle", "purge", note="10 mm", action=lambda: self._extrude(10)),
             Row("spool", "spool", more=True, action=lambda: self._menu_spools(
                 lambda: self._menu_filament(back)))]))
 
@@ -2587,7 +2409,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if temp is None and hot["target"] < self.pd.EXTRUDE_MINTEMP:
             rows = [Row("back", "back", action=again)]
             for name, temps in self.presets:
-                rows.append(Row("preheat", name, note="%d" % temps[0],
+                rows.append(Row("preheat", name, note="%d\u00b0" % temps[0],
                                 action=lambda t=temps[0]:
                                 self._filament_heat(mode, back, t)))
             self.show(Screen("menu", "filament", "load", rows))
@@ -2600,12 +2422,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if temp is not None:
             self.filament_heat = True
             self._run("M104 S%d" % temp)
-        screen = Screen("menu", "filament", "load",
-                        [Row("back", "cancel", action=cancel)], first_row=7)
+        screen = Screen("menu", mode, "load",
+                        [Row("back", "cancel", action=cancel)])
 
         def tick():
-            screen.lines = ["Heating the nozzle...", "",
-                            "  %d / %d" % (hot["celsius"], goal)]
+            screen.lines = ["Heating the nozzle", "%d\u00b0 of %d\u00b0" % (
+                hot["celsius"], goal)]
+            screen.part = hot["celsius"] / max(1., goal)
             if hot["celsius"] >= goal - 3 and hot["target"] >= goal - 3:
                 if mode == "load":
                     self._filament_insert(back, cancel)
@@ -2622,10 +2445,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.filament_heat = False
 
     def _filament_insert(self, back, cancel):
-        self.show(Screen("menu", "filament", "load", [
+        self.show(Screen("menu", "load", "load", [
             Row("load", "continue", action=lambda: self._filament_move("load", back)),
             Row("back", "cancel", action=cancel)],
-            ["Push the filament in until", "it stops, then continue."], first_row=6))
+            ["Push the filament in until it stops, then continue."]))
 
     def _filament_move(self, mode, back):
         def split(length, speed):
@@ -2636,13 +2459,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 length -= part
             return moves
         if mode == "load":
-            text, moves = "Loading...", split(self.load_length, 300)
+            text, moves = "Loading", split(self.load_length, 300)
         elif mode == "more":
-            text, moves = "Loading...", split(20., 300)
+            text, moves = "Loading", split(20., 300)
         else:
-            text = "Unloading..."
+            text = "Unloading"
             moves = split(10., 300) + split(-self.unload_length - 10., 1500)
-        waiting = Screen("menu", "wait", "load", lines=[text])
+        waiting = Screen("menu", "wait", "load", lines=[
+            text, "The extruder moves the filament."])
         self.show(waiting)
 
         def finish():
@@ -2661,8 +2485,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 rows = [Row("ok", "done", action=finish),
                         Row("load", "more",
                             action=lambda: self._filament_move("more", back))]
-                lines = ["Is the new color coming out", "clean?"]
-            self.show(Screen("menu", "filament", "load", rows, lines, first_row=6))
+                lines = ["Is the new color coming out clean?"]
+            self.show(Screen("menu", "unload" if mode == "unload" else "load", "load",
+                             rows, lines))
         self._run("\n".join(["SAVE_GCODE_STATE NAME=_e3v3se_ui", "M83"] + moves + [
             "RESTORE_GCODE_STATE NAME=_e3v3se_ui", "M400"]), done)
 
@@ -2670,8 +2495,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _menu_spools(self, back):
         screen = Screen("menu", "spool", "spool", [
-            Row("back", "back", action=back)], ["Loading spools..."],
-            first_row=7)
+            Row("back", "back", action=back)], ["Asking Spoolman"])
         self.show(screen)
 
         def choose(spool_id):
@@ -2700,10 +2524,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 left = spool.get("remaining_weight")
                 color = parse_color(filament.get("color_hex"))
                 rows.append(Row(
-                    "ok" if spool["id"] == active else "spool", text=name,
-                    note="" if left is None else "%dg" % left,
-                    swatch=None if color is None or spool["id"] == active
-                    else rgb(*color), action=lambda n=spool["id"]: choose(n)))
+                    "spool", text=name,
+                    note="In use" if spool["id"] == active else "" if left is None else "%d g" % left,
+                    swatch=None if color is None else rgb(*color), action=lambda n=spool["id"]: choose(n)))
             self.show(Screen("menu", "spool", "spool", rows))
         self._background(lambda: self._fetch("/server/spoolman/proxy", {
             "request_method": "GET", "path": "/v1/spool"}), loaded)
@@ -2713,11 +2536,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _ask_save(self, lines, script, back):
         def save():
             self.show(Screen("menu", "wait", "save", lines=[
-                "Saving...", "", "Klipper will restart."]))
+                "Saving", "Klipper restarts now."]))
             self._run(script)
         self.show(Screen("menu", "save", "save", [
             Row("back", "later", action=back),
-            Row("save", "savenow", action=save)], lines, first_row=6))
+            Row("save", "savenow", action=save)], lines))
 
     def _save_z(self):
         offset = self._status("gcode_move")["homing_origin"][2]
@@ -2736,7 +2559,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         apply = "Z_OFFSET_APPLY_PROBE"
         if apply not in commands and "Z_OFFSET_APPLY_ENDSTOP" in commands:
             apply = "Z_OFFSET_APPLY_ENDSTOP"
-        self._ask_save(["Save this Z offset change?", "", "  %+.3f mm" % offset, "",
+        self._ask_save(["The Z offset changes by %+.3f mm." % offset,
                         "Klipper restarts to save it."],
                        "SET_GCODE_OFFSET Z=%.3f\n%s\nSAVE_CONFIG" % (offset, apply),
                        self.Goto_MainMenu)
@@ -2774,7 +2597,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if self.movie[0] != path or not movie:
             self.show_popup("The layers of this file are not available.")
             return
-        now = movie.find(self._status("virtual_sdcard").get("file_position", 0))[0]
+        now = self._layer(movie)
         if now + 2 >= len(movie.layers):
             self.show_popup("The print is almost finished.")
             return
@@ -2782,23 +2605,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         screen.path, screen.first = path, now + 1
         screen.scrub = now + 1
         self.show(screen)
-
-    def _draw_pick(self, s):
-        self._draw_stage(s, s.path, False)
-        total, pauses = len(self.movie[1].layers), self._pauses(s.path)
-        back = s.scrub == s.first
-        chosen = s.scrub in pauses
-        self._draw_bar(100 * (s.scrub + 1) // total, s.path)
-        self._pick_block(
-            "Back" if back else "Layer %d" % (s.scrub + 1), "of %d" % total,
-            "Turn to choose a layer" if back else
-            "Click: remove the pause" if chosen else "Click: pause before it",
-            "%d planned" % len(pauses) if pauses else "")
-
-    def _pick_block(self, title, count, hint, note):
-        self._block_row(title, count, ORANGE)
-        self._put(("block", "hint"), hint, lambda: self._centered(268, hint, WHITE))
-        self._put(("block", "note"), note, lambda: self._centered(292, note))
 
     def _layer_menu(self, s):
         """What to do with the layer found on the start screen."""
@@ -2816,7 +2622,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             rows.append(Row("print", text="Remove this pause" if planned else
                             "Pause before layer %d" % (layer + 1), action=toggle))
         rows.append(Row("ok", "done", action=lambda: resume(None)))
-        self.show(Screen("menu", "start", "print", rows))
+        self.show(Screen("menu", "Layer %d" % (layer + 1), "print", rows))
 
     # ---- skipping parts ----
 
@@ -2844,12 +2650,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def skip():
             self._run("EXCLUDE_OBJECT NAME=%s" % part)
             self._controls()
-        self.show(Screen("menu", "skip", "skip", [
+        self.show(Screen("menu", "gone", "skip", [
             Row("back", "back", action=self._menu_skip),
-            Row("skip", "skip", action=skip)],
-            textwrap.wrap(part_name(part), self.COLS)[:3] + [
-                "", "Stop printing this part?", "This cannot be undone."],
-            first_row=6))
+            Row("gone", "gone", action=skip)],
+            ["Stop printing \"%s\"? This cannot be undone." % part_name(part)]))
 
     def _menu_tune(self):
         def factor(name, command):
@@ -2912,7 +2716,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                             action=lambda n=name: self._menu_start(subdir + n)))
         self.show(Screen("menu", "files", "folder", rows))
         if not files:
-            self.screen.first_row = 6
             self.screen.lines = ["No files found."]
 
     def _menu_start(self, path):
@@ -2920,14 +2723,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._run('SDCARD_PRINT_FILE FILENAME="%s"' % path)
             self.show(self._starting(path))
         screen = Screen("start", "start", "print", [
-            Row("print", "start", action=start),
+            Row("print", text="Print", action=start), Row("print", text="Layers"),
             Row("back", "back", action=lambda: self._menu_files(self.subdir))])
         self._movie(path)
         screen.path, screen.info = path, self._file_info(path)
         self.show(screen)
 
     def _starting(self, path):
-        return Screen("menu", "wait", "print", lines=["Starting print..."])
+        screen = Screen("begin", "wait", "print")
+        screen.path = path
+        return screen
 
     def _file_info(self, path):
         try:
@@ -2944,12 +2749,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not match:
             match = re.search(r"total estimated time: *([^\n;]+)", text)
         if match:
-            info["time"] = short_time(match.group(1))
             info["seconds"] = seconds(match.group(1))
         else:
             match = re.search(r"^;TIME:(\d+)", text, re.M)
             if match:
-                info["time"] = hhmm(int(match.group(1)))
                 info["seconds"] = int(match.group(1))
         match = re.search(r"^; *filament_type *= *([^\s;,]+)", text, re.M)
         if match:
@@ -2967,12 +2770,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_stop(self):
         def stop():
             self._run("CANCEL_PRINT")
-            self.show(Screen("menu", "wait", "stop", lines=["Stopping print..."]))
+            self.show(Screen("menu", "wait", "stop", lines=["Stopping", "The printer finishes its last moves."]))
         self.show(Screen("menu", "stop", "stop", [
             Row("back", "keep", action=self.Goto_MainMenu),
             Row("stop", "stop", action=stop)],
-            ["The print will be cancelled.", "This cannot be undone."],
-            first_row=6))
+            ["This cannot be undone."]))
 
     def show_popup(self, message=""):
         if not message:
@@ -2987,11 +2789,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             else:
                 previous.edit = None
                 self.show(previous)
-        lines = []
-        for part in ascii_text(message).split("\n"):
-            lines += textwrap.wrap(part, self.COLS)
         screen = Screen("menu", "message", "info", [Row("ok", "ok", action=close)],
-                        lines[:12], first_row=7)
+                        ascii_text(message).split("\n"))
         screen.previous = previous
         self._wake()
         self.show(screen)
@@ -3071,10 +2870,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         lcd.raw(0x56, *points)
         self._centered(300, "Click: back")
 
-    def _label(self, x, y, text, font="text", color=WHITE, background=BLACK):
-        self.lcd.draw_string(True, FONTS[font][0], color, background, x, y,
-                             ui_text(text))
-
     def cmd_FONT_TEST(self, gcmd):
         """Are letters of different width drawn next to each other?"""
         if self._job_active():
@@ -3089,21 +2884,21 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                            ("small", "Ends 21:19, layer 30/76, 215\u00b0"),
                            ("large", "Filament")):
             height, width = FONTS[font][1], text_width(text, font)
-            self._label(8, y, text, font, GREY if font == "small" else WHITE)
+            self._print_text(8, y, text, font, GREY if font == "small" else WHITE)
             # The line belongs right behind the last letter
             self.lcd.draw_rectangle(1, ORANGE, 8 + width, y, 9 + width,
                                     y + height - 1)
             y += height + 4
         self.lcd.draw_rectangle(1, ORANGE, 8, y, 231, y + 29)
-        self._label(18, y + 4, "Speed", "text", BLACK, ORANGE)
-        self._label(222 - text_width("115%", "text"), y + 4, "115%", "text",
+        self._print_text(18, y + 4, "Speed", "text", BLACK, ORANGE)
+        self._print_text(222 - text_width("115%", "text"), y + 4, "115%", "text",
                     BLACK, ORANGE)
         y += 34
-        self._label(8, y, "67", "huge")
+        self._print_text(8, y, "67", "huge")
         x = 8 + text_width("67", "huge")
-        self._label(x + 3, y + 2, "%", "title", GREY)
+        self._print_text(x + 3, y + 2, "%", "title", GREY)
         self.lcd.draw_rectangle(1, ORANGE, x, y, x + 1, y + 47)
-        self._label(130, y + 14, "Click: back", "small", GREY)
+        self._print_text(130, y + 14, "Click: back", "small", GREY)
 
     def cmd_SPEED_TEST(self, gcmd):
         """Fill an area with 3000 small squares, first normally, then fast."""
@@ -3178,8 +2973,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.marquee = 0
         asleep = self.is_dimmed
         self._wake()
-        if self.wipe:
-            self.wipe[0] = -1e9  # the user is faster than the animation
         try:
             if asleep:
                 if self.screen.kind == "saver":
@@ -3205,9 +2998,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if page != s.page:
                 self._set_page(page)
             return
-        if s.kind == "done":
-            self._switch("again")
-            return
         if s.kind == "graph":
             return
         if s.scrub is not None:
@@ -3223,11 +3013,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if value.live:
                 value.apply(s.edit)
         else:
-            count = {"home": 6, "print": 3, "again": 2}.get(s.kind, len(s.rows))
+            count = {"home": 6, "print": 3, "done": 2}.get(s.kind, len(s.rows))
             if s.kind == "skip":
                 count = len(s.parts) + 1
-            elif s.kind == "start" and self.movie[0] == s.path and self.movie[1]:
-                count = 3
             s.sel = max(0, min(count - 1, s.sel + direction))
         self.refresh()
 
@@ -3239,13 +3027,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif s.kind == "view":
             self._switch("print")
         elif s.kind == "done":
-            self._switch("again")
-        elif s.kind == "again":
             if s.sel == 0:
                 self._menu_start(s.path)
             else:
                 self.Goto_MainMenu()
-        elif s.kind == "start" and s.sel == 2:
+        elif s.kind == "start" and s.sel == 1:
+            if not (self.movie[0] == s.path and self.movie[1]):
+                return
             if s.scrub is None:
                 s.scrub = len(self.movie[1].layers) // 2
             else:
@@ -3374,6 +3162,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def ready(eventtime):
             if self.pd.status == "complete" and self.last_status == "complete":
                 screen = Screen("done", "done", "ok")
+                screen.sel = 1
                 screen.path = self._status("print_stats").get("filename")
                 self.show(screen)
         reactor = self.printer.get_reactor()
@@ -3381,330 +3170,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
 
 class WideUI(E3v3seUI):
-    """The display turned by 90 degrees, with the knob on the right.
-
-    Print screens show the model over the whole width. Below it are the bar,
-    the name and three columns: a time, two lines that take turns, and the
-    percentage.
-    """
-    W, H, COLS, ROWS = 320, 240, 38, 5
-    TILE_X = (56, 128, 200)
-    FOOTER_Y, PAGE_FOOTER_Y, FOOTER_X = 210, 204, (8, 110, 222)
-    BAR_Y, BLOCK_Y, BED_Y = 152, 160, 38
-    MODEL_X, BED_X, GRID_X, GRID_Y = 160, 56, (0, 112), 40
-    CANVAS = (320, 152)
-    VALUE_X = 216
-    MESH_AT, MESH_AREA, MESH_SCALE_Y = (4, 52), (0, 51, 223, 197), 200
-    PROBE_Y = (60, 92, 132)
-    SAVER_Y = (56, 134, 150, 210)
-    COLUMN, PERCENT_X = 112, 226
-    LAYOUT, NAME_AT, HUNDRED_AT = "sideways", (8, 156, 190), (8, 38)
-
-    def _is_full(self, s):
-        return s.kind in STAGES and not s.page
-
-    def _first_row(self, s):
-        return max(0, self.ROWS - (8 - s.first_row)) if s.first_row else 0
-
-    def _menu_lines(self, lines, first):
-        """Less room for text: join headings with their values if needed."""
-        room = (ROW_H * first - 6) // 18
-        if first and len(lines) > room:
-            short = []
-            for line in lines:
-                if short and line.startswith("  ") and (
-                        len(short[-1]) + len(line) <= self.COLS):
-                    short[-1] += line
-                elif line:
-                    short.append(line)
-            lines = short[:room]
-        return lines
-
-    def _clear_block(self):
-        for key in list(self.drawn):
-            if isinstance(key, tuple) and key[0] in ("block", "digit"):
-                del self.drawn[key]
-        self.lcd.draw_rectangle(1, BLACK, 0, self.BLOCK_Y, self.W - 1, self.H - 1)
-
-    def _set_page(self, page):
-        self.screen.page = page
-        self.canvas = None
-        self.show(self.screen)
-
-    def show(self, screen):
-        """Keep a model that both screens show, only its colors change."""
-        bed, old = self.drawn.get("bed"), self.screen
-        if not (old is not screen and screen.kind != "done" and self._is_full(old)
-                and self._is_full(screen) and bed and bed[0] == "movie"
-                and bed[2] is self.movie[1] and self.canvas
-                and self.canvas[0] is not None and not self.wipe
-                and not self.lcd.art and not self.lcd.plain):
-            super().show(screen)
-            return
-        self.screen = screen
-        screen.created = self._now()
-        self.lcd.clear()
-        self.drawn = {key: self.drawn.get(key) for key in ("bed", "bar")}
-        self.drain = screen.kind == "view"
-        self._clear_block()
-        self.lcd.redraw()
-
-    def _starting(self, path):
-        screen = Screen("begin", "wait", "print")
-        screen.path = path
-        return screen
-
-    def _draw_begin(self, s):
-        self._draw_stage(s, s.path, False)
-        self._draw_bar(0, s.path)
-        self._job_name(s.path)
-        self._line("info", 8, 187, "Starting...", 13, ORANGE)
-
-    # ---- parts of the block below the model ----
-
-    def _line(self, key, x, y, text, width, color=GREY):
-        text = ascii_text(text)[:width].ljust(width)
-        self._put(("block", key), (text, color), lambda: self._text(x, y, text, color))
-
-    def _big_percent(self, percent, x, y):
-        self._put(("block", "percent"), percent, lambda: self.lcd.draw_icon(
-            True, PERCENT_LIB, PERCENT_BASE + percent, x, y))
-
-    def _buttons(self, labels, sel, y, x=8, width=96, down=False):
-        for n, label in enumerate(labels):
-            on = n == sel
-            left, top = (x, y + 32 * n) if down else (x + (width + 8) * n, y)
-
-            def draw(x=left, y=top, label=label, on=on):
-                back = ORANGE if on else PANEL
-                self.lcd.draw_rectangle(1, back, x, y, x + width - 1, y + 27)
-                self._text(x + (width - 8 * len(label)) // 2, y + 6, label,
-                           BLACK if on else WHITE, back)
-            self._put(("block", "button", n), (label, on), draw)
-
-    def _job_name(self, path):
-        name = os.path.splitext(os.path.basename(path or ""))[0]
-        name = ascii_text(without_time(name))
-        self._line("name", 8, 163, name if len(name) < 39 else name[:36] + "..",
-                   38, WHITE)
-
-    def _columns(self, caption, digits, pairs, percent):
-        """Time on the left, facts that take turns, percentage on the right."""
-        self._put(("block", "caption"), caption, lambda: self._image(caption, 8, 185))
-        self._digits(7, 205, digits.replace(" ", "")[:7].ljust(7))
-        turn = int((self._now() - self.screen.created) / INFO_TIME) % len(pairs)
-        for n, (text, color) in enumerate(pairs[turn]):
-            self._line(("fact", n), self.COLUMN, 187 + 20 * n, text, 13, color)
-        self._big_percent(percent, self.PERCENT_X, 188)
-
-    def _stage_name(self, name):
-        pass
-
-    def _stage_hint(self, text):
-        self._put("above", text, lambda: self._text(40, 6, text.center(30), GREY))
-
-    # ---- screens ----
-
-
-
-    def _draw_view(self, s):
-        percent, elapsed = self._job()
-        ready = elapsed > 0 or self.pd.status != "printing"
-        if self.drawn.get(("block", "ready")) not in (None, ready) and not s.page:
-            self._clear_block()
-        self.drawn[("block", "ready")] = ready
-        shown = percent if ready else self._start_percent()
-        path = self.pd.file_name
-        if s.page == 1:
-            self._draw_hundred(shown)
-            self._big_percent(shown, 218, 52)
-            if self._put("side", ready, lambda: self.lcd.draw_rectangle(
-                    1, BLACK, 208, 108, 319, 180)):
-                for key in [k for k in self.drawn if isinstance(k, tuple) and (
-                        k[0] == "digit" or k[1:] in (
-                            ("caption",), ("title",), ("step",), ("left",)))]:
-                    del self.drawn[key]
-            if not ready:
-                known = self.start and self.start.learned and (
-                    self.start.left is not None)
-                self._line("title", 208, 112, "Getting ready", 13, ORANGE)
-                self._line("step", 208, 134, self._start_step(), 13, WHITE)
-                self._line("left", 208, 156, self._minutes_left() if known else "", 9)
-            else:
-                self._put(("block", "caption"), 1,
-                          lambda: self._image("g_remaining", 224, 116))
-                self._digits(222, 138, self._estimate(elapsed)[0].replace(
-                    " ", "")[:7].ljust(7))
-        elif s.page == 2:
-            self._draw_plot()
-            self._legend()
-        elif s.page == 3:
-            self._draw_details(elapsed)
-        else:
-            row = self._draw_stage(s, path, True)
-            self._job_name(path)
-            if ready:
-                self._view_block(elapsed, row, shown)
-            else:
-                self._draw_getting_ready()
-                self._big_percent(shown, self.PERCENT_X, 188)
-        self._draw_bar(shown, path if ready else None,
-                       (0, 232, 319, 239) if s.page else None)
-        x, y = 287, 214 if s.page else 232
-        self._put(("block", "dots"), s.page, lambda: [
-            self.lcd.draw_rectangle(1, ORANGE if n == s.page else LINE,
-                                    x + 8 * n, y, x + 8 * n + 4, y + 4)
-            for n in range(PAGES)])
-
-    def _view_block(self, elapsed, row, percent):
-        remain, ends = self._estimate(elapsed)
-        message = ascii_text(self._message_text() or "")
-        layer = " ".join(row)
-        if len(layer) > 13:
-            layer = layer.replace(" of ", "/")
-        heat = [(("%s %d/%d" % ((name,) + self._heaters()[step]))[:13], WHITE)
-                for step, name in (("nozzle", "Noz"), ("bed", "Bed"))]
-        pairs = [(("Ends " + ends, WHITE), (layer, GREY)), heat]
-        if message:
-            pairs = [((message[:13], WHITE), (message[13:26], WHITE)), pairs[1]]
-        self._columns("g_remaining", remain, pairs, percent)
-
-    def _draw_getting_ready(self):
-        start = self.start
-        if start is None:
-            return
-        if self.drawn.get(("block", "skipped"), start.skipped) != start.skipped:
-            self._clear_block()
-        self.drawn[("block", "skipped")] = set(start.skipped)
-        self._job_name(self.pd.file_name)
-        known = start.learned and start.left is not None
-        self._line("title", 8, 186, "Getting ready", 14, ORANGE)
-        self._line("note", 124, 186, self._minutes_left() if known else "", 9)
-        icons, places, x = {"homing": "home", "mesh": "mesh", "load": "mesh"}, [], 8
-        for step in start.steps:
-            if step in start.skipped:
-                continue
-            text, width = "", 0
-            if step not in icons:
-                goal = start.goals.get(step, 0.)
-                text = "%d/%d" % (self._heaters()[step][0], goal)
-                if step in start.done or not goal:
-                    text = "%d" % goal if goal else ""
-                width = 7 if goal >= 100 or step == "nozzle" else 6
-            places.append((step, icons.get(step, step), text, x, 208, width))
-            x += 30 + 8 * width if width else 26
-        self._start_steps(places)
-
-    def _legend(self):
-        for n, (step, name, color) in enumerate((("nozzle", "Nozzle", ORANGE),
-                                                 ("bed", "Bed", BLUE))):
-            text = ("%d/%d" % self._heaters()[step]).ljust(8)
-            self._put(("detail", step), text, lambda n=n, t=text, w=name, c=color: (
-                self._text(244, 60 + 52 * n, w, c),
-                self._text(244, 78 + 52 * n, t)))
-
-    def _draw_done(self, s):
-        stats = self._status("print_stats")
-        self._draw_stage(s, s.path, False)
-        self._draw_bar(100)
-        self._job_name(s.path)
-        end = time.localtime(time.time() - (self._now() - s.created))
-        first = ("Print done", ORANGE)
-        self._columns("g_elapsed", hhmm(stats.get("print_duration", 0.)), (
-            (first, ("Click: more", GREY)),
-            (first, (time.strftime("Ended %H:%M", end), GREY)),
-            (first, ("Used %.1f m" % (stats.get("filament_used", 0.) / 1000.), GREY)),
-        ), 100)
-
-    def _draw_again(self, s):
-        self._draw_stage(s, s.path, False)
-        self._draw_bar(100)
-        self._job_name(s.path)
-        self._line("info", 8, 183, "Print done", 13, ORANGE)
-        self._buttons(("Print again", "Close"), s.sel, 206)
-
-    def _draw_start(self, s):
-        self._draw_stage(s, s.path, False)
-        movie = self.movie[1] if self.movie[0] == s.path else None
-        info, left = s.info, self.spool["left"] if self.spool else None
-        short = left is not None and info.get("grams", 0) > left
-        grams = "%dg" % round(info["grams"]) if info.get("grams", 0) >= .5 else ""
-        pauses = len(self._pauses(s.path))
-        self._job_name(s.path)
-        if s.scrub is not None and movie:
-            total = len(movie.layers)
-            text = "Layer %d of %d" % (s.scrub + 1, total)
-            note, color = "Click: menu", ORANGE
-            self._draw_bar(100 * (s.scrub + 1) // total, s.path)
-        else:
-            material = " ".join(t for t in (info.get("type", ""), grams) if t)
-            text = "  ".join(t for t in (info.get("time", ""), material) if t)
-            note = "%d pause%s" % (pauses, "" if pauses == 1 else "s") if (
-                pauses) else self._spool_left() and self._spool_left() + " left"
-            color = ORANGE if short else WHITE
-            self._draw_bar(0, s.path)
-        self._line("info", 8, 183, text, 24, color)
-        self._line("note", 208, 183, (note or "").rjust(13), 13,
-                   ORANGE if short and not pauses else GREY)
-        self._buttons(("Print", "Back") + (("Layers",) if movie else ()), s.sel, 206)
-
-    def _pick_block(self, title, count, hint, note):
-        self._job_name(self.screen.path)
-        self._line("title", 8, 183, "Pause before", 13)
-        self._line("layer", 116, 183, title, 11, ORANGE)
-        self._line("count", 212, 183, count.rjust(12), 12)
-        self._line("hint", 8, 210, hint, 25, WHITE)
-        self._line("note", 212, 210, note.rjust(12), 12)
-
-    def _skip_block(self, title, count, hint):
-        self._line("title", 8, 163, "Skip a part", 25)
-        self._line("count", 212, 163, count.rjust(12), 12)
-        self._line("part", 8, 185, title, 38, ORANGE)
-        self._line("hint", 8, 210, hint, 38, WHITE)
-
-    def _draw_print(self, s):
-        percent, elapsed = self._shown_percent()
-        path = self.pd.file_name
-        name = os.path.splitext(os.path.basename(path or ""))[0]
-        name = ascii_text(self._message_text() or name)
-        if len(name) > self.COLS:
-            name += "   "
-            start = max(0, self.marquee - 1) * 3 % len(name)
-            name = (name[start:] + name)[:self.COLS]
-        self._put("name", name, lambda: self._text(8, 36, name.ljust(self.COLS)))
-        self._draw_bar(percent, path, (8, 54, 311, 61))
-        self._big_percent(percent, 222, 62)
-        facts = self._print_facts(elapsed)
-        turn = int((self._now() - s.created) / INFO_TIME) % len(facts)
-        caption, value = facts[turn]
-        self._put("caption", caption, lambda: self._text(
-            8, 68, caption.ljust(24), GREY))
-        self._put("value", value, lambda: self._text(8, 86, value[:24].ljust(24)))
-
-        def dots():
-            self.lcd.draw_rectangle(1, BLACK, 8, 107, 80, 111)
-            for n in range(len(facts)):
-                self.lcd.draw_rectangle(1, WHITE if n == turn else LINE,
-                                        8 + 9 * n, 107, 12 + 9 * n, 111)
-        self._put("turn", (turn, len(facts)), dots)
-        paused = self.pd.status == "paused"
-        self._draw_tiles(120, "r_paused" if paused else "r_print",
-                         ("tune", "resume" if paused else "pause", "stop"), s.sel, 0)
-
-    def _draw_graph(self, s):
-        self._draw_plot()
-        self._legend()
-        self._put("hint", 1, lambda: (
-            self._text(244, 164, "Last", GREY), self._text(244, 180, "7 min", GREY)))
-
-    def _mesh_block(self, s, low, high):
-        lines = ("", "", "") if low is None else (
-            "High %+.2f" % high, "Low  %+.2f" % low, "%.3f mm" % (high - low))
-        for n, text in enumerate(lines):
-            text = text[:10].ljust(10)
-            self._put(("block", "info", n), text, lambda y=56 + 20 * n, t=text, n=n:
-                      self._text(232, y, t, ORANGE if n == 2 else WHITE))
-        self._buttons(("Measure", "Back"), s.sel, 134, 232, 80, True)
+    """The display turned by 90 degrees, with the knob on the right."""
+    LAYOUT, W, H, COLS, ROWS = "sideways", 320, 240, 38, 6
+    STAGE_H, NUMBER_Y, SIDE_X, NAME_Y, ASK_Y = 160, 12, 124, 164, 24
+    PLOT, MESH = (48, 40, 224, 84), (2, 38, 218, 60)
+    SAVER_Y = 66
 
 
 LAYOUTS = {"upright": E3v3seUI, "sideways": WideUI}

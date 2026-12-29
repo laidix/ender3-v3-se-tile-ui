@@ -25,7 +25,8 @@ def module():
     with open(ROOT + "/src/e3v3se_ui.template.py") as f:
         source = f.read()
     entries = ", ".join('"%s":~(%d,~%d)' % (k, v[0], v[1])
-                        for k, v in sorted(images.items()))
+                        for k, v in sorted(images.items())
+                        if k.startswith(("tile_", "pick_")) or '"%s"' % k in source)
     table = "{\n" + textwrap.fill(
         entries, 78, initial_indent="    ", subsequent_indent="    ",
         break_long_words=False, break_on_hyphens=False).replace("~", " ") + "}"
@@ -88,6 +89,12 @@ def firmware(stock, theme, layout):
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
+        with open(ROOT + "/src/image_map.json") as f:
+            before = f.read()
         firmware(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "orange",
                  sys.argv[3] if len(sys.argv) > 3 else "upright")
+        with open(ROOT + "/src/image_map.json") as f:
+            if f.read() != before:
+                print("The pictures have new places: build the other display"
+                      " files again, too")
     module()

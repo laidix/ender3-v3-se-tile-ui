@@ -1,7 +1,7 @@
 # How it works
 
 ```
-G-code file --> e3v3se_layers.py --> one small picture per layer
+G-code file --> e3v3se_layers.py --> one picture, and the layer of each point
                                               |
 Klipper ------> e3v3se_ui.py <----------------+
                     |  drawing commands, 115200 baud
@@ -24,9 +24,9 @@ All commands are described in
 read from the program inside the display file.
 
 The file `tjc.tft` has a fixed size and fixed picture slots. We replace pictures
-in slots of the other languages, and one of the fonts with
-[Inter](https://rsms.me/inter/). A second font is simplified to make room. The
-English pictures stay untouched.
+in slots of the other languages, and the fonts with [Inter](https://rsms.me/inter/) in
+several sizes. The font table has a width for each letter, so the letters do not
+need cells of the same width. The English pictures stay untouched.
 
 Two things in Creality's program are changed by `tools/patch_program.py`: the title
 bar rule below is off, and a command without a use now fills up to 12 rectangles at
@@ -41,18 +41,17 @@ sends such rectangles in two halves.
 
 `e3v3se_layers.py` runs once per file, as a separate process with the lowest
 priority. It reads all extrusion moves, looks at them from the front corner of
-the bed and draws them into a 240 x 226 picture. Hidden lines are left out by
-comparing layer heights. For files with many layers, thin ones are combined.
+the bed and keeps the finished surface: a tone for each point of the picture, and the
+number of the layer that made it.
 
 The slicer's `;TYPE:` comments decide the shading: outer walls by their
 direction, top surfaces brightest, infill darker.
 
-While printing, Klipper reports the position in the file. That gives the layer,
-and only the pixels that differ from the last picture are sent, as rectangles.
+While printing, Klipper reports the position in the file. That gives the layer. All
+points up to this layer are drawn in color, the others in grey, and only those
+that changed are sent, as rectangles.
 
-Small models are shown larger. There are seven zoom steps, because the grid of
-the bed is a stored picture and the display cannot scale it. It exists in
-several positions, eight pixels apart, and four pictures cover the screen.
+The model is as large as the screen allows. The plate below it is drawn to fit.
 
 ## Speed
 
@@ -65,9 +64,9 @@ Calculated for the link, not measured on the display:
 
 | What | Time |
 |---|---|
-| Menu | 0.3 s |
-| New layer | about 0.3 s |
-| Whole model, close view | about 0.5 s |
+| Menu | 0.1 s |
+| New layer | about 0.05 s |
+| Whole model | 0.3 to 0.5 s |
 
 ## Pause at a layer
 

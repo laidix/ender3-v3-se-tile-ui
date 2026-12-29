@@ -3,7 +3,7 @@
 The stock file has eight fonts, the menu can use the first seven. Number 1 stays
 the one with equal cells. The next five get the sizes of the UI, each letter as
 wide as it needs. The digits of a font are all equally wide, so that numbers do
-not jump. The degree sign takes the place of the unused `.
+not jump.
 Usage: make_fonts.py IN.tft OUT.tft, needs TJC_TOOLS and INTER
 """
 import json
@@ -21,6 +21,8 @@ FONTS = {
     "title": (6, "Bold", 19, 26, 20, None),
 }
 ZOOM = 8
+# Signs in the place of characters that the UI does not need: ` and ^
+SIGNS = {96: "\u00b0", 94: "\u203a"}
 
 
 def render(face, char, height, baseline):
@@ -43,7 +45,7 @@ def widths():
         face = ImageFont.truetype("%s/Inter-%s.otf" % (INTER, weight), size * ZOOM)
         row = []
         for code in range(32, 127):
-            char = "\u00b0" if code == 96 else chr(code)
+            char = SIGNS.get(code, chr(code))
             row.append(1 if chars and char not in chars else
                        render(face, char, 1, 1)[0])
         result[name] = [number, height, row]
@@ -62,7 +64,7 @@ def main(source, target):
         face = ImageFont.truetype("%s/Inter-%s.otf" % (INTER, weight), size * ZOOM)
         font.height = font.header[7] = height
         for glyph in font.glyphs:
-            char = "\u00b0" if glyph[0] == 96 else chr(glyph[0])
+            char = SIGNS.get(glyph[0], chr(glyph[0]))
             width, pixels = 1, [0] * height
             if not chars or char in chars:
                 width, pixels = render(face, char, height, baseline)
