@@ -14,8 +14,10 @@ Needs the display file of this version. Nothing here is released yet.
 - While printing, a turn of the knob shows the temperature graph and live numbers
 - Print again on the last screen of a print
 - Accents in file names are left out instead of shown as question marks
-- Lists glide when they scroll and the selection slides to the next row.
-  `animations: False` turns this off
+- Long lists turn a page at the edge instead of moving all rows with every step
+- The module waits for the display to finish drawing. Turning the knob fast in a list
+  could fill its memory, and the screen showed garbage
+- `animations` has no effect any more
 - Purge in the Filament menu
 
 ## 1.0.1

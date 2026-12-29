@@ -23,12 +23,22 @@ BASE={0:1,4:382,6:582,9:782,12:982,15:1182,17:1382,27:2382}
 sys.path.insert(0,ROOT+'/tests');import script;SCRIPT=script.Script(BUILD+'/TJC_SET/tjc.tft')
 import tjc_fonts;FONTS=tjc_fonts.read(open(BUILD+'/TJC_SET/tjc.tft','rb').read())
 c565=lambda v:((v>>11)<<3,((v>>5)&63)<<2,(v&31)<<3)
+def needs(f):
+    """Seconds that a real display needs, measured in a video: 50 ms for a long name."""
+    if f[1]==0x98:font=FONTS[f[8]];return 8e-6*font.height*sum(font.glyphs[c-32][1] for c in f[13:])
+    if f[1]==0x5B:x0,y0,x1,y1=struct.unpack('>4H',f[2:10]);return 2e-7*(x1-x0+1)*(y1-y0+1)
+    if f[1]==0x09:return 2e-7*sum(f[n+2]*f[n+3] for n in range(4,len(f)-3,4))
+    return .005 if f[1]==0x97 else 0
+WAIT=[];DONE=[0.];FULL=[0]
+def overflow(f):
+    while WAIT and WAIT[0][0]<=RE.t:WAIT.pop(0)
+    start=max(DONE[0],RE.t+(len(f)+4)/11520);DONE[0]=start+needs(f);WAIT.append((start,len(f)+4));FULL[0]=max(FULL[0],sum(n for _,n in WAIT));assert FULL[0]<=120,'memory of the display is full'
 class Panel:
     def __init__(s):s.i=Image.new('RGB',(W,H),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
     def feed(s,b):
         s.b+=bytes(b)
         while b'\xcc\x33\xc3\x3c' in s.b:
-            f,s.b=s.b.split(b'\xcc\x33\xc3\x3c',1);assert f[0]==0xAA,f;s.cmd(f[1:]);s.n+=1
+            f,s.b=s.b.split(b'\xcc\x33\xc3\x3c',1);assert f[0]==0xAA,f;overflow(f);s.cmd(f[1:]);s.n+=1
     def cmd(s,f):
         o=f[0]
         if o==0x40: s.fg,s.bg=struct.unpack('>2H',f[1:5])
@@ -324,21 +334,14 @@ def start(name=''):
     MESH[0]='new';ex.s['target']=190.;step(5,'Leveled');assert 'nozzle' not in ui.start.done
     ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None;same();ps.s['state']='cancelled';RE.run(2);return seen
-# lists that move, and a knob that is faster than they are
-ps.s['state']='standby';RE.run(2);ui._menu_files();RE.run(1);same('files');n=len(ui.screen.rows);v=ui.ROWS;assert n>v
-key(*[D]*(v-1));same('bar');ui.key_event(D,RE.t);steps=[]
-for k in range(60):
-    RE.run(.01)
-    if ui.screen.pos not in steps:steps.append(ui.screen.pos);snap('List moves %d'%ui.screen.pos)
-assert steps==sorted(steps) and len(steps)>=3 and steps[-1]==U.ROW_H,steps;same('list')
-for k in range(3):ui.key_event(D if ui.screen.sel<n-1 else 'up',RE.t);RE.run(.03)
-t0=RE.t
+# a long list turns the page at the edge, also with a knob that is faster than the display
+ps.s['state']='standby';RE.run(2);ui._menu_files();RE.run(1);same('files');n=len(ui.screen.rows);v=ui.ROWS;assert n>v+2
+key(*[D]*(v-1));assert ui.screen.top==0;t0=RE.t;ui.key_event(D,RE.t);RE.run(.01)
 while ui.lcd.running:RE.run(.005)
-print('list still after %.2fs'%(RE.t-t0));same('fast');key(*['up']*3,w=.02);RE.run(.6);same('up');key(*['up']*n,w=.01);RE.run(1);assert ui.screen.top==0;same('top')
-ui.key_event(D,RE.t);RE.run(.02);snap('Bar moves');t0=RE.t
-while ui.lcd.running:RE.run(.005)
-print('bar moved after %.2fs'%(RE.t-t0+.02));same('bar down')
-ui.Goto_MainMenu();RE.run(1);ui._menu_heat();RE.run(1);key(D,w=.01);key(CL,w=.01);RE.run(.6);assert ui.screen.edit is not None;same('edit while moving');key(CL);ui.Goto_MainMenu();RE.run(1)
+assert not errs,errs;print('next page after %.2fs'%(RE.t-t0));assert ui.screen.top==min(v-1,n-v);snap('Next page');same('page')
+key(*[D]*n,w=.013);RE.run(1);assert ui.screen.sel==n-1 and ui.screen.top==n-v;same('end');key(*['up']*n,w=.013);RE.run(1);assert ui.screen.sel==ui.screen.top==0;same('start')
+for k in range(150):ui.key_event([D,D,D,'up'][k%4] if k%60<40 else 'up',RE.t);RE.run(.007+.03*(k%3))
+RE.run(1);same('fast');ui.Goto_MainMenu();RE.run(1)
 # 100 and more need more room
 sd.s['file_size']=0;job('thumb2',1.);RE.run(2);assert ui.drawn['number'][0]=='100' and ui.drawn['unit'][0]=='%',ui.drawn;snap('100%');same('100');ps.s['state']='cancelled';RE.run(2)
 ui._menu_start('thumb2.gcode');RE.run(8);key(D,CL);ui.screen.scrub=97;ui.refresh();RE.run(1)
@@ -360,7 +363,7 @@ if not WIDE:
 ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
 if not WIDE:
     pass
-    ui.cmd_SPEED_TEST(G());RE.run(5);assert P.i.crop((0,48,240,248)).getcolors()!=[(48000,c565(U.ORANGE))];RE.run(25);snap('Speed test');assert P.i.crop((0,48,240,248)).getcolors()==[(48000,c565(U.ORANGE))]
+    ui.cmd_SPEED_TEST(G());RE.run(5);assert P.i.crop((0,48,240,248)).getcolors()!=[(48000,c565(U.ORANGE))];RE.run(40);snap('Speed test');assert P.i.crop((0,48,240,248)).getcolors()==[(48000,c565(U.ORANGE))]
     f=b'\xaa\x09'+struct.pack('>H',0x1234)+bytes((1,2,3,4,239,225,1,1))+b'\xcc\x33\xc3\x3c';assert SCRIPT.run(f)[0]==[(1,2,3,4,0x1234),(239,225,1,1,0x1234)]
     assert SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[0]==[];print('program lines per rectangle',(SCRIPT.run(f)[1]-SCRIPT.run(b'\xaa\x09\x12\x34\xcc\x33\xc3\x3c')[1])/2)
     key(CL);assert ui.screen.kind=='home'
@@ -429,7 +432,7 @@ job('cube',.81);RE.run(3);n0=os.path.getsize('/tmp/e3v3se-ui-test/cube.gcode');s
 same('small model');ui.canvas=None;ui.drawn={};ui.lcd.redraw();print('whole model: done after %.2fs, model drawn in %.2fs, %d messages'%drawing())
 ps.s['state']='cancelled';RE.run(2)
 RE.run(400);assert ui.is_dimmed and ui.screen.kind=='saver';snap('Screensaver');key(D);assert ui.screen.kind=='home';RE.run(400);key(CL);assert ui.screen.kind=='home';RE.run(400);ps.s['state']='printing';RE.run(2);assert ui.screen.kind=='view' and not ui.is_dimmed;ps.s['state']='cancelled';RE.run(2);n=P.n
-n=P.n;RE.run(20);print('idle frames in 20s',P.n-n)
+n=P.n;RE.run(20);print('idle frames in 20s',P.n-n,', most bytes waiting in the display',FULL[0])
 q=RE.t;ui.Goto_MainMenu();
 while ui.lcd.running:RE.run(.01)
 print('full home redraw %.2fs'%(RE.t-q),'peak buffer',round(ui.lcd.serial.peak),'errors',len(errs),errs[:3])

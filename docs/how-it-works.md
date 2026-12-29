@@ -60,12 +60,19 @@ of our own that paints up to 12 of one color at once, about four times as fast. 
 allows, so the printer board's small buffer cannot overflow. Text and menus go
 first, the model fills in afterwards.
 
-Calculated for the link, not measured on the display:
+Text is different: the link needs 6 ms for a long file name, the display about 50 ms
+to draw it (measured in a video, about 8 us per point). The display keeps what arrives
+in the meantime, but its memory is small, and when it is full, parts of commands get
+lost and the rest is drawn as garbage. So the code estimates how long each command
+takes and never lets more than one wait. This is also why lists do not glide: one step
+would be a quarter of a second.
+
+Calculated, not measured on the display:
 
 | What | Time |
 |---|---|
-| Menu | 0.1 s |
-| New layer | about 0.05 s |
+| Menu with long names | 0.3 s |
+| New layer | about 0.1 s |
 | Whole model | 0.3 to 0.5 s |
 
 ## Pause at a layer
