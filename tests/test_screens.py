@@ -394,7 +394,9 @@ RE.run(1);same('fast')
 ui._menu_control();RE.run(1);sent=[];_c=P.cmd;P.cmd=lambda f:(sent.append((RE.t,f[0])),_c(f));t0=RE.t;ui.key_event(D,RE.t);RE.run(.5);P.cmd=_c
 print('selection moved after %.3fs with %d commands'%(sent[-1][0]-t0,len(sent)));assert 0x98 not in [c for _,c in sent],'no text for a click';same('frame');ui._menu_files();RE.run(1)
 key(D);same();ui.key_event(D,RE.t);F=film('frame',.4);texts=lambda i:[sum(max(v)>200 and v[2]>150 for v in i.crop((18,U.ROW_Y+U.ROW_H*k+5,W-18,U.ROW_Y+U.ROW_H*k+27)).getdata()) for k in range(v)]
-assert len({tuple(texts(i)) for i in F})==1,'the frame touches a text';high=[sum(c==c565(U.ORANGE) for c in i.crop((7,U.ROW_Y,8,H)).getdata()) for i in F];assert max(high)>high[-1]+25 and high.index(max(high))<4,high;same('stretch')
+assert len({tuple(texts(i)) for i in F})==1,'the frame touches a text';high=[sum(c==c565(U.ORANGE) for c in i.crop((7,U.ROW_Y,8,H)).getdata()) for i in F];assert max(high)>high[-1]+25 and high.index(max(high))<4,high;assert min(sum(c==c565(U.ORANGE) for c in i.crop((6,U.ROW_Y,W-6,H)).getdata()) for i in F)>1200,'the frame is gone for a moment';same('stretch')
+for k in range(60):ui.key_event([D,D,'up',D,'up','up'][k%6],RE.t);RE.run(.004+.017*(k%5))
+same('frame, fast')
 def bars():return sum(P.i.getpixel((7,U.ROW_Y+U.ROW_H*k+16))==c565(U.ORANGE) for k in range(v))
 for how in(D,'up'):
     for k in range(v+2):

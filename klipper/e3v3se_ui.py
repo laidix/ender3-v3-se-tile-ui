@@ -1665,9 +1665,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 # Its edges stop only between rows, so no text is touched
                 frame = min(old[0], frame[0]), max(old[0], frame[0])
                 self._again(.05)
-            for color, rows in ((BLACK, old), (ORANGE, frame)):
-                if rows:
-                    self._fill(color, self._frame(*rows))
+            if frame:
+                self._fill(ORANGE, self._frame(*frame))
+            if old:
+                self._fill(BLACK, self._frame_rest(old, frame)
+                           if frame else self._frame(*old))
             self.drawn["frame"] = frame
         for slot in range(visible):
             index = s.top + slot
@@ -1700,6 +1702,29 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if row.note:
             return row.note() if callable(row.note) else row.note
         return MORE if row.more else ""
+
+    def _frame_rest(self, old, new):
+        """What is left of an old frame after the new one has been drawn."""
+        a, b, rest = 6, self.W - 7, []
+        (top, bottom), (y, end) = (old[0], old[1] + 31), (new[0], new[1] + 31)
+        if top > end or bottom < y:
+            return self._frame(*old)
+        for edge, sign, start, before in ((top, 1, y, top < y),
+                                          (bottom, -1, end, bottom > end)):
+            if edge == start:
+                continue
+            low, high = sorted((edge, edge + 2 * sign))
+            if not before:  # now in the middle of the new one
+                rest.append((a + 3, low, b - 3, high))
+                continue
+            rest.append((a, low, b, high))
+            low, high = sorted((edge, start - sign))
+            rest += [(a, low, a + 2, high), (b - 2, low, b, high)]
+            # Round corners where the sides went straight on
+            low, high = sorted((start + sign, start + 2 * sign))
+            rest += [(a, start, a + 2, start), (b - 2, start, b, start),
+                     (a, low, a, high), (b, low, b, high)]
+        return rest
 
     def _frame(self, y, last):
         """The parts of a frame with round corners around the rows from y to last."""
