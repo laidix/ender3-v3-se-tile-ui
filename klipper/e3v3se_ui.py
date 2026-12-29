@@ -855,6 +855,49 @@ def start_commands(path):
     return lines
 
 
+def heater_commands(lines, macros, given=None, depth=0):
+    """M104, M109, M140 and M190 in the order in which they run.
+
+    Yields the command and its temperature, None if only the template knows it.
+    """
+    given, names = given or {}, {}
+
+    def value(text):
+        """A number, a parameter with its default, or a name set before."""
+        text = text.strip().strip("{}").strip()
+        if re.search(r"[-+*/]", re.sub(r"\(.*?\)", "", text)):
+            return None
+        match = re.match(r"PARAMS\.(\w+)", text)
+        if match and match.group(1) in given:
+            text = given[match.group(1)]
+        elif match:
+            match = re.search(r"DEFAULT\(\s*[\"']?([\d.]+)", text)
+            text = match.group(1) if match else ""
+        elif re.match(r"[A-Z_]\w*", text):
+            return names.get(re.match(r"\w+", text).group(0))
+        match = re.match(r"\d+(?:\.\d+)?", text.strip("\"'"))
+        return float(match.group(0)) if match else None
+    for raw in lines:
+        for name, text in re.findall(r"\{%-?\s*SET\s+(\w+)\s*=(.*?)-?%\}", raw.upper()):
+            names[name] = value(text)
+        for line in re.sub(r"\{%.*?%\}", "\n", raw).splitlines():
+            line = line.split(";", 1)[0].strip().upper()
+            name = (line.split() or [""])[0]
+            if name in ("M104", "M109", "M140", "M190"):
+                match = re.search(r"\bS\s*(\{.*?\}|[\d.]+)", line)
+                if match:
+                    yield name, value(match.group(1))
+            elif name in macros and depth < 8:
+                params = {}
+                for key, text in re.findall(r"(\w+)=(\{.*?\}|\S+)", line):
+                    number = value(text)
+                    if number is not None:
+                        params[key] = str(number)
+                for found in heater_commands(macros[name].splitlines(), macros,
+                                             params, depth + 1):
+                    yield found
+
+
 def plan_start(lines, macros):
     """What happens before a print: steps and final temperatures.
 
@@ -874,17 +917,22 @@ def plan_start(lines, macros):
                 todo.extend(macros[name].splitlines())
     whole = "\n".join(text)
     goals = {}
-    kinds = (("bed", "BED", "M1[49]0"), ("nozzle", "EXTRUDER|HOTEND|NOZZLE|TOOL",
-                                         "M10[49]"))
+    kinds = (("bed", "BED", "M1[49]0", "M190"),
+             ("nozzle", "EXTRUDER|HOTEND|NOZZLE|TOOL", "M10[49]", "M109"))
+    ran = list(heater_commands(lines, macros))
     own = "\n".join(lines).upper()
-    for key, names, codes in kinds:
+    for key, names, codes, wait in kinds:
         found = re.findall(r"\b\w*(?:%s)\w*=([\d.]+)" % names, own)
         found += re.findall(r"^%s\b.*?\bS([\d.]+)" % codes, own, re.M)
         if not found:
             found = re.findall(r"PARAMS\.\w*(?:%s)\w*\s*\|\s*DEFAULT\(([\d.]+)"
                                % names, "\n".join(settings))
         found = [float(v) for v in found if v.count(".") < 2 and v.strip(".")]
-        if found and max(found) > 0:
+        # The printer waits for the last M109 or M190, that is the real goal
+        waits = [heat for code, heat in ran if code == wait and heat != 0.]
+        if waits and waits[-1]:
+            goals[key] = waits[-1]
+        elif found and max(found) > 0:
             goals[key] = max(found)
     steps = []
     if re.search(r"^G28\b", whole, re.M):

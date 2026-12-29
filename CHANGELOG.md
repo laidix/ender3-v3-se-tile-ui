@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- "Getting ready" shows the temperature the printer waits for. It took the highest
+  number in the start of the file before
+
+You only need to update the Klipper module, the display file is the same as in 1.0.
+
 ## 1.0
 
 The first release. Tested on one printer: an Ender-3 V3 SE with jpcurti's Klipper fork

@@ -20,6 +20,17 @@ assert P(['START_PRINT'])==(['homing','mesh'],{'bed':60.,'nozzle':190.})
 assert P(['M190 S65','M109 S215','G28','G1 X1'],{})==(['homing'],{'bed':65.,'nozzle':215.})
 assert P(['A'],{'A':'B','B':'A\nBED_MESH_PROFILE LOAD=default'})==(['load'],{})
 assert P(['M140 S0','M104 S0'],{})==([],{})
+# the goal is what the printer waits for, not the highest number in the file
+G=lambda l,m=None:P(l,m or {'START_PRINT':MACRO})[1]
+assert G(['START_PRINT','M140 S55','M104 S220'])=={'bed':60.,'nozzle':190.}
+assert G(['M104 S220','START_PRINT BED_TEMP=60 EXTRUDER_TEMP=195'])=={'bed':60.,'nozzle':195.}
+assert G(['START_PRINT BED=70 EXTRUDER=230'])=={'bed':60.,'nozzle':190.}
+assert G(['M104 S245','M190 S80','M109 S245','M104 S240'],{'X':''})=={'bed':80.,'nozzle':245.}
+assert G(['GO HOTEND=205'],{'GO':'HEAT T={params.HOTEND|default(180)|int}','HEAT':'M109 S{params.T|int}'})=={'nozzle':205.}
+assert G(['GO'],{'GO':"M190 S{params.BED|default('65')|float}\nM109 S{ params.TOOL_TEMP | default(200) | int }"})=={'bed':65.,'nozzle':200.}
+assert G(['GO EXTRUDER_TEMP=210'],{'GO':'{% set t = params.EXTRUDER_TEMP|float %}\nM109 S{t - 30}\nM104 S{t}'})=={'nozzle':210.}
+assert G(['GO EXTRUDER_TEMP=210'],{'GO':'M109 S{printer.extruder.target}'})=={'nozzle':210.}
+assert G(['LOOP EXTRUDER_TEMP=200'],{'LOOP':'LOOP\nM109 S{params.EXTRUDER_TEMP|default(150)}'})['nozzle']==200.
 # commands inside template tags, and macros that call macros under a condition
 assert P(['GO'],{'GO':"{% if printer.toolhead.homed_axes != 'xyz' %} G28 {% endif %}\n{% if params.MESH %}LEVEL{% endif %}",'LEVEL':'{% set x = 1 %}\n  BED_MESH_CALIBRATE'})==(['homing','mesh'],{})
 assert P(['GO'],{'GO':"{% set G28 = 1 %}\nM118 no G28 here"})==([],{})

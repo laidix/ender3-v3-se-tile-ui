@@ -20,8 +20,20 @@ A parameter counts as the bed temperature if its name contains `BED`, and as the
 nozzle temperature if it contains `EXTRUDER`, `HOTEND`, `NOZZLE` or `TOOL`.
 Without parameters, the defaults of the macro are used.
 
-So a nozzle that waits at 150 degrees during leveling shows `150/200` without a
-tick.
+The goal is the temperature of the last `M109` or `M190` that runs, because the
+printer waits for it. So a nozzle that waits at 150 degrees during leveling shows
+`150/200` without a tick.
+
+## The screen shows another temperature than the slicer?
+
+Then the slicer probably calls the macro without temperatures, and the macro uses its
+defaults. The purge line and the first layer start too cold or too hot in that case.
+Pass the values in the start G-code of the slicer, with the parameter names of your
+macro. For OrcaSlicer:
+
+```
+START_PRINT BED_TEMP=[bed_temperature_initial_layer_single] EXTRUDER_TEMP=[nozzle_temperature_initial_layer]
+```
 
 ## The bar
 
