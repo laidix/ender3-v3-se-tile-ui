@@ -58,15 +58,17 @@ def number(names, raw):
 
 
 def parse(path, report=lambda part: None):
-    """Return segments, kinds, object numbers, object names and layers.
+    """Return segments, kinds, object numbers, object names, layers and clock.
 
-    A layer is [z, first segment, file position].
+    A layer is [z, first segment, file position]. The clock is a list of
+    [file position, part of the printing time].
     """
     seg, kinds, layers = array.array("f"), array.array("B"), []
     owners, names, owner, klipper_names = array.array("B"), [], 0, False
     x = y = z = e = 0.
     absolute = absolute_e = True
     kind, typed, layer_z, pos = FILL, False, None, 0
+    feed, spent, last, times, slicer = 1500., 0., None, [], []
     with open(path, "rb") as f:
         whole, mark = max(1, os.path.getsize(path)), 0
         for line in f:
@@ -89,6 +91,8 @@ def parse(path, report=lambda part: None):
                             ne = float(word[1:])
                         elif c == 90:
                             nz = float(word[1:]) + (0. if absolute else z)
+                        elif c == 70:
+                            feed = float(word[1:]) or feed
                         elif c == 73:
                             i = float(word[1:])
                         elif c == 74:
@@ -115,8 +119,15 @@ def parse(path, report=lambda part: None):
                         seg.extend((x, y, nx, ny))
                         kinds.append(kind)
                         owners.append(owner)
+                    last = pos
                     if len(kinds) > MAX_SEGMENTS:
                         raise ValueError("file is too complex")
+                if layers:
+                    way = math.hypot(nx - x, ny - y) or abs(pushed)
+                    spent += way / feed
+                    if last == pos and (not times or pos - times[-1][0]
+                                        > whole // 400):
+                        times.append((pos, spent))
                 x, y, z = nx, ny, nz
             elif line[:1] == b";":
                 if line[:6] == b";TYPE:":
@@ -124,7 +135,7 @@ def parse(path, report=lambda part: None):
                     if not typed:
                         typed = True
                         del seg[:], kinds[:], owners[:], layers[:]
-                        layer_z = None
+                        layer_z, spent, times = None, 0., []
                 elif not klipper_names:
                     if line.startswith(b"; printing object "):
                         owner = number(names, line[18:])
@@ -140,6 +151,10 @@ def parse(path, report=lambda part: None):
                     owner = 0
                     if match.group(1) == b"START":
                         owner = number(names, match.group(2).strip(b"'\"").upper())
+            elif head == b"M73":
+                match = re.search(br"\sP(\d+)", line)
+                if match:
+                    slicer.append((start, int(match.group(1)) / 100.))
             elif head == b"G92":
                 match = re.search(br"E(-?[\d.]+)", line)
                 if match:
@@ -152,7 +167,12 @@ def parse(path, report=lambda part: None):
                 absolute_e = True
             elif head == b"M83":
                 absolute_e = False
-    return seg, kinds, owners, names, layers
+    if len(slicer) < 5 or slicer[-1][1] < .9:
+        slicer = [(layers[0][2], 0.)] if layers else []
+        slicer += [(at, part / (spent or 1.)) for at, part in times]
+        if last:
+            slicer.append((last, 1.))
+    return seg, kinds, owners, names, layers, slicer
 
 
 def merge(layers):
@@ -198,7 +218,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
             said[0] = percent
             with open(out, "w") as f:
                 f.write("%d" % percent)
-    seg, kinds, owners, names, layers = parse(path, report)
+    seg, kinds, owners, names, layers, clock = parse(path, report)
     layers = merge(layers)
     if not layers:
         raise ValueError("no layers found")
@@ -321,6 +341,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
     head = json.dumps({"zoom": round(kx / bed, 2), "grid": grid,
                        "width": WIDTH, "height": HEIGHT, "frames": index,
                        "names": names, "owners": (len(blob), len(owner_data)),
+                       "clock": [(at, round(part, 4)) for at, part in clock],
                        "layers": [l[2] for l in layers]}).encode()
     with open(out + ".part", "wb") as f:
         f.write(struct.pack(">I", len(head)) + head + blob + owner_data)

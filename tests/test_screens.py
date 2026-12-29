@@ -212,6 +212,7 @@ def job(f,p):
     while ui.lcd.running:RE.run(.05)
     print(f,p,'%.1fs'%(RE.t-t0))
 job('thumb3',.0);assert ui.movie[1],ui.movie;snap('0%');job('thumb3',.26);snap('26%');job('thumb3',.6);a=P.i.copy();snap('60%')
+C=[[100,.0],[200,.5],[300,1.]];assert [U.time_part(C,p) for p in(0,100,150,250,300,900)]==[0.,0.,.25,.75,1.,1.] and ui.clocks['thumb3.gcode'] and ui._job()[0]==int(100*U.time_part(ui.clocks['thumb3.gcode'],sd.s['file_position']))
 key(CL);assert ui.screen.kind=='print';m0=P.n;RE.run(.2);snap('After a click');_f=[]
 for _ in range(12):RE.run(1.);_f.append(ui.drawn['caption'])
 assert len(set(_f))>=4 and all(_f[k]!=_f[k+2] for k in range(9)),_f;RE.run(20);assert ui.screen.kind=='view'

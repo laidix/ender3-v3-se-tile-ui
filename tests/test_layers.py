@@ -26,4 +26,15 @@ for size in(10,20,24,30,40,60):
             face=[y for y in rows if rows[y]]
             assert face and all(len(rows[y])==rows[y][-1]-rows[y][0]+1 for y in face),(size,sign,head['zoom'],'gap in the top')
             assert face[-1]-face[0]<=(max(xs)-min(xs))*.52+2,(size,sign,head['zoom'],'top color on a wall')
+# the clock: pictures and settings do not count, slow layers count more
+def clock(lines):
+    f=tempfile.mktemp();open(f,'w').write('\n'.join(lines)+'\n');r=L.parse(f);os.unlink(f);return r[-1],r[-2]
+box=lambda n,speed:[f'G1 Z{n*.2:.1f} F600',';TYPE:Outer wall']+[f'G1 X{100+20*(k&1)} Y{100+n*.01+k*.4:.2f} E{(n*50+k+1)*.1:.1f} F{speed}' for k in range(50)]
+body=['M83','G28']+['; thumbnail '+'A'*60]*300+['M82']+sum((box(n,1200 if n<=10 else 6000) for n in range(1,21)),[])
+c,layers=clock(body+['; setting = 1']*3000)
+assert c==sorted(c) and [v for _,v in c]==sorted(v for _,v in c) and c[0][1]==0 and c[-1][1]==1.
+assert c[-1][0]<sum(len(l)+1 for l in body)+5
+at=max(v for p,v in c if p<=layers[10][2]);assert .78<at<.88,at
+c,_=clock(['M73 P%d R%d'%(k*10,20-2*k) if k<11 else '' for k in range(11)]+body);assert len(c)==11 and c[3][1]==.3
+c,_=clock(['M73 L1']*20+body);assert c[-1][1]==1. and len(c)>50
 print('layers OK')

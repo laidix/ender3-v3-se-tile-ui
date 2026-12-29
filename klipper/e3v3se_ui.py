@@ -297,7 +297,7 @@ class Movie:
             size = struct.unpack(">I", f.read(4))[0]
             head = json.loads(f.read(size).decode())
             self.blob = f.read()
-        self.names = head.get("names", [])
+        self.names, self.clock = head.get("names", []), head.get("clock", [])
         self.grid = head.get("grid")
         self.zoomed = bool(self.grid)
         offset, size = head.get("owners", (0, 0))
@@ -327,6 +327,15 @@ class Movie:
             rows.append([] if a == b else [
                 colors[q] if q != p and q else None for p, q in zip(a, b)])
         return find_rects(rows, top)
+
+
+def time_part(clock, position):
+    """Part of the printing time that has passed at a file position."""
+    n = bisect.bisect_right(clock, [position, 2.])
+    if n == 0 or n == len(clock):
+        return clock[-1][1] if n else 0.
+    (at, part), (later, more) = clock[n - 1], clock[n]
+    return part + (more - part) * (position - at) / max(1, later - at)
 
 
 def sweep(items, upwards=False, band=8):
@@ -1056,6 +1065,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.thumb_jobs = set()
         self.movie = (None, None)
         self.wipe, self.drain = None, False
+        self.clocks = collections.OrderedDict()
         self.movie_job = self.movie_part = None
         self.movie_options = [str(v) for v in (
             config.getfloat("model_zoom", 0., minval=0.),) + tuple(
@@ -1162,6 +1172,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             def done(movie):
                 self.movie_job = self.movie_part = None
                 self.movie = (path, movie or False)
+                self.clocks[path] = movie.clock if movie else None
+                while len(self.clocks) > 8:
+                    self.clocks.popitem(last=False)
                 self.refresh()
 
             def started(out):
@@ -1341,7 +1354,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _job(self):
         card = self._status("virtual_sdcard")
         if card.get("file_size"):
-            self.progress = card.get("progress", 0.)
+            clock = self.clocks.get(self.pd.file_name)
+            self.progress = (time_part(clock, card.get("file_position", 0))
+                             if clock else card.get("progress", 0.))
         percent = max(0, min(100, int(self.progress * 100)))
         return percent, self._status("print_stats").get("print_duration", 0.)
 
