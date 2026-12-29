@@ -14,6 +14,7 @@ Needs the display file of this version. Nothing here is released yet.
 - While printing, a turn of the knob shows the temperature graph and live numbers
 - Print again on the last screen of a print
 - Accents in file names are left out instead of shown as question marks
+- An orange frame shows the selected row and moves without drawing any text again
 - Long lists turn a page at the edge instead of moving all rows with every step
 - The module waits for the display to finish drawing. Turning the knob fast in a list
   could fill its memory, and the screen showed garbage

@@ -1596,16 +1596,24 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if turned:
             self._fill(BLACK, [(6, ROW_Y, self.W - 7, min(
                 self.H, ROW_Y + ROW_H * visible) - 1)])
+            self.drawn.pop("frame", None)
         for slot in range(visible):
             old = self.drawn.get(("row", slot))
-            if turned or old and old[0][1] and old[0][0] != s.sel:
+            if turned or old and old[0][1] and s.edit is None:
                 for key in ("row", "text", "value"):
                     self.drawn.pop((key, slot), None)
                 if not turned:
                     y = ROW_Y + ROW_H * slot
                     self._fill(BLACK, [(6, y, self.W - 7, y + 31)])
-        # The selected row first, so that the knob feels direct
-        for slot in sorted(range(visible), key=lambda n: s.top + n != s.sel):
+        # Only the frame moves with the knob, it does not touch any text
+        frame = None if s.edit is not None else ROW_Y + ROW_H * (s.sel - s.top)
+        old = self.drawn.get("frame")
+        if old != frame:
+            for color, y in ((BLACK, old), (ORANGE, frame)):
+                if y is not None:
+                    self._fill(color, self._frame(y))
+            self.drawn["frame"] = frame
+        for slot in range(visible):
             index = s.top + slot
             y = ROW_Y + ROW_H * slot
             if index >= len(s.rows):
@@ -1637,43 +1645,48 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return row.note() if callable(row.note) else row.note
         return MORE if row.more else ""
 
+    def _frame(self, y):
+        """The parts of a frame with round corners around the row at y."""
+        a, b = 6, self.W - 7
+        return [(a + 3, y, b - 3, y), (a + 1, y + 1, b - 1, y + 1),
+                (a + 1, y + 2, b - 1, y + 2), (a, y + 3, a + 2, y + 28),
+                (b - 2, y + 3, b, y + 28), (a + 1, y + 29, b - 1, y + 29),
+                (a + 1, y + 30, b - 1, y + 30), (a + 3, y + 31, b - 3, y + 31)]
+
     def _draw_row(self, slot, y, index, row, on, editing, value):
         text = self._row_text(row)
         x = 18 if row.swatch is None else 40
         right = self.W - 18
         size = text_width(value, "text") if value else 0
         room = right - x - (size + 10 if value else 0)
-        back = WHITE if editing else ORANGE if on else BLACK
-        color = BLACK if on else WHITE
-        key = ("row", slot)
+        back, color = (WHITE, BLACK) if editing else (BLACK, WHITE)
+        key, look = ("row", slot), ((index, editing, text), row.swatch)
         old = self.drawn.get(key)
-        if old is None or old[0] != (index, on, editing, text):
-            if on:
+        if old != look:
+            swatch = old is not None and (old[1], row.swatch) != (None, None)
+            if editing:
                 self._box(6, y, self.W - 12, 32, back)
-                self.marquee = 0
-            elif old is not None and (old[0][1] or row.swatch is not None
-                                      or old[1] is not None):
-                self.lcd.draw_rectangle(1, BLACK, 6, y, self.W - 7, y + 31)
-                old = None
+            elif swatch:
+                self.lcd.draw_rectangle(1, BLACK, 18, y + 5, self.W - 18, y + 26)
             if row.swatch is not None:
-                self.lcd.draw_rectangle(1, WHITE, 18, y + 8, 33, y + 23)
-                self.lcd.draw_rectangle(1, row.swatch, 19, y + 9, 32, y + 22)
-            if on or old is None:
+                self._fill(WHITE, [(18, y + 8, 33, y + 23)])
+                self._fill(row.swatch, [(19, y + 9, 32, y + 22)])
+            if editing or swatch or old is None:
                 self.drawn.pop(("text", slot), None)
                 self.drawn.pop(("value", slot), None)
             elif not value and ("value", slot) in self.drawn:
                 a, b = self.drawn.pop(("value", slot))[4]
                 self.lcd.draw_rectangle(1, BLACK, a, y + 5, b, y + 26)
-            self.drawn[key] = ((index, on, editing, text), row.swatch)
-        if on and text_width(text, "text") > room:
+            self.drawn[key] = look
+        if on and self.marquee > 3 and text_width(text, "text") > room:
             # A long name moves while it is selected, after a short moment
             text = ui_text(text) + "   "
-            start = max(0, self.marquee - 3) * 2 % len(text)
+            start = (self.marquee - 3) * 2 % len(text)
             text = cut(text[start:] + text[:start], "text", room)
         self._label(("text", slot), x, y + 5, room, text, "text", color, back)
         if value:
             self._label(("value", slot), right - max(size, 40), y + 5, max(size, 40),
-                        value, "text", color if on else GREY, back, "right")
+                        value, "text", color if editing else GREY, back, "right")
 
     # ---- the model ----
 

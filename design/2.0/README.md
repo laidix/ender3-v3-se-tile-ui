@@ -10,6 +10,7 @@ Upright: `standard/tile-ui-2-clean-upright.png`. What the program really draws:
 
 - One orange thing per screen: what is selected, or the progress. The rest is white or grey
 - No lines, no icons in lists, no panel at the bottom. Temperatures and clock at the top
+- The selected row has an orange frame. It must not touch the text, because the display needs 50 ms to draw a long name again. Buttons and tiles are filled
 - A value turns its row white while it is changed
 - Text from our own fonts, each letter as wide as it needs (`tools/make_fonts.py`)
 - While printing, the second page shows other facts than the first, not the progress again
