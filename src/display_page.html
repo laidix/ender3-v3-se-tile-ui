@@ -41,8 +41,11 @@ computer, nothing is uploaded.</p>
 </fieldset>
 
 <h2>3. Your stock display file</h2>
-<p>Creality's display firmware 1.0.6 as a <code>.tft</code> file. It belongs to Creality
-and is not part of this project. Keep it: flashing it brings the original screen back.</p>
+<p>Download the firmware package 1.0.6 or 1.1.0 from
+<a href="https://www.creality.com/pages/download-ender-3-v3-se">Creality</a>, unpack it and
+choose <code>tjc.tft</code> from its folder <code>TJC_SET</code>. The display file is the
+same in both. It belongs to Creality and is not part of this project. Keep it: flashing it
+brings the original screen back.</p>
 <input type="file" id="file" accept=".tft">
 
 <button id="make" disabled>Make tjc.tft</button>
@@ -76,7 +79,7 @@ async function inflate(text) {
 }
 async function build(data, stock, name) {
   if (stock.length !== data.size || crc32(stock) !== data.stock) {
-    throw new Error("This is not the stock display file 1.0.6 that Tile UI is made for.");
+    throw new Error("This is not the stock display file that Tile UI is made for. Take tjc.tft from the TJC_SET folder of Creality's package 1.0.6 or 1.1.0.");
   }
   const variant = data.variants[name], patch = await inflate(variant.patch);
   const view = new DataView(patch.buffer), result = stock.slice();

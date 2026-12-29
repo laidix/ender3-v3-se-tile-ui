@@ -37,8 +37,9 @@ These pictures come from the simulator in `tests/`.
 - [jpcurti's Klipper fork](https://github.com/jpcurti/ender3-v3-se-klipper-with-display)
   in place of the normal Klipper: **Tile UI does not work without it**, see
   [step 0](#0-klipper-with-display-support)
-- Creality's stock display file, firmware 1.0.6, ending in `.tft`. It belongs to
-  Creality and is not included.
+- Creality's stock display file: `tjc.tft` from the folder `TJC_SET` of the
+  [firmware package](https://www.creality.com/pages/download-ender-3-v3-se) 1.0.6 or
+  1.1.0, it is the same in both. It belongs to Creality and is not included.
 - A FAT32 microSD card for the display
 
 ## 0. Klipper with display support
@@ -63,7 +64,7 @@ Skip this step if the original display menu already works with Klipper.
    `sudo systemctl start klipper`
 
 **Continue only when the display shows the original menu and reacts to the knob.** It
-has to run Creality's display firmware 1.0.6, which the fork is made for.
+has to run Creality's display firmware from the package 1.0.6 or 1.1.0.
 
 ## 1. Display firmware
 
