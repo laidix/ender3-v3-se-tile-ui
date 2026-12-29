@@ -117,7 +117,7 @@ import shape_slots
 SHAPES=shape_slots.sizes('sideways' if SIDEWAYS else 'upright')
 def tile(name,w,h,on):
     """One tile of the main screen: smooth corners, the icon in the middle."""
-    q=4;bg=OR if on else (36,36,36);fg=ac=BG if on else WH
+    q=4;bg=OR if on else (40,40,40);fg=ac=BG if on else WH
     m=Image.new('L',(w*q,h*q));ImageDraw.Draw(m).rounded_rectangle((0,0,w*q-1,h*q-1),7*q,fill=255)
     i=Image.new('RGB',(w,h),BG);i.paste(bg,(0,0),m.resize((w,h),Image.LANCZOS))
     z=70 if name=='print' else 34;n={'filament':'spool','control':'move'}.get(name,name)

@@ -192,7 +192,8 @@ def rgb(r, g, b):
 BLACK, WHITE = 0x0000, 0xFFFF
 ORANGE = rgb(255, 110, 16)
 GREY = rgb(150, 150, 150)
-PANEL = rgb(36, 36, 36)
+PANEL = rgb(40, 40, 40)  # multiples of 8 stay neutral with 16 bits
+GLASS = 56, 72, 88  # tones of what is not printed yet
 LINE = rgb(60, 60, 60)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
@@ -274,16 +275,15 @@ CONTROLS_TIMEOUT = 15.
 STAGES = ("view", "print", "start", "begin", "done", "pick", "skip")
 
 
-MODEL = 4  # first value of the model in a picture, see e3v3se_layers.py
+MODEL = 1  # first value of the model in a picture, see e3v3se_layers.py
 
 
 def model_palette(base):
-    """Colors for: outside, the plate, and the model in three tones each.
+    """Colors for: nothing, and the model in three tones each.
 
-    To be printed, printed and skipped.
+    To be printed (like dark glass), printed and skipped.
     """
-    return ([BLACK, rgb(42, 42, 44), rgb(24, 24, 26), rgb(18, 18, 20)]
-            + [rgb(v, v, v + 4) for v in (74, 100, 132)]
+    return ([PANEL] + [rgb(v, v, v) for v in GLASS]
             + [rgb(*[int(c * k) for c in base]) for k in (.56, .78, 1.)]
             + [rgb(*[int(c * k) for c in (150, 44, 44)]) for k in (.56, .78, 1.)])
 
@@ -413,6 +413,12 @@ def loading_cube(height):
             row.append(value)
         rows.append(row)
     return rows
+
+
+def is_near(rect):
+    """The fast command has one byte for each number."""
+    x0, y0, x1, y1 = rect
+    return x0 < 256 and x1 - x0 < 255 and y1 < 256
 
 
 def by_color(items, size=240):
@@ -645,7 +651,7 @@ class PacedLCD(TJC3224_LCD):
         frame = struct.pack(">BBH", 0xAA, 0x09, color)
         for count in range(12):
             if (not self.art or self.art[0][0] != color
-                    or max(self.art[0][1]) > 255):
+                    or not is_near(self.art[0][1])):
                 break
             x0, y0, x1, y1 = self.art[0][1]
             longer = frame + bytes((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
@@ -704,7 +710,7 @@ class PacedLCD(TJC3224_LCD):
             if self.queue:
                 frame = self.queue.popleft()
             elif self.art and self.fast and not self.plain and (
-                    max(self.art[0][1]) < 256):
+                    is_near(self.art[0][1])):
                 frame = self._fast_frame()
                 floor = self.pace
             elif self.art:
@@ -807,6 +813,7 @@ class Screen:
         self.kind, self.title, self.icon = kind, title, icon
         self.rows, self.lines = list(rows), list(lines)
         self.sel = self.top = 0
+        self.pos = self.bar = 0  # of the list and the selection, while they move
         self.edit = None
         self.path = None
         self.created = 0.
@@ -1133,7 +1140,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
-        config.getboolean("animations", True)  # an option of version 1.0
+        self.animations = config.getboolean("animations", True)
         self.screen = Screen("home", "main", "home")
         self.last_input = 0.
         self.drawn = {}
@@ -1342,7 +1349,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _clear_block(self):
         """Forget and clear everything below the model."""
         self.drawn = {key: value for key, value in self.drawn.items()
-                      if key == "stage"}
+                      if key in ("stage", "card")}
         self.lcd.draw_rectangle(1, BLACK, 0, self.STAGE_H, self.W - 1, self.H - 1)
 
     def _image(self, name, x, y):
@@ -1366,10 +1373,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         return False
 
     def _print_text(self, x, y, text, font, color=WHITE, back=BLACK):
-        """The display takes 40 letters at once."""
+        """The display takes 40 letters at once. `back` None keeps what is there."""
         text = ui_text(text)
         while text:
-            self.lcd.draw_string(True, FONTS[font][0], color, back, x, y, text[:40])
+            self.lcd.draw_string(back is not None, FONTS[font][0], color, back or 0,
+                                 x, y, text[:40])
             x += raw_width(text[:40], font)
             text = text[40:]
 
@@ -1403,11 +1411,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 parts += [(x0, y0, 199, y1), (200, y0, x1, y1)]
             else:
                 parts.append((x0, y0, x1, y1))
-        if self.lcd.fast and max(map(max, parts)) < 256:
-            self.lcd.fast_fill(color, parts)
-            return
-        for part in parts:
-            self.lcd.draw_rectangle(1, color, *part)
+        if self.lcd.fast:
+            self.lcd.fast_fill(color, [part for part in parts if is_near(part)])
+            parts = [part for part in parts if not is_near(part)]
+        for n, part in enumerate(parts):
+            if n:  # the color is still set
+                self.lcd.raw(self.lcd.cmd_fill_rectangle, *part)
+            else:
+                self.lcd.draw_rectangle(1, color, *part)
 
     def _box(self, x, y, w, h, color):
         """A rectangle with round corners."""
@@ -1554,6 +1565,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             s.top = s.sel
         elif s.sel >= s.top + visible:
             s.top = s.sel - visible + 1
+        if self.animations and self._glide(s):
+            self.lcd.waiting = True  # the next step follows at once
+            return
         for slot in range(visible):
             index = s.top + slot
             y = ROW_Y + ROW_H * slot
@@ -1564,14 +1578,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             row = s.rows[index]
             on = index == s.sel
             editing = on and s.edit is not None
-            value = ""
-            if row.value is not None:
-                value = row.value.fmt % (s.edit if editing else row.value.get())
-            elif row.note:
-                value = row.note() if callable(row.note) else row.note
-            elif row.more:
-                value = MORE
-            self._draw_row(slot, y, index, row, on, editing, value)
+            self._draw_row(slot, y, index, row, on, editing,
+                           self._row_value(s, index, editing))
         if len(s.rows) > visible:
             def scrollbar():
                 size = ROW_H * visible - 1
@@ -1583,6 +1591,140 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     if y0 <= y1:
                         self.lcd.draw_rectangle(1, color, x, y0, x + 1, y1)
             self._put("scroll", s.top, scrollbar)
+
+    def _row_value(self, s, index, editing=False):
+        row = s.rows[index]
+        if row.value is not None:
+            return row.value.fmt % (s.edit if editing else row.value.get())
+        if row.note:
+            return row.note() if callable(row.note) else row.note
+        return MORE if row.more else ""
+
+    def _glide(self, s):
+        """One step of a moving list or selection; False when both are in place."""
+        goal, bar = s.top * ROW_H, s.sel * ROW_H
+        if "list" not in self.drawn:
+            self.drawn["list"], s.pos, s.bar = 1, goal, bar
+            return False
+        if s.edit is not None:
+            if (s.pos, s.bar) != (goal, bar):
+                s.pos, s.bar = goal, bar
+                self._paint_list(s)
+            return False
+        if s.pos != goal:
+            # Half of the way with each step, the selection moves with its row
+            s.bar = bar
+            left = max(-2 * ROW_H, min(2 * ROW_H, goal - s.pos)) / 2.
+            s.pos = goal if abs(left) < 5 else int(goal - left)
+            self._paint_list(s)
+            return s.pos != goal
+        if s.bar != bar:
+            left = (bar - s.bar) / 2.
+            if abs(left) >= 5:
+                self._slide(s, int(bar - left))
+                return True
+            self._slide(s, bar)
+        return False
+
+    def _slide(self, s, bar):
+        """Move the orange bar over the rows, the text stays in place."""
+        old, s.bar = s.bar, bar
+        shift = ROW_Y - s.pos
+        low, high = min(old, bar), max(old, bar) + 31
+        self._fill(BLACK, [(6, low + shift, self.W - 7, high + shift)])
+        self._box(6, bar + shift, self.W - 12, 32, ORANGE)
+        for index in range(max(0, low // ROW_H), min(
+                len(s.rows), high // ROW_H + 1)):
+            slot = index - s.top
+            if not 0 <= slot < self.ROWS:
+                continue
+            y = index * ROW_H
+            covered = abs(y - bar) < ROW_H // 2
+            self._row_words(s, index, y + shift, covered, None)
+            # What is drawn there now is no finished row
+            for key in ("row", "text", "value"):
+                self.drawn.pop((key, slot), None)
+            if bar == s.sel * ROW_H:
+                self._note_row(s, slot, index)
+
+    def _row_words(self, s, index, y, on, back):
+        """Name and value of a row; returns what they leave free between them."""
+        row, value = s.rows[index], self._row_value(s, index)
+        x, right = 18 if row.swatch is None else 40, self.W - 18
+        size = text_width(value, "text") if value else 0
+        text = fit(self._row_text(row), "text",
+                   right - x - (size + 10 if value else 0))
+        if row.swatch is not None:
+            self._fill(WHITE, [(18, y + 8, 33, y + 23)])
+            self._fill(row.swatch, [(19, y + 9, 32, y + 22)])
+        self._print_text(x, y + 5, text, "text", BLACK if on else WHITE, back)
+        if value:
+            self._print_text(right - size, y + 5, value, "text",
+                             BLACK if on else GREY, back)
+        return x + text_width(text, "text"), right - size
+
+    def _note_row(self, s, slot, index):
+        """Remember a row as if _draw_row had painted it."""
+        row, on, value = s.rows[index], index == s.sel, self._row_value(s, index)
+        x, right = 18 if row.swatch is None else 40, self.W - 18
+        size = text_width(value, "text") if value else 0
+        name = self._row_text(row)
+        text = fit(name, "text", right - x - (size + 10 if value else 0))
+        back = ORANGE if on else BLACK
+        self.drawn[("row", slot)] = ((index, on, False, name),)
+        self.drawn[("text", slot)] = (text, "text", BLACK if on else WHITE, back, (
+            x, x + text_width(text, "text") - 1))
+        if value:
+            self.drawn[("value", slot)] = (
+                fit(value, "text", max(size, 40)), "text", BLACK if on else GREY,
+                back, (right - size, right - 1))
+        if on:
+            self.marquee = 0
+
+    def _paint_list(self, s):
+        """All rows at any height, without a moment without text."""
+        end = self.H - 1
+        shift = ROW_Y - s.pos
+        first = max(0, (s.pos - ROW_H + 1) // ROW_H)
+        last = min(len(s.rows), (end - shift) // ROW_H + 1)
+        still = s.pos == s.top * ROW_H
+        if still:
+            last = min(last, s.top + self.ROWS)
+        top = s.sel * ROW_H + shift
+        if still:
+            self._fill(BLACK, [(6, top, self.W - 7, top + 5),
+                               (6, top + 26, self.W - 7, top + 31)])
+            self._box(6, top, self.W - 12, 32, ORANGE)
+        elif top <= end and top + 31 >= ROW_Y:
+            self._fill(ORANGE, [(6, max(ROW_Y, top), self.W - 7, min(end, top + 31))])
+        # The texts go first, over the old ones, and then what is left around them
+        black, edge = [], ROW_Y
+        for index in range(first, last):
+            y, on = index * ROW_H + shift, index == s.sel
+            if on:
+                if y > edge:
+                    black.append((18, edge, self.W - 19, y - 1))
+                edge = max(edge, y + 32)
+            if y + 5 < ROW_Y or y + 26 > end:
+                continue  # no room for the text yet
+            a, b = self._row_words(s, index, y, on, ORANGE if on else BLACK)
+            if not on:
+                if y + 4 >= edge:
+                    black.append((18, edge, self.W - 19, y + 4))
+                black.append((a, y + 5, b - 1, y + 26))
+                edge = y + 27
+        if edge <= end:
+            black.append((18, edge, self.W - 19, end))
+        # Beside the text there is only something where the orange bar was
+        for a, b in ((ROW_Y, top - 1), (top + 32, end)):
+            if a <= b:
+                black += [(6, a, 17, b), (self.W - 18, a, self.W - 7, b)]
+        self._fill(BLACK, [rect for rect in black if rect[0] <= rect[2]])
+        for slot in range(self.ROWS):
+            for key in ("row", "text", "value"):
+                self.drawn.pop((key, slot), None)
+            if still and s.top + slot < len(s.rows):
+                self._note_row(s, slot, s.top + slot)
 
     def _draw_row(self, slot, y, index, row, on, editing, value):
         text = self._row_text(row)
@@ -1619,7 +1761,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # ---- the model ----
 
     def _draw_stage(self, path, live, scrub=None):
-        """The solid model on its plate, in color up to the current layer."""
+        """The solid model on a card, in color up to the current layer."""
+        if "card" not in self.drawn:
+            self._card()
         movie = self._movie(path)
         if movie:
             layer = -1
@@ -1656,14 +1800,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _clear_stage(self):
         self.lcd.art.clear()
-        if self.drawn.pop("stage", None) or self.canvas:
-            self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.STAGE_H - 1)
+        if self.drawn.pop("stage", None) or self.canvas or "card" not in self.drawn:
+            self._card()
         self.drawn = {key: value for key, value in self.drawn.items()
                       if key not in ("hint", "cube", "percent")}
 
+    def _card(self):
+        self._box(6, 6, self.W - 12, self.STAGE_H - 10, PANEL)
+        self.drawn["card"] = 1
+
     def _stage_hint(self, text):
         self._label("hint", 20, self.STAGE_H - 34, self.W - 40, text, "small", GREY,
-                    align="center")
+                    PANEL, "center")
         self.drawn["stage"] = 1
 
     def _paint_model(self, movie, key, image):
@@ -1806,14 +1954,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """The large number on the left; returns where it ends."""
         y = self.STAGE_H + self.NUMBER_Y
         text = str(number)
-        width = text_width(text, "huge")
+        font = "huge" if len(text) < 4 else "large"
+        width = text_width(text, font)
         old = self.drawn.get("number")
-        if old and text_width(old[0], "huge") != width:
+        if old and (old[1], text_width(old[0], old[1])) != (font, width):
             # The unit moves, too
-            del self.drawn["number"], self.drawn["unit"]
-            self.lcd.draw_rectangle(1, BLACK, 10, y, 123, y + FONTS["huge"][1] - 1)
-        self._label("number", 10, y, 100, text, "huge")
-        self._label("unit", 13 + width, y + 1, 124 - 13 - width, unit, "title", GREY)
+            spans = [self.drawn.pop(key)[4] for key in ("number", "unit")]
+            self._fill(BLACK, [(a, y, b, y + FONTS["huge"][1] - 1)
+                               for a, b in spans if a <= b])
+        self._label("number", 10, y, width, text, font)
+        self._label("unit", 13 + width, y + 1, text_width(unit, "title"), unit,
+                    "title", GREY)
 
     def _side(self, title, lines, color=WHITE):
         """Lines at the right edge, the first one larger."""
@@ -2007,7 +2158,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         total = len(self.movie[1].layers)
         self._big_number(s.scrub + 1, "")
         planned = s.scrub in self._pauses(s.path)
-        self._side("of %d%s" % (total, " layers" if total < 1000 else ""), [(
+        self._side("of %d%s" % (total, " layers" if total < 100 or self.W > 240 else ""), [(
             "Pause planned" if planned else hint, ORANGE if planned else GREY)])
 
     def _draw_pick(self, s):

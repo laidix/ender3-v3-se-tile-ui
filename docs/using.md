@@ -41,11 +41,10 @@ blocked during a print.
 | Color | Meaning |
 |---|---|
 | Accent or spool color | Printed |
-| Grey | Still to be printed |
+| Dark glass | Still to be printed |
 | Red | Skipped part |
 
-The skirt, the brim and the purge line are not shown. The plate below the model is only
-a bit larger than the model, it is not the bed to scale.
+The skirt, the brim and the purge line are not shown.
 
 ## Commands
 

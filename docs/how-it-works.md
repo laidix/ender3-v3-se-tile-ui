@@ -48,10 +48,10 @@ The slicer's `;TYPE:` comments decide the shading: outer walls by their
 direction, top surfaces brightest, infill darker.
 
 While printing, Klipper reports the position in the file. That gives the layer. All
-points up to this layer are drawn in color, the others in grey, and only those
+points up to this layer are drawn in color, the others in dark grey, and only those
 that changed are sent, as rectangles.
 
-The model is as large as the screen allows. The plate below it is drawn to fit.
+The model is as large as the screen allows and always in the middle.
 
 ## Speed
 

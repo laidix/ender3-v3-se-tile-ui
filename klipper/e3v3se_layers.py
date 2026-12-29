@@ -7,13 +7,13 @@ import array, json, math, os, re, struct, sys, zlib
 WIDTH, HEIGHT = 240, 230
 MAX_SEGMENTS = 4000000
 OUTER, TOP, SOLID, INNER, FILL, SUPPORT, SKIP = range(7)
-# Values of the picture: around the plate, its top and two sides, then the
-# model in three tones: right, left and upper surfaces
-OUTSIDE, PLATE, PLATE_LEFT, PLATE_RIGHT, MODEL = range(5)
+# Values of the picture: 0 is empty, then the model in three tones: right, left
+# and upper surfaces
+MODEL = 1
 TONES = {TOP: 2, SOLID: 2, INNER: 1, FILL: 1, SUPPORT: 0}
 TILT, RISE = .5, 1.225
 MAX_SCALE = 5.
-PLATE_HEIGHT = 5
+MARGIN = 14
 
 
 def classify(name):
@@ -182,25 +182,6 @@ def merge(layers):
     return result
 
 
-def draw_plate(corner):
-    """A plain plate as wide and deep as the four corners say."""
-    left, back, right, front = corner
-    picture = bytearray(WIDTH * HEIGHT)
-
-    def height(x, a, b):
-        """Where the edge from a to b is in this column."""
-        return a[1] + (b[1] - a[1]) * (x - a[0]) / max(.01, b[0] - a[0])
-    for x in range(max(0, int(left[0])), min(WIDTH, int(right[0]) + 1)):
-        at = min(right[0], max(left[0], x + .5))
-        top = height(at, left, back) if at < back[0] else height(at, back, right)
-        near = at < front[0]
-        bottom = height(at, left, front) if near else height(at, front, right)
-        for y in range(max(0, int(top)), min(HEIGHT, int(bottom) + PLATE_HEIGHT)):
-            picture[y * WIDTH + x] = PLATE if y < bottom else (
-                PLATE_LEFT if near else PLATE_RIGHT)
-    return picture
-
-
 def calm(tones, seen):
     """Give each point the most common tone around it, 5 x 5 points."""
     result = bytearray(tones)
@@ -248,33 +229,25 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
     layers = merge(layers)
     if not layers:
         raise ValueError("no layers found")
-    xs, ys = seg[0::2], seg[1::2]
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    del xs, ys
-    # The plate is not to scale: a bit wider than the model
-    edge = max(3., .1 * max(x1 - x0, y1 - y0))
-    x0, x1, y0, y1 = x0 - edge, x1 + edge, y0 - edge, y1 + edge
-    wide = x1 - x0 + y1 - y0
-    # From the front corner of the plate to its back corner or the highest point
-    high = (x0 - y1) * TILT
+    # The points of the finished picture: across and down
+    left = right = seg[0] + seg[1]
+    top = bottom = (seg[0] - seg[1]) * TILT
     for n, (z, first, position) in enumerate(layers):
         end = layers[n + 1][1] if n + 1 < len(layers) else len(kinds)
         if end > first:
             points = seg[first * 4:end * 4]
-            high = min(high, TILT * min(map(
-                float.__sub__, points[0::2], points[1::2])) - z * RISE)
-    tall = (x1 - y0) * TILT - high
-    kx = min((WIDTH - 20) / wide, (HEIGHT - 14 - PLATE_HEIGHT) / tall, MAX_SCALE)
+            across = list(map(float.__add__, points[0::2], points[1::2]))
+            down = list(map(float.__sub__, points[0::2], points[1::2]))
+            left, right = min(left, min(across)), max(right, max(across))
+            top = min(top, min(down) * TILT - z * RISE)
+            bottom = max(bottom, max(down) * TILT - z * RISE)
+    kx = min((WIDTH - 2 * MARGIN) / max(1., right - left),
+             (HEIGHT - 2 * MARGIN) / max(1., bottom - top), MAX_SCALE)
     if zoom:
         kx = min(kx, zoom * 404. / (2 * (bed_x + bed_y)))
     ky, kz = kx * TILT, kx * RISE
-    ox = WIDTH / 2. - (x0 + x1 + y0 + y1) / 2 * kx
-    low = (HEIGHT + tall * kx - PLATE_HEIGHT) / 2.
-    oy = low - (x1 - y0) * ky
-
-    def place(x, y):
-        return ox + (x + y) * kx, oy + (x - y) * ky
-    plate = draw_plate((place(x0, y0), place(x0, y1), place(x1, y1), place(x1, y0)))
+    ox = WIDTH / 2. - (left + right) / 2 * kx
+    oy = HEIGHT / 2. - (top + bottom) / 2 * kx
     pen = max(1, int(.45 * 1.41 * kx + .5))
     pen_y = max(1, (pen + 1) // 2)
     solid_pen = max(pen, int(.5 * 1.42 * kx) + 1)  # leaves no gaps
@@ -324,7 +297,7 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
                             births[c] = n
                             owner_map[c] = owner
     tones = calm(tones, seen)
-    picture = bytes(MODEL + tones[c] if seen[c] else plate[c] for c in range(size))
+    picture = bytes(MODEL + tones[c] if seen[c] else 0 for c in range(size))
     if sys.byteorder == "big":
         births.byteswap()
     parts = [zlib.compress(bytes(data), 6) for data in (

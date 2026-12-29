@@ -6,7 +6,7 @@ Needs the display file of this version. Nothing here is released yet.
 
 - Every screen is new: large text, no lines, one orange thing at a time
 - Our own fonts, in which each letter has its own width
-- The model is solid and stands on a solid plate. It fills with color layer by layer, so
+- The model is solid, in the middle of a grey card. It fills with color layer by layer, so
   there is no progress bar any more. A new layer appears about five times faster
 - New main screen: tiles of different sizes, the name of the selected one in large letters
 - Menus sorted by what you want to do: Control has everything that moves or heats the
@@ -14,7 +14,8 @@ Needs the display file of this version. Nothing here is released yet.
 - While printing, a turn of the knob shows the temperature graph and live numbers
 - Print again on the last screen of a print
 - Accents in file names are left out instead of shown as question marks
-- `animations` has no effect for now, they come back at the end
+- Lists glide when they scroll and the selection slides to the next row.
+  `animations: False` turns this off
 - Purge in the Filament menu
 
 ## 1.0.1

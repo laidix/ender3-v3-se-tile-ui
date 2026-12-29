@@ -23,10 +23,9 @@ for size in(10,20,24,30,40,60):
                 im=parts[0];born=array.array('H');born.frombytes(parts[1]);born.byteswap() if sys.byteorder=='big' else None
                 what=(size,cx,sign,W);assert (head['width'],head['height'])==(W,H) and len(im)==len(born)==W*H,what
                 body=[(i%W,i//W) for i,v in enumerate(im) if v>=L.MODEL];xs=[c[0] for c in body];ys=[c[1] for c in body];a0,a1,b0,b1=min(xs),max(xs),min(ys),max(ys)
-                plate=[(i%W,i//W) for i,v in enumerate(im) if v];px=[c[0] for c in plate];py=[c[1] for c in plate]
-                assert min(px)>=1 and max(px)<=W-2 and min(py)>=1 and max(py)<=H-2,(what,'cut off')
-                assert abs((min(px)+max(px)+1)/2-W/2)<=4 and abs((min(py)+max(py)+1)/2-H/2)<=6,(what,'not in the middle',min(py),max(py))
-                assert max(max(px)-min(px)+8-W,max(py)-min(py)+8-H)>=-16 or head['scale']>=L.MAX_SCALE,(what,'too small')
+                assert a0>=8 and a1<=W-9 and b0>=8 and b1<=H-9,(what,'cut off',a0,a1,b0,b1)
+                assert abs((a0+a1+1)/2-W/2)<=4 and abs((b0+b1+1)/2-H/2)<=6,(what,'not in the middle',b0,b1)
+                assert max(a1-a0+28-W,b1-b0+28-H)>=-12 or head['scale']>=L.MAX_SCALE,(what,'too small')
                 # no gap: each row of the model is one run, the top face has one tone
                 rows={}
                 for x,y in body:rows.setdefault(y,[]).append(x)

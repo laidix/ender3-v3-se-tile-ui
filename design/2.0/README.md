@@ -15,6 +15,7 @@ Upright: `standard/tile-ui-2-clean-upright.png`. What the program really draws:
 - While printing, the second page shows other facts than the first, not the progress again
 
 - The model is solid and fills with color from below: it is the progress bar
+- It has a grey card with round corners behind it, like the tiles. What is not printed yet looks like dark glass
 
 All screens are built this way now. The main screen became the tiles that
 `src/tiles.json` describes. The pictures below are ideas from before that.
@@ -50,7 +51,7 @@ Upright: `files-upright.png`.
 ## Still to do
 
 - Test on the printer
-- Animations, last
+- More animations, last
 
 ## Ideas
 

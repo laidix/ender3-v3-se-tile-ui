@@ -48,8 +48,9 @@ class Panel:
         elif o==0x98:
             x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode()
             font=FONTS[f[7]];a,b=c565(fg),c565(bg);G=[font.glyphs[ord(ch)-32] for ch in t];assert x+sum(g[1] for g in G)<=W and y+font.height<=H,(x,y,t)
+            see=f[6]&0x40
             for g in G:
-                for k,v in enumerate(tjc_fonts.unpack(g[3])[:g[1]*font.height]):s.i.putpixel((x+k%g[1],y+k//g[1]),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b)))
+                for k,v in enumerate(tjc_fonts.unpack(g[3])[:g[1]*font.height]):s.i.putpixel((x+k%g[1],y+k//g[1]),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b if see else s.i.getpixel((x+k%g[1],y+k//g[1])))))
                 x+=g[1]
         elif o in(0x5F,):pass
         else: raise Exception(hex(o))
@@ -190,7 +191,7 @@ D='down';CL='click'
 def top():return ui.screen.title
 tb={}
 ui.handle_ready();RE.run(4);snap('Home')
-key(CL);snap('Files');assert top()=='files'
+key(CL);snap('Files');same('files');assert top()=='files'
 key(*[D]*10);snap('Files scrolled');key(*['up']*12);key(D,CL);snap('Subfolder');key(CL);assert ui.subdir==''
 names=[r.text for r in ui.screen.rows];key(*[D]*names.index('bracket_v2_PLA_2h22m'));key(CL);snap('Start print')
 key(D,D,CL);key(CL);assert top()=='main'
@@ -323,6 +324,26 @@ def start(name=''):
     MESH[0]='new';ex.s['target']=190.;step(5,'Leveled');assert 'nozzle' not in ui.start.done
     ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None;same();ps.s['state']='cancelled';RE.run(2);return seen
+# lists that move, and a knob that is faster than they are
+ps.s['state']='standby';RE.run(2);ui._menu_files();RE.run(1);same('files');n=len(ui.screen.rows);v=ui.ROWS;assert n>v
+key(*[D]*(v-1));same('bar');ui.key_event(D,RE.t);steps=[]
+for k in range(60):
+    RE.run(.01)
+    if ui.screen.pos not in steps:steps.append(ui.screen.pos);snap('List moves %d'%ui.screen.pos)
+assert steps==sorted(steps) and len(steps)>=3 and steps[-1]==U.ROW_H,steps;same('list')
+for k in range(3):ui.key_event(D if ui.screen.sel<n-1 else 'up',RE.t);RE.run(.03)
+t0=RE.t
+while ui.lcd.running:RE.run(.005)
+print('list still after %.2fs'%(RE.t-t0));same('fast');key(*['up']*3,w=.02);RE.run(.6);same('up');key(*['up']*n,w=.01);RE.run(1);assert ui.screen.top==0;same('top')
+ui.key_event(D,RE.t);RE.run(.02);snap('Bar moves');t0=RE.t
+while ui.lcd.running:RE.run(.005)
+print('bar moved after %.2fs'%(RE.t-t0+.02));same('bar down')
+ui.Goto_MainMenu();RE.run(1);ui._menu_heat();RE.run(1);key(D,w=.01);key(CL,w=.01);RE.run(.6);assert ui.screen.edit is not None;same('edit while moving');key(CL);ui.Goto_MainMenu();RE.run(1)
+# 100 and more need more room
+sd.s['file_size']=0;job('thumb2',1.);RE.run(2);assert ui.drawn['number'][0]=='100' and ui.drawn['unit'][0]=='%',ui.drawn;snap('100%');same('100');ps.s['state']='cancelled';RE.run(2)
+ui._menu_start('thumb2.gcode');RE.run(8);key(D,CL);ui.screen.scrub=97;ui.refresh();RE.run(1)
+for k in range(4):key(D);assert ui.drawn['number'][0]==str(99+k),ui.drawn;same('layer %d'%(99+k));assert ui.drawn['number'][4][1]<ui.drawn['side'][4][0]
+snap('Layer above 100');key('up','up','up','up');same('back below 100');key(CL);go('back');ui.Goto_MainMenu();RE.run(1)
 start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again')
 ex.s.update(target=0.);bed.s.update(target=0.)
 # a low bar across the top must keep its color, also between other commands
