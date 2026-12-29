@@ -21,6 +21,15 @@ The same screens upright: `menus-upright.png`, `more-upright.png`.
 - A value turns orange in its row while it is changed. Z offset has its own screen.
 - Pop-ups: orange title, thin line, text, round buttons. The safe answer is selected first.
 
+## File list (idea)
+
+![File list](files-sideways.png)
+
+- Only folders have an icon, and there is no line with temperatures, so more names fit.
+- The selected file shows its print time and a long name scrolls. Both start only when the knob rests.
+
+Upright: `files-upright.png`.
+
 ## Still open
 
 - Selected row in the menus: orange like the main screen, or white as drawn here.
@@ -29,5 +38,5 @@ The same screens upright: `menus-upright.png`, `more-upright.png`.
 
 2.0 needs a new display file, so it has to be flashed once.
 
-The pictures come from `menus.py`, `more.py` and `main_screen.py` (`INTER` is the folder with the Inter font).
+The pictures come from `menus.py`, `more.py`, `files.py` and `main_screen.py` (`INTER` is the folder with the Inter font).
 The structure is inspired by Prusa's menus; icons and pictures are our own.
