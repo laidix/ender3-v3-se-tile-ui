@@ -45,6 +45,8 @@ Needs the display file of this version. Nothing here is released yet.
 - German, Dutch and Italian: *Settings*, *Screen*, *Language*, or `ui_language` in
   `printer.cfg`. Each language is a file in `klipper/languages`
 - The fonts have ä ö ü ß à è é ì ò ù, also for file names. This needs the display file of 2.0
+- Emergency stop: hold the knob, or click *Stop*, while the printer is getting ready. It
+  stops at once instead of after the start macro, and restarts Klipper by itself
 - "Getting ready" shows the leveling also when there was no old bed mesh, for example right
   after a restart of Klipper. It said "Heating"
 - A file uploaded again under the same name is read again. Before, the screen kept the old

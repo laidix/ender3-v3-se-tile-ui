@@ -247,6 +247,11 @@
   "Print failed.": "Stampa fallita.",
   "at %d%%": "al %d%%",
   "now": "ora",
-  "to %d°": "a %d°"
+  "to %d°": "a %d°",
+  "Stopped": "Fermato",
+  "Klipper restarts.": "Klipper si riavvia.",
+  "Look at the nozzle before you start again.": "Controlla l'ugello prima di ricominciare.",
+  "Emergency stop": "Stop di emergenza",
+  "The heaters are off.": "Il riscaldamento è spento."
  }
 }

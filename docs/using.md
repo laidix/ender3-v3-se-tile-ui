@@ -25,7 +25,8 @@ goal lately. If it stays above 2 degrees, it is orange, and tuning the heater ca
 *Control*, *Calibration*.
 
 **Click** for the buttons: Tune, Pause and Stop. After 15 seconds without input
-they disappear again. A planned pause is announced next to the percentage.
+they disappear again. While the printer is still getting ready, Stop works differently:
+see [Emergency stop](#emergency-stop). A planned pause is announced next to the percentage.
 
 If nobody touches the knob for the time set in *Dim after*, the time left is shown in
 large digits. Any turn or click brings the model back.
@@ -41,6 +42,27 @@ print is paused.
 
 *Pressure adv.* in Tune applies until the next restart of Klipper, put the value into
 `printer.cfg` to keep it.
+
+## Emergency stop
+
+While the screen says that the printer is getting ready, your start macro is running.
+Klipper would only cancel the print once the macro has finished, too late if the nozzle
+digs into the bed. So in this time there are two ways to stop **at once**, without a
+question:
+
+- **Hold the knob** for a second, on any screen
+- **Click**, then *Stop*
+
+It does the same as the emergency stop of Mainsail: motors and heaters are switched off
+immediately. The knob does not work after that, because the mainboard ignores everything
+until it is restarted. So Klipper restarts by itself after a second, and the screen comes
+back with a message. The printer has to be homed again, and changes that were not saved,
+like the Z offset, are lost.
+
+Once the first plastic is extruded, *Stop* asks first and runs `CANCEL_PRINT` as usual, and
+holding the knob does nothing.
+
+This does not replace the power switch. If Klipper itself hangs, switch the printer off.
 
 ## Filament
 

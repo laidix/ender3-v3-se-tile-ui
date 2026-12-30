@@ -27,7 +27,8 @@ TITLES = {
     "main": "Ender-3 V3 SE", "printing": "Printing", "paused": "Paused",
     "preheat": "Preheat", "move": "Move axis", "macros": "Macros",
     "settings": "Settings", "info": "Info", "files": "Print", "tune": "Tune",
-    "stop": "Stop the print?", "message": "Message", "wait": "Please wait",
+    "stop": "Stop the print?", "message": "Message", "halted": "Emergency stop",
+    "wait": "Please wait",
     "filament": "Filament", "skip": "Skip a part", "graph": "Temperatures",
     "gone": "Skip this part?", "change": "Change filament",
     "calib": "Calibration", "screen": "Screen", "which": "Material", "material": "Wrong filament?",
@@ -216,6 +217,7 @@ INTRO_STEP = .11  # between two tiles when the main screen appears after a start
 PREVIEW_WAIT = .3  # the knob has to rest that long before a preview is drawn
 LOADING_WAIT = .8
 SETTLE_TIME = 1.5
+STOP_LIMIT = .08  # the emergency stop waits no longer for the display
 PAGES = 3  # the model, the temperatures, more numbers
 VERSION = "2.0"  # also on the start-up picture of the display file
 CONTROLS_TIMEOUT = 15.
@@ -632,6 +634,7 @@ class PacedLCD(TJC3224_LCD):
         self.dirty = False
         self.art = collections.deque()
         self.waiting = False
+        self.closed = False  # after an emergency stop nothing gets through
         self.busy = 0.  # when the display has drawn everything, estimated
         self.palette = None
         self.pace = 0.003
@@ -697,7 +700,7 @@ class PacedLCD(TJC3224_LCD):
         self.kick()
 
     def kick(self):
-        if not self.running:
+        if not self.running and not self.closed:
             self.running = True
             self.reactor.update_timer(self.timer, self.reactor.NOW)
 
@@ -1143,6 +1146,9 @@ class PrintStart:
 
 
 LESSONS = "~/.cache/e3v3se_ui.json"
+# Set by the emergency stop. A restart from the screen keeps loaded modules, so
+# the next start knows why it happened
+STOPPED = False
 
 
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
@@ -1232,6 +1238,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.spool_busy = False
         self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
         self.start = None
+        self.stopping = False
         self.homed_at = []
         self.home_command = self.level_command = None
         self.printer.register_event_handler("homing:homing_move_end",
@@ -3751,7 +3758,44 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             info["layer"] = match.group(1) + " mm"
         return info
 
+    def _getting_ready(self):
+        return self.start is not None and self.pd.status == "printing"
+
+    def _emergency_stop(self):
+        """Stop at once, for the time when the start macro runs.
+
+        CANCEL_PRINT would wait until the macro has finished. The mainboard takes
+        no commands for the display or from the knob afterwards, so the message
+        is drawn first and Klipper is restarted without asking.
+        """
+        if self.stopping:
+            return
+        self.stopping = True
+        latest = self._now() + STOP_LIMIT
+
+        def restart(eventtime):
+            self.gcode.request_restart("firmware_restart")
+
+        def stop(eventtime):
+            global STOPPED
+            if self.lcd.running and eventtime < latest:
+                self.reactor.register_callback(stop, eventtime + .005)
+                return
+            STOPPED = self.lcd.closed = True
+            self.lcd.clear()
+            try:
+                self.printer.invoke_shutdown("Emergency stop on the display")
+            finally:
+                self.reactor.register_callback(restart, self._now() + 1.)
+        self.reactor.register_callback(stop, self._now() + .005)
+        self.show(Screen("menu", "wait", "stop", lines=[
+            tr("Stopped"), tr("Klipper restarts.")]))
+
     def _menu_stop(self):
+        if self._getting_ready():
+            self._emergency_stop()
+            return
+
         def stop():
             self._run("CANCEL_PRINT")
             self.show(Screen("menu", "wait", "stop", lines=[tr("Stopping"), tr("The printer finishes its last moves.")]))
@@ -3760,7 +3804,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("stop", "stop", action=stop)],
             [tr("This cannot be undone.")]))
 
-    def show_popup(self, message=""):
+    def show_popup(self, message="", title="message"):
         if not message:
             return
         previous = self.screen
@@ -3773,7 +3817,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             else:
                 previous.edit = None
                 self.show(previous)
-        screen = Screen("menu", "message", "info", [Row("ok", "ok", action=close)],
+        screen = Screen("menu", title, "info", [Row("ok", "ok", action=close)],
                         str(message).split("\n"))
         screen.previous = previous
         self._wake()
@@ -4037,6 +4081,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # ---- input ----
 
     def key_event(self, key, eventtime):
+        if self.stopping:
+            return
+        if key == "long_click" and self._getting_ready():
+            self._emergency_stop()
+            return
         self.marquee = 0
         asleep = self.is_dimmed or self.screen.kind == "timeleft"
         self._wake()
@@ -4171,6 +4220,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         return eventtime + self._update_interval
 
     def _tick(self):
+        global STOPPED
+        if self.stopping:
+            return
         self.pd.update_variable()
         status, last = self.pd.status, self.last_status
         if not self.started:
@@ -4181,6 +4233,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._wake()
             self.last_status = status
             self.Goto_MainMenu()
+            if STOPPED:
+                STOPPED = False
+                self.show_popup("\n".join((
+                    tr("The heaters are off."),
+                    tr("Look at the nozzle before you start again."))), "halted")
         elif status != last:
             self.last_status = status
             self._wake()

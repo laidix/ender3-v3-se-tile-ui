@@ -247,6 +247,11 @@
   "Print failed.": "Print mislukt.",
   "at %d%%": "op %d%%",
   "now": "nu",
-  "to %d°": "tot %d°"
+  "to %d°": "tot %d°",
+  "Stopped": "Gestopt",
+  "Klipper restarts.": "Klipper start opnieuw op.",
+  "Look at the nozzle before you start again.": "Kijk naar de nozzle voor je opnieuw begint.",
+  "Emergency stop": "Noodstop",
+  "The heaters are off.": "De verwarming is uit."
  }
 }

@@ -134,7 +134,9 @@ sd.get_file_list=lambda x:sorted((os.path.relpath(os.path.join(r,f),'/tmp/e3v3se
 th=Stat(position=[0,0,0,0],homed_axes='',axis_minimum=[-1,-8,-3,0],axis_maximum=[230,230,250,0])
 mp=O(status={'is_active':False,'z_position':None})
 HOME=[]
+DOWN=[]
 class G:
+    def request_restart(s,how):DOWN.append((how,RE.t))
     ready_gcode_handlers={'M117':1}
     def register_command(s,c,f,**k):
         if f is None:return HOME.append
@@ -187,6 +189,7 @@ class Pr:
     def register_event_handler(s,n,f):EV[n]=f
     def get_start_args(s):return {'software_version':'v0.12.0-450-g0f707cd'}
     def get_state_message(s):return 'x'
+    def invoke_shutdown(s,why):DOWN.append(('shutdown',RE.t))
 class C:
     def __init__(s,n='e3v3se_ui',v={}):s.n=n;s.v=v
     def get_printer(s):return Pr()
@@ -212,7 +215,7 @@ def question(s,q):
     lines=[U.tr(l) for l in(q.lines[1:] if q.title=='wait' else q.lines)];want=''.join(U.ui_text(l) for l in lines)
     if shown.replace(' ','')!=want.replace(' ',''):CUTS[want]=shown
 U.fit=fit;U.E3v3seUI._draw_question=question
-U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);ui=U.load_config(C());shots=[]
+U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);MAKE=lambda c=C:U.load_config(c());ui=MAKE();shots=[]
 def snap(n):shots.append((n,P.i.copy()))
 def film(name,seconds,each=.03):
     out=[]
@@ -609,6 +612,30 @@ if LANG=='en':
     assert seen==[('de','Sprache','Bildschirm'),('it','Lingua','Schermo'),('nl','Taal','Scherm'),('en','Language','Screen')],seen
     go('Language');assert json.load(open(U.SETTINGS))['language']=='de';ui.settings['language']='en';ui._read_settings();assert ui.settings['language']=='de'
     U.set_language('xx');assert U.tr('Back')=='Back';U.set_language('en');ui.settings['language']='en';ui.Goto_MainMenu();RE.run(1)
+os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);ps.s['state']='standby';ui.Goto_MainMenu();RE.run(2)
+# the emergency stop: at once with Stop or by holding the knob, only while getting ready
+def emergency(how,name=None):
+    global ui
+    n=len(log);DOWN.clear();begin=RE.t
+    if how=='hold':ui.key_event('long_click',RE.t)
+    else:
+        key(CL);assert ui.screen.kind=='print' and ui.screen.sel<2;key(*[D]*(2-ui.screen.sel));frame();begin=RE.t;ui.key_event(CL,RE.t)
+    RE.run(.12);assert [d[0] for d in DOWN]==['shutdown'] and DOWN[0][1]-begin<=.09 and log[n:]==[],(DOWN,begin,log[n:])
+    done=P.n;i=P.i.copy();ui.key_event(CL,RE.t);ui.key_event(D,RE.t);RE.run(5);assert P.n==done,'the mainboard takes nothing after a stop'
+    if name:snap(name)
+    assert [d[0] for d in DOWN]==['shutdown','firmware_restart'] and 1<=DOWN[1][1]-DOWN[0][1]<1.1 and U.STOPPED,DOWN
+    # the same module after the restart
+    RE.tm=[h for h in RE.tm if getattr(h[1],'__self__',None) not in(ui,ui.lcd)]
+    ps.s.update(state='standby',filename='');Br.calls.clear();ui=MAKE();ui._update_interval=1.;ui.handle_ready();RE.run(5);frame()
+    assert ui.screen.title=='halted' and not U.STOPPED;same()
+    if name:snap(name+', after the restart')
+    key(CL);assert ui.screen.kind=='home';RE.run(1);same()
+def getting():
+    MESH[0]=None;ex.s.update(temperature=30.,target=150.);ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(4);assert ui.start is not None
+getting();emergency('click','Emergency stop');getting();key(CL);emergency('hold');getting();emergency('hold')
+getting();ps.s['print_duration']=2.;RE.run(3);DOWN.clear();ui.key_event('long_click',RE.t);RE.run(2);assert ui.start is None and not DOWN
+ps.s['state']='cancelled';RE.run(2)
+assert not errs,errs
 OUT=f'build/screens-{ACC}'+'-sideways'*WIDE+(LANG!='en')*('-'+LANG);shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)
 for n,(name,i) in enumerate(shots):i.save('%s/%02d %s.png'%(OUT,n,re.sub(r'[^A-Za-z0-9 %-]','',name)))
 if LANG!='en':
