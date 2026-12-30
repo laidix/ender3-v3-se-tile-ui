@@ -234,7 +234,7 @@ RE.run(5);assert ui.screen.kind=='home' and not ui.is_dimmed,(ui.screen.kind,'ri
 assert ui.last_print=='parts/gear.gcode' and ui.drawn['note'][0]=='Last: gear',ui.drawn['note']
 key(CL);rest();snap('Files');same('files');assert top()=='files' and [r.path for r in ui.screen.rows].index('parts/gear.gcode')==ui.screen.sel==1 and ui.drawn['fact'][0]=='2 h 22 min',ui.drawn['fact']
 # the preview waits for the knob, and one that is not finished makes room at once
-names=[r.text for r in ui.screen.rows];key(*['up','up']);assert ui.drawn['fact'][0]=='%d files'%ui.screen.rows[0].count;snap('Files: back')
+names=[r.text for r in ui.screen.rows];key(*['up','up']);assert ui.drawn['fact'][0].startswith('No model');snap('Files: back');same('back')
 for k in(1,2,3,4):
     n=names.index('thumb%d'%k);ui.screen.sel=n;ui._turn(0,False);RE.run(.2);assert not ui.lcd.art and not ui.drawn['pictured'];t0=RE.t;rest();print('preview %d after %.2fs'%(k,RE.t-t0+.2));snap('Files: thumb%d'%k);same('preview')
     ui.briefs.clear();same('preview, read again')

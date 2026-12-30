@@ -1903,12 +1903,19 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         cx, cy = (x + w // 2, y + 64) if wide else (x + 57, y + h // 2)
         tx, ty, tw = (x + 6, y + 132, w - 12) if wide else (x + 118, y + 34, w - 126)
         align = "center" if wide else "left"
+        if row.path is None and not row.more:  # Back
+            lines = ("No model", "selected") if wide else ("No model selected",)
+            for n, text in enumerate(lines):
+                key = ("fact", "note")[n]
+                self._label(key, x + 6, y + h // 2 - 9 * len(lines) + 20 * n, w - 12, text,
+                            "small", GREY, PANEL, "center")
+            self.drawn["pictured"] = True
+            return
         if row.path is None:
             title, note = "%d file%s" % (row.count, "" if row.count == 1 else "s"), ""
-            if row.more:
-                self._fill(rgb(*[GLASS[1]] * 3), [
-                    (cx - 32, cy - 24, cx - 6, cy - 16), (cx - 32, cy - 16, cx + 31, cy + 23)])
-                self._fill(rgb(*[GLASS[2]] * 3), [(cx - 32, cy - 10, cx + 31, cy + 23)])
+            self._fill(rgb(*[GLASS[1]] * 3), [
+                (cx - 32, cy - 24, cx - 6, cy - 16), (cx - 32, cy - 16, cx + 31, cy + 23)])
+            self._fill(rgb(*[GLASS[2]] * 3), [(cx - 32, cy - 10, cx + 31, cy + 23)])
         else:
             brief = self._brief(row)
             if brief is None:
@@ -3425,7 +3432,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 parent, subdir.rstrip("/").rpartition("/")[2]))]
         else:
             rows = [self._back(0)]
-        rows[0].count = sum(folders.values()) + len(names)
         for name in sorted(folders, key=str.lower):
             rows.append(Row("folder", text=name, more=True,
                             action=lambda n=name: self._menu_files(subdir + n + "/")))
