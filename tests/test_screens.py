@@ -34,7 +34,7 @@ def overflow(f):
     while WAIT and WAIT[0][0]<=RE.t:WAIT.pop(0)
     here=RE.t+(len(f)+4)/11520;start=DONE[0] if DONE[0]>=here else math.ceil(here/TICK[0])*TICK[0] if TICK[0] else here;DONE[0]=start+needs(f)
     if f[1]==0:
-        h=RE.register_timer(None,math.ceil((DONE[0]+.0016)/.002)*.002);h[1]=lambda t:[c(b'\xaa\x00OK_V1.5') for c in Br.calls] and 9e15 or 9e15
+        h=RE.register_timer(None,math.ceil((DONE[0]+.0016)/.002)*.002);h.append('once');h[1]=lambda t:[c(b'\xaa\x00OK_V1.5') for c in Br.calls] and 9e15 or 9e15
     WAIT.append((start,len(f)+4));FULL[0]=max(FULL[0],sum(n for _,n in WAIT));assert FULL[0]<=250,'memory of the display is full'
 class Panel:
     def __init__(s):s.i=Image.new('RGB',(W,H),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
@@ -62,12 +62,17 @@ class Panel:
             x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode()
             font=FONTS[f[7]];a,b=c565(fg),c565(bg);G=[font.glyphs[ord(ch)-32] for ch in t];assert x+sum(g[1] for g in G)<=W and y+font.height<=H,(x,y,t)
             see=f[6]&0x40
-            for g in G:
+            for ch,g in zip(t,G):
+                if see: # drawn once, then kept
+                    kept=GLYPHS.get((f[7],ch,fg,bg))
+                    if kept is None:
+                        kept=GLYPHS[f[7],ch,fg,bg]=Image.new('RGB',(g[1],font.height));kept.putdata([tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b)) for v in tjc_fonts.unpack(g[3])[:g[1]*font.height]])
+                    s.i.paste(kept,(x,y));x+=g[1];continue
                 for k,v in enumerate(tjc_fonts.unpack(g[3])[:g[1]*font.height]):s.i.putpixel((x+k%g[1],y+k//g[1]),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b if see else s.i.getpixel((x+k%g[1],y+k//g[1])))))
                 x+=g[1]
         elif o in(0x5F,):pass
         elif o: raise Exception(hex(o))
-P=Panel()
+P=Panel();GLYPHS={}
 class HS(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a):pass
     def out(s,o):
@@ -84,6 +89,7 @@ class HS(http.server.BaseHTTPRequestHandler):
 LEFT=[640.4];SID=[2]
 SP=[{'id':n+1,'remaining_weight':w,'filament':{'name':a,'material':m,'color_hex':c}} for n,(a,m,c,w) in enumerate([('Signal Red','PETG','D21E1E',812.),('Galaxy Black','PLA',None,640.4),('Sky Blue','PLA','2F8FE0',233.),('Jet Black','PETG','101010',950.),('Very long filament name here','PLA','F2F2F2',55.)])]
 hs=http.server.HTTPServer(('127.0.0.1',7199),HS);ht=threading.Thread(target=hs.serve_forever,daemon=True);ht.keep=1;ht.start()
+import operator;FIRST=operator.itemgetter(0)
 class Reactor:
     NOW=0.;NEVER=9e15
     def __init__(s):s.t=9000.;s.tm=[]
@@ -93,7 +99,7 @@ class Reactor:
     def update_timer(s,h,w):h[0]=w
     def register_callback(s,cb,w=0.):
         def one(e):cb(e);return s.NEVER
-        s.register_timer(one,w)
+        s.register_timer(one,w).append('once')
     register_async_callback=register_callback
     def mutex(s):return None
     def run(s,d):
@@ -101,10 +107,11 @@ class Reactor:
         while 1:
             for th in threading.enumerate():
                 while th is not threading.main_thread() and not getattr(th,'keep',0) and th.is_alive():th.join(.01)
-            h=min(s.tm,key=lambda h:h[0])
+            h=min(s.tm,key=FIRST)
             if h[0]>end:break
             s.t=max(s.t,h[0]);h[0]=s.NEVER;w=h[1](s.t)
             if h[0]==s.NEVER:h[0]=w if w is not None else s.NEVER
+            if len(h)>2:s.tm=[q for q in s.tm if q is not h]
         s.t=end
 class Err(Exception):pass
 class O:
