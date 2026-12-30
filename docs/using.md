@@ -78,6 +78,6 @@ The skirt, the brim and the purge line are not shown.
 | Command | Use |
 |---|---|
 | `M117 text` | Shows a message on the screen |
-| `SCREEN_TIMING` | Measures how fast the display draws, takes about 20 seconds and prints the result in the console |
+| `SCREEN_TIMING` | Measures how fast the display draws, takes about 30 seconds and prints the result in the console |
 | `SCREEN_SPEED_TEST`, `SCREEN_COMMAND_TEST`, `SCREEN_FONT_TEST` | For development: try display commands |
 | `SCREEN_LINK_TEST` | Looks for transmission errors, see [troubleshooting](troubleshooting.md) |

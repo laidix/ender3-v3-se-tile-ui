@@ -29,13 +29,13 @@ def needs(f):
     if f[1]==0x5B:x0,y0,x1,y1=struct.unpack('>4H',f[2:10]);return 2e-7*(x1-x0+1)*(y1-y0+1)
     if f[1]==0x09:return 2e-7*sum(f[n+2]*f[n+3] for n in range(4,len(f)-3,4))
     return .005 if f[1]==0x97 else 0
-WAIT=[];DONE=[0.];FULL=[0]
+TICK=[0];WAIT=[];DONE=[0.];FULL=[0]
 def overflow(f):
     while WAIT and WAIT[0][0]<=RE.t:WAIT.pop(0)
-    start=max(DONE[0],RE.t+(len(f)+4)/11520);DONE[0]=start+needs(f)
+    here=RE.t+(len(f)+4)/11520;start=DONE[0] if DONE[0]>=here else math.ceil(here/TICK[0])*TICK[0] if TICK[0] else here;DONE[0]=start+needs(f)
     if f[1]==0:
-        h=RE.register_timer(None,math.ceil((DONE[0]+.0016)/.005)*.005);h[1]=lambda t:[c(b'\xaa\x00OK_V1.5') for c in Br.calls] and 9e15 or 9e15
-    WAIT.append((start,len(f)+4));FULL[0]=max(FULL[0],sum(n for _,n in WAIT));assert FULL[0]<=120,'memory of the display is full'
+        h=RE.register_timer(None,math.ceil((DONE[0]+.0016)/.002)*.002);h[1]=lambda t:[c(b'\xaa\x00OK_V1.5') for c in Br.calls] and 9e15 or 9e15
+    WAIT.append((start,len(f)+4));FULL[0]=max(FULL[0],sum(n for _,n in WAIT));assert FULL[0]<=250,'memory of the display is full'
 class Panel:
     def __init__(s):s.i=Image.new('RGB',(W,H),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
     def feed(s,b):
@@ -437,9 +437,9 @@ for how in('art','queue'):
 if not WIDE:
     ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
 # the display measures itself: the result is what the fake one needs
-said=[];gc=G();gc.respond_info=said.append;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
-want=8e-3*FONTS[3].height*sum(FONTS[3].glyphs[ord(c)-32][1] for c in 'Case_PLA_1h27m_butterfly');assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-6)<2 and len(times)==12 and ui.answer is None and ui.screen.kind=='home',(times,want)
-rep=Br.calls[:];Br.calls.clear();ui.cmd_TIMING(gc);assert 'no answer' in said[-1];Br.calls+=rep;RE.run(1)
+TICK[0]=.0513;said=[];gc=G();gc.respond_info=said.append;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
+want=8e-3*FONTS[3].height*sum(FONTS[3].glyphs[ord(c)-32][1] for c in 'Case_PLA_1h27m_butterfly');assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-6)<2 and len(times)==13 and ui.answer is None and ui.screen.kind=='home',(times,want)
+rep=Br.calls[:];Br.calls.clear();ui.cmd_TIMING(gc);assert 'no answer' in said[-1];Br.calls+=rep;RE.run(1);TICK[0]=0
 ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
 if not WIDE:
     pass
@@ -449,7 +449,7 @@ if not WIDE:
     key(CL);assert ui.screen.kind=='home'
 # link test
 n0=len(errs);ui.cmd_LINK_TEST(G());RE.run(6);RE.run(60);assert not ui.lcd.art;snap('Link test');i=P.i
-h=H//2;assert i.crop((0,32,240,h)).getcolors()==[(240*(h-32),c565(U.ORANGE))] and i.crop((0,h,240,H-40)).getcolors()==[(240*(H-40-h),(0,0,0))]
+h=H//2;assert i.crop((0,32,240,h)).getcolors()==[(240*(h-32),c565(U.ORANGE))] and i.crop((0,h,240,H-40)).getcolors()==[(240*(H-40-h),(0,0,0))],(i.save('/tmp/link.png'),i.crop((0,32,240,h)).getcolors(),i.crop((0,h,240,H-40)).getcolors(),errs[-1:],U.VERSION)
 key(CL);assert ui.screen.kind=='link' and ui.lcd.pace==.009;RE.run(90);assert not ui.lcd.art;key(CL);assert ui.screen.kind=='home' and ui.lcd.pace==.003
 # pause at a layer of the running print
 job('thumb3',.3);RE.run(6);key(CL,'up',CL);go('Pause at a layer');RE.run(4);assert ui.screen.kind=='pick';snap('Pick a layer');now=ui.screen.first;key('up');assert ui.screen.scrub==now

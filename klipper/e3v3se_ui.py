@@ -1218,8 +1218,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.probing = False
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.serial_bridge.register_callback(self._display_answer)
-        # The mainboard passes the answers of the display on every 5 ms, not 200
-        serial_bridge.QUERY_TIME = .005
+        # The mainboard passes the answers of the display on every 2 ms, not 200
+        serial_bridge.QUERY_TIME = .002
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
         self.screen = Screen("home", "main", "home")
@@ -1233,6 +1233,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.homing = False
         self.started = self.shown_once = False
         self.answer = None  # what the display says, only while it is measured
+        self.answers = []
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
         self.movie = (None, None)
@@ -3437,6 +3438,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _display_answer(self, data):
         if self.answer is not None:
             self.answer += bytes(data)
+            while self.answer.count(b"OK") > len(self.answers):
+                self.answers.append(self._now())
 
     def cmd_TIMING(self, gcmd):
         """Draw things and ask the display after each one when it is done."""
@@ -3456,9 +3459,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return struct.pack(">BB4H", 0xAA, 0x5B, 4, 50, 3 + w, 49 + h)
         x, y = 20, 60
         cases = [
-            ("nothing", b""), ("text, small plain letters", text(0)),
+            ("text, small plain letters", text(0)),
             ("text, old smooth letters", text(1)), ("text, small", text(2)),
-            ("text, menu", text(3)), ("text, menu, 6 letters", text(3, letters[:6])),
+            ("text, menu", text(3)), ("text, menu, 12 letters", text(3, letters[:12])),
+            ("text, menu, 6 letters", text(3, letters[:6])),
             ("text, large, 6 letters", text(4, letters[:6])),
             ("text, 2 huge digits", text(5, "88")),
             ("area 200 x 32", fill(200, 32)), ("area 200 x 150", fill(200, 150)),
@@ -3469,36 +3473,45 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 lib, pic = IMAGES[name]
                 cases.append(("picture " + name[5:], struct.pack(
                     ">BBHHBBH", 0xAA, 0x97, x, y, lib, 1, pic)))
-        pause, base, lines = self.reactor.pause, 0., []
+        pause, lines = self.reactor.pause, []
         self.answer = b""
         try:
             while self.lcd.running:
                 pause(self._now() + .05)
             pause(self._now() + .5)
+            def ask(message, count):
+                """Seconds until each of the answers, or None."""
+                pause(self._now() + .07 + random.random() * .05)
+                self.answer, self.answers, begun = b"", [], self._now()
+                # The bridge takes 57 bytes at once
+                for n in range(0, len(message), 48):
+                    self.serial_bridge.write(message[n:n + 48])
+                while len(self.answers) < count and self._now() < begun + 1.:
+                    pause(self._now() + .001)
+                return [t - begun for t in self.answers] if len(
+                    self.answers) >= count else None
+
+            waits = [w for w in (ask(end + tail, 1) for _ in range(20)) if w]
+            if len(waits) < 10:
+                lines.append("no answer")
+                cases = []
+            else:
+                lines.append("answer after %.1f ms (%.0f to %.0f)" % tuple(
+                    1000. * t for t in (sum(w[0] for w in waits) / len(waits),
+                                        min(waits)[0], max(waits)[0])))
+            # The display looks for commands only every 50 ms, but then works through
+            # all that wait. So a long text comes first, and all the rest arrives
+            # while it is drawn. What counts is the time between two answers.
+            before = text(3) + tail + end + tail
             for name, frame in cases:
-                times = []
-                for n in range(12):
-                    pause(self._now() + .06 + random.random() * .03)
-                    self.answer, begun = b"", self._now()
-                    if frame:
-                        self.serial_bridge.write(frame + tail)
-                    self.serial_bridge.write(end + tail)
-                    while b"OK" not in self.answer and self._now() < begun + 1.:
-                        pause(self._now() + .001)
-                    if b"OK" in self.answer:
-                        times.append(self._now() - begun)
-                if len(times) < 6:
-                    lines.append("%s: no answer (%d of 12)" % (name, len(times)))
-                    if not frame:
-                        break
+                times = [w[1] - w[0] for w in (ask(
+                    before + frame + tail + end + tail, 2) for _ in range(16)) if w]
+                if len(times) < 8:
+                    lines.append("%s: no answer (%d of 16)" % (name, len(times)))
                     continue
-                mean = sum(times) / len(times)
-                if not frame:
-                    base = mean
-                    lines.append("answer after %.1f ms" % (mean * 1000.))
-                else:
-                    lines.append("%s: %.1f ms" % (name, max(0., (
-                        mean - base - (len(frame) + 4) / 11520.) * 1000.)))
+                times.sort()
+                times = times[2:-2]
+                lines.append("%s: %.1f ms" % (name, sum(times) / len(times) * 1000.))
         finally:
             self.answer = None
             self.Goto_MainMenu()
