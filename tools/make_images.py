@@ -120,7 +120,7 @@ def tile(name,w,h,on):
     q=4;bg=OR if on else (40,40,40);fg=ac=BG if on else WH
     m=Image.new('L',(w*q,h*q));ImageDraw.Draw(m).rounded_rectangle((0,0,w*q-1,h*q-1),7*q,fill=255)
     i=Image.new('RGB',(w,h),BG);i.paste(bg,(0,0),m.resize((w,h),Image.LANCZOS))
-    z=70 if name=='print' else 34;n={'filament':'spool','control':'move'}.get(name,name)
+    z=70 if name=='print' else 34;n={'filament':'spool','control':'move','macros':'macro'}.get(name,name)
     i.paste(newicon(n,z,fg,bg,ac) if n in NEW else OI(n,z,z,fg,bg,ac,.04),((w-z)//2,(h-z)//2));return i
 for k,(w,h) in SHAPES.items():
     kind,n=k.split('_');im[k]=tile(n,w,h,kind=='pick')

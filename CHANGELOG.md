@@ -14,6 +14,8 @@ Needs the display file of this version. Nothing here is released yet.
   screen one after another
 - The version is also shown in Info, System
 - New main screen: tiles of different sizes, the name of the selected one in large letters
+- Macros have their own tile on the main screen, with their names below it. Info is the
+  last row of Settings
 - Menus sorted by what you want to do: Control has everything that moves or heats the
   printer, Filament has its own tile, Settings has the Z offset, the spool and the restart
 - While printing, a turn of the knob shows the temperature graph and live numbers

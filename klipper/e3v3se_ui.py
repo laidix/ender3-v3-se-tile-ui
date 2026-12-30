@@ -10,12 +10,12 @@ from .TJC3224 import TJC3224_LCD
 
 IMAGES = {
     "i_home": (27, 111), "pick_control": (12, 158),
-    "pick_filament": (17, 158), "pick_info": (15, 158),
+    "pick_filament": (17, 158), "pick_macros": (15, 158),
     "pick_preheat": (12, 71), "pick_print": (6, 158),
     "pick_settings": (17, 71), "r_print": (6, 140), "t_main": (12, 33),
     "tile_control": (12, 141), "tile_filament": (6, 71),
-    "tile_info": (17, 141), "tile_preheat": (9, 141), "tile_print": (9, 158),
-    "tile_settings": (9, 71)}
+    "tile_macros": (17, 141), "tile_preheat": (9, 141),
+    "tile_print": (9, 158), "tile_settings": (9, 71)}
 
 # Main screen: name, x and y of each tile
 TILES = {
@@ -25,7 +25,7 @@ TILES = {
         ("filament", 191, 41),
         ("control", 256, 41),
         ("settings", 126, 103),
-        ("info", 256, 103),
+        ("macros", 256, 103),
     ),
     "upright": (
         ("print", 6, 42),
@@ -33,7 +33,7 @@ TILES = {
         ("filament", 162, 103),
         ("control", 6, 164),
         ("settings", 84, 164),
-        ("info", 162, 164),
+        ("macros", 162, 164),
     ),
 }
 SIZES = {
@@ -43,7 +43,7 @@ SIZES = {
         "filament": (58, 56),
         "control": (58, 56),
         "settings": (123, 56),
-        "info": (58, 56),
+        "macros": (58, 56),
     },
     "upright": {
         "print": (150, 116),
@@ -51,7 +51,7 @@ SIZES = {
         "filament": (72, 55),
         "control": (72, 56),
         "settings": (72, 56),
-        "info": (72, 56),
+        "macros": (72, 56),
     },
 }
 
@@ -196,7 +196,7 @@ LABELS = {
     "me": "Extruder", "ok": "OK", "stop": "Stop", "keep": "Keep printing",
     "savez": "Save Z offset", "filament": "Filament", "skip": "Skip a part",
     "graph": "Temperatures", "mesh": "Bed mesh", "stats": "Statistics",
-    "system": "System", "spool": "Spool", "load": "Load filament",
+    "system": "System", "info": "Info", "spool": "Spool", "load": "Load filament",
     "unload": "Unload filament", "more": "Load more", "continue": "Continue",
     "done": "Done", "later": "Not now", "savenow": "Save", "cancel": "Cancel",
     "macros": "Macros", "axis": "Move axis", "heat": "Temperature",
@@ -1797,8 +1797,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 left and tr("%s left") % left) if t)
         return {"preheat": ", ".join(material_name(n) for n, _ in self.presets),
                 "filament": tr("Change, load, unload"),
-                "control": tr("Move, heat, calibrate"), "settings": tr("Z offset, screen"),
-                "info": tr("Graph, mesh, sensors")}[name]
+                "control": tr("Move, heat, calibrate"),
+                "settings": tr("Z offset, screen, info"),
+                "macros": ", ".join(m["label"] for m in self.custom_macros[:3])
+                or tr("No macros yet")}[name]
 
     def _draw_menu(self, s):
         if s.facts is not None:
@@ -2905,8 +2907,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("nozzle", "heat", more=True, action=self._menu_heat),
             Row("home", "home", action=self._home_axes),
             Row("motor", "motor", action=lambda: self._run("M84")),
-            Row("mesh", "calib", more=True, action=self._menu_calibration),
-            Row("macro", "macros", more=True, action=self._menu_macros)])
+            Row("mesh", "calib", more=True, action=self._menu_calibration)])
         screen.sel = sel
         self.show(screen)
 
@@ -3124,7 +3125,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.show(Screen("menu", "move", "move", rows))
 
     def _menu_macros(self):
-        rows = [Row("back", "back", action=lambda: self._menu_control(6))]
+        rows = [self._back(5)]
         for macro in self.custom_macros:
             rows.append(Row("macro", text=macro["label"],
                             action=lambda m=macro: self._run(m["gcode"])))
@@ -3133,19 +3134,22 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.screen.lines = [tr("No macros yet. Add sections named "
                                  "[e3v3se_display MACRO1] to printer.cfg.")]
 
-    def _menu_settings(self):
-        self.show(Screen("menu", "settings", "settings", [
+    def _menu_settings(self, sel=0):
+        screen = Screen("menu", "settings", "settings", [
             self._back(4),
             Row("z", "zoff", value=self._z_value()),
             Row("save", "savez", action=self._save_z),
             Row("spool", "spool", more=True,
                 action=lambda: self._menu_spools(self._menu_settings)),
             Row("settings", "screen", more=True, action=self._menu_screen),
-            Row("stop", "restart", more=True, action=self._ask_restart)]))
+            Row("stop", "restart", more=True, action=self._ask_restart),
+            Row("info", "info", more=True, action=self._menu_info)])
+        screen.sel = sel
+        self.show(screen)
 
     def _menu_info(self):
         self.show(Screen("menu", "info", "info", [
-            self._back(5),
+            Row("back", "back", action=lambda: self._menu_settings(6)),
             Row("graph", "graph", more=True, action=self._show_graph),
             Row("mesh", "mesh", more=True, action=self._show_mesh),
             Row("stats", "stats", more=True, action=self._show_stats),
@@ -3855,7 +3859,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             ("area 200 x 32", fill(200, 32)), ("area 200 x 150", fill(200, 150)),
             ("12 small areas", struct.pack(">BBH", 0xAA, 0x09, ORANGE) + b"".join(
                 bytes((x + 9 * n, y, 4, 4)) for n in range(12)))]
-        for name in ("tile_print", "tile_info"):
+        for name in ("tile_print", "tile_macros"):
             if name in IMAGES:
                 lib, pic = IMAGES[name]
                 cases.append(("picture " + name[5:], struct.pack(
@@ -4036,7 +4040,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         s = self.screen
         if s.kind == "home":
             (self._menu_files, self._menu_preheat, self._menu_filament,
-             self._menu_control, self._menu_settings, self._menu_info)[s.sel]()
+             self._menu_control, self._menu_settings, self._menu_macros)[s.sel]()
         elif s.kind == "view":
             self._switch("print")
         elif s.kind == "done":

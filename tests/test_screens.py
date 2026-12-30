@@ -287,11 +287,11 @@ go('axis');key(D,D,CL,D,CL);snap('Not homed');assert top()=='message';key(CL);as
 key('up',CL);assert log[-1]=='G28';RE.run(1);assert top()=='move'
 key(D,CL,'fast_down',CL);snap('Move');assert 'G1 X120.00 F5000' in log[-1]
 key(D,D,D,CL,D,CL);assert top()=='message';key(CL)
-go('back');ui.custom_macros[:]=[];go('macros');snap('No macros');key(CL);assert top()=='control'
+go('back');ui.custom_macros[:]=[];home(5);snap('No macros');key(CL);assert top()=='main' and ui.screen.sel==5
 C1=C('e3v3se_display MACRO1',{'gcode':'LOAD_FILAMENT','label':'Load filament'});ED.load_config_prefix(C1);ED.load_config_prefix(C('e3v3se_display MACRO2',{'gcode':'BAD','label':'Clean nozzle'}))
-go('macros');key(D);snap('Macros');key(CL);assert log[-1]=='LOAD_FILAMENT';key(D,CL);snap('Error');key(CL,'up','up',CL);go('back');assert ui.screen.sel==3
+home(5);key(D);snap('Macros');key(CL);assert log[-1]=='LOAD_FILAMENT';key(D,CL);snap('Error');key(CL,'up','up',CL);assert top()=='main' and ui.screen.sel==5;snap('Home: macros')
 home(4);key(D);snap('Settings');key(CL,'fast_down','fast_down','up',CL);assert abs(gm.s['homing_origin'][2]-(-0.02))<1e-6,gm.s
-home(5);snap('Info');key(CL);assert ui.screen.sel==5
+home(4);key(*[D]*6,w=.1);RE.run(1);snap('Settings, info');key(CL);snap('Info');key(CL);assert top()=='settings' and ui.screen.sel==6
 ob['gcode'].run_script('SDCARD_PRINT_FILE');ex.s.update(temperature=215.,target=215.);bed.s.update(temperature=60.,target=60.)
 RE.run(2);sd.s['progress']=.42;ps.s['print_duration']=58*60.;RE.run(2);assert ui.screen.kind=='view';snap('Printing');key(CL);assert ui.screen.kind=='print'
 key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
@@ -340,7 +340,7 @@ ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.
 
 # ---- new features ----
 ps.s['state']='standby';ex.s.update(temperature=24.,target=0.);RE.run(2)
-home(5);snap('Info menu')
+home(4);go('info');snap('Info menu')
 go('stats');RE.run(1);snap('Statistics');assert (TR('Prints'),'128') in ui.screen.facts;key(CL)
 go('system');snap('System');key(CL)
 import math

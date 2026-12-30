@@ -65,11 +65,20 @@ Klipper restarts to save the result, the screen asks first.
 `~/.config/e3v3se_ui.json` and win over `dim_after`, `screensaver` and `ui_language` in
 `printer.cfg`.
 
+## Macros
+
+The **Macros** tile on the main screen lists your macros, a click runs one. Below the
+tile, the first names are shown. Add them to `printer.cfg` as sections
+`[e3v3se_display MACRO1]`, `[e3v3se_display MACRO2]` and so on, each with `gcode` and
+`label`.
+
 ## Info
 
-*Sensors* shows the temperatures, how hard the heaters work and every
-`[temperature_sensor]` of your `printer.cfg`. *Restart Klipper* asks first and is
-blocked during a print.
+*Settings*, *Info*: the temperature graph, the bed mesh, statistics, sensors and the
+system. *Sensors* shows the temperatures, how hard the heaters work and every
+`[temperature_sensor]` of your `printer.cfg`.
+
+*Restart Klipper* in *Settings* asks first and is blocked during a print.
 
 ## Colors of the model
 

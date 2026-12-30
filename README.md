@@ -45,7 +45,8 @@ These pictures come from the simulator in `tests/`.
 
 - Calibration: bed leveling, Z offset with a sheet of paper, fan test, heater tuning
 - Preheat for PLA, PETG, ABS, ASA, TPU and materials of your own
-- Bed mesh map, temperature graph, sensors, print statistics, your macros
+- Your macros on their own tile of the main screen
+- Bed mesh map, temperature graph, sensors, print statistics
 
 **Screen**
 
