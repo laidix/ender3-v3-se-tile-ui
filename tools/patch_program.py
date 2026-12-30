@@ -77,6 +77,19 @@ def assemble(start, end):
     return result + struct.pack("<I", len(filler)) + filler
 
 
+def timer(fw, milliseconds):
+    """How often the program looks for commands, 50 ms in the stock file.
+
+    The attributes of the timer are stored twice: interval and "enabled".
+    """
+    fw = bytearray(fw)
+    for place in (0x711b82, 0x711c8e):
+        if struct.unpack_from("<HH", fw, place) != (50, 1):
+            raise ValueError("the timer is not where it was expected")
+        struct.pack_into("<H", fw, place, milliseconds)
+    return bytes(fw)
+
+
 def patch(fw):
     title = struct.pack("<I", 11) + var(COLOR) + b"=" + var(COLOR)
     for (start, end, known), new in ((FILL, assemble(*FILL[:2])), (TITLE, title)):
@@ -94,6 +107,8 @@ def main(path):
     with open(path, "rb") as f:
         fw = bytearray(f.read())
     patch(fw)
+    if os.environ.get("TIMER"):  # an experiment
+        fw = bytearray(timer(fw, int(os.environ["TIMER"])))
     sealed = tjc_checksums.reseal(fw)
     with open(path, "wb") as f:
         f.write(fw if sealed is None else sealed)
