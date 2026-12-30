@@ -16,7 +16,7 @@ def cube(size,cx,cy,sign):
 for size in(10,20,24,30,40,60):
     for cx,cy in((115,115),(60,171.3)):
         for sign in(1,-1):
-            for W,H in((240,230),(320,160)):
+            for W,H in((240,164),(164,164)):
                 f=tempfile.mktemp();open(f,'w').write(cube(size,cx,cy,sign));L.render(f,f+'.out',0.,230.,230.,W,H);d=open(f+'.out','rb').read();os.unlink(f);os.unlink(f+'.out')
                 n=struct.unpack('>I',d[:4])[0];head=json.loads(d[4:4+n]);parts=[];at=4+n
                 for z in head['parts']:parts.append(zlib.decompress(d[at:at+z]));at+=z

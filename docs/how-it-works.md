@@ -24,7 +24,7 @@ All commands are described in
 read from the program inside the display file.
 
 The file `tjc.tft` has a fixed size and fixed picture slots. We replace pictures
-in slots of the other languages, and the fonts with [Inter](https://rsms.me/inter/) in
+in slots of the other languages, and the fonts with [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) in
 several sizes. The font table has a width for each letter, so the letters do not
 need cells of the same width. The English pictures stay untouched.
 

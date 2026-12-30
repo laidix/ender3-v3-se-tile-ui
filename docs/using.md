@@ -16,8 +16,13 @@ to plan a pause before it.
 
 ## While printing
 
-The model fills with color from the first to the last layer. Turn the knob for the
-second page: the temperatures as a graph, speed, flow, height, fan, filament and more.
+The model fills with color from the first to the last layer. The tiles show nozzle, bed,
+speed and fan. While a heater warms up, its tile also shows the goal.
+
+Turn the knob for two more pages: the temperatures of the last minutes, and speed, flow,
+height, filament and more. The small number like `+/-0.4°` is the largest distance from the
+goal lately. If it stays above 2 degrees, it is orange, and tuning the heater can help:
+*Control*, *Calibration*.
 
 **Click** for the buttons: Tune, Pause and Stop. After 15 seconds without input
 they disappear again. A planned pause is announced next to the percentage.

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The large digits of the clock as rectangles: src/big_digits.json
 
-Usage: make_digits.py > src/big_digits.json, needs INTER
+Usage: make_digits.py > src/big_digits.json
 """
 import json
 import os
 
 from PIL import Image, ImageDraw, ImageFont
 
-INTER = os.environ.get("INTER", "/usr/share/fonts/opentype/inter")
+HERE = os.path.dirname(os.path.abspath(__file__))
 SIZE, HEIGHT, ZOOM = 72, 64, 8
 
 
@@ -32,11 +32,11 @@ def rectangles(rows):
 
 
 def main():
-    face = ImageFont.truetype(INTER + "/Inter-Bold.otf", SIZE * ZOOM)
+    face = ImageFont.truetype(HERE + "/fonts/JetBrainsMono-ExtraBold.ttf", SIZE * ZOOM)
     wide = max(face.getlength(c) for c in "0123456789")
     digits = {}
     for char in "0123456789:":
-        width = int((wide if char != ":" else face.getlength(char)) / ZOOM + .5)
+        width = int((wide if char != ":" else .6 * wide) / ZOOM + .5)
         image = Image.new("L", (width * ZOOM, HEIGHT * ZOOM))
         ImageDraw.Draw(image).text(
             (width * ZOOM // 2, (HEIGHT - 6) * ZOOM), char, 255, face, "ms")

@@ -26,7 +26,7 @@ def module():
         source = f.read()
     entries = ", ".join('"%s":~(%d,~%d)' % (k, v[0], v[1])
                         for k, v in sorted(images.items())
-                        if k.startswith(("tile_", "pick_")) or '"%s"' % k in source)
+                        if k.startswith(("tile_", "pick_", "stat_")) or '"%s"' % k in source)
     table = "{\n" + textwrap.fill(
         entries, 78, initial_indent="    ", subsequent_indent="    ",
         break_long_words=False, break_on_hyphens=False).replace("~", " ") + "}"
@@ -75,10 +75,9 @@ def firmware(stock, theme, layout):
                    env=env, check=True)
     subprocess.run([sys.executable, tools + "/build_firmware.py", "-f", stock,
                     "-a", images, "-o", target + "/tjc.tft"], cwd=tools, check=True)
-    inter = os.environ.get("INTER", "/usr/share/fonts/opentype/inter")
     subprocess.run([sys.executable, tools + "/tjc_fonts.py", "replace",
                     target + "/tjc.tft", target + "/tjc.tft", "1",
-                    "--ttf", inter + "/Inter-SemiBold.otf", "--size", "12.8",
+                    "--ttf", ROOT + "/tools/fonts/JetBrainsMono-SemiBold.ttf", "--size", "12.8",
                     "--flatten", "7"], check=True)
     subprocess.run([sys.executable, ROOT + "/tools/make_fonts.py",
                     target + "/tjc.tft", target + "/tjc.tft"], check=True)

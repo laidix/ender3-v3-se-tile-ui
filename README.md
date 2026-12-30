@@ -163,7 +163,8 @@ All are optional and go into `[e3v3se_ui]`.
   Klipper fork and display driver this module builds on
 - [eduard-sukharev](https://github.com/eduard-sukharev/TJC-firmware-reverse-engineering):
   decoding the display firmware
-- [Inter](https://rsms.me/inter/) by Rasmus Andersson, SIL Open Font License
+- [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL Open Font License,
+  included in `tools/fonts`
 - [Klipper](https://github.com/Klipper3d/klipper)
 
 Made by [laidix](https://github.com/laidix) together with Claude, an AI by

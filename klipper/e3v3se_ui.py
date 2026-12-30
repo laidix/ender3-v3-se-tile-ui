@@ -12,8 +12,9 @@ IMAGES = {
     "i_home": (27, 111), "pick_control": (12, 158),
     "pick_filament": (17, 158), "pick_macros": (15, 158),
     "pick_preheat": (12, 71), "pick_print": (6, 158),
-    "pick_settings": (17, 71), "r_print": (6, 140), "t_main": (12, 33),
-    "tile_control": (12, 141), "tile_filament": (6, 71),
+    "pick_settings": (17, 71), "r_print": (6, 140), "stat_bed": (0, 97),
+    "stat_fan": (0, 13), "stat_nozzle": (0, 82), "stat_speed": (0, 105),
+    "t_main": (12, 33), "tile_control": (12, 141), "tile_filament": (6, 71),
     "tile_macros": (17, 141), "tile_preheat": (9, 141),
     "tile_print": (9, 158), "tile_settings": (9, 71)}
 
@@ -58,117 +59,109 @@ SIZES = {
 # Fonts of the display file: number, height, width of each letter from the space on
 FONTS = {
     "small": (2, 18, bytes((
-        3, 4, 7, 8, 10, 13, 3, 4, 5, 5, 8, 8, 3, 8, 3, 5, 8, 8, 8, 8, 8, 8, 8,
-        8, 8, 8, 3, 8, 7, 8, 8, 7, 8, 9, 9, 10, 9, 8, 8, 10, 10, 4, 8, 9, 7,
-        12, 10, 10, 8, 10, 8, 8, 9, 10, 9, 13, 9, 9, 8, 5, 10, 5, 5, 6, 6, 7,
-        8, 8, 8, 8, 5, 8, 8, 3, 3, 7, 3, 12, 8, 8, 8, 8, 5, 7, 5, 8, 8, 11, 7,
-        8, 7, 7, 8, 8, 9))),
+        7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+        7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+        7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+        7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+        7, 7, 7))),
     "text": (3, 22, bytes((
-        4, 5, 8, 10, 12, 16, 4, 5, 6, 6, 10, 10, 4, 10, 4, 6, 10, 10, 10, 10,
-        10, 10, 10, 10, 10, 10, 4, 10, 9, 9, 9, 9, 10, 12, 11, 12, 12, 10, 9,
-        12, 12, 4, 9, 11, 9, 15, 12, 12, 10, 12, 10, 10, 11, 12, 12, 16, 12,
-        11, 10, 6, 12, 6, 7, 8, 7, 9, 10, 9, 10, 9, 6, 10, 10, 4, 4, 9, 4, 14,
-        10, 10, 10, 10, 6, 9, 6, 10, 9, 13, 9, 9, 9, 9, 10, 10, 12))),
+        9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+        9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+        9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+        9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+        9, 9, 9))),
     "large": (4, 36, bytes((
-        7, 9, 15, 18, 20, 27, 7, 9, 11, 11, 17, 17, 7, 17, 7, 10, 17, 17, 17,
-        17, 17, 17, 17, 17, 17, 17, 7, 17, 16, 16, 16, 15, 18, 20, 18, 20, 19,
-        16, 16, 20, 20, 8, 16, 19, 15, 25, 21, 21, 17, 21, 18, 18, 18, 20, 20,
-        28, 20, 20, 18, 11, 21, 11, 12, 13, 12, 16, 17, 16, 17, 16, 11, 17,
-        17, 7, 7, 16, 7, 25, 17, 17, 17, 17, 11, 15, 10, 17, 16, 23, 16, 16,
-        15, 16, 17, 17, 20))),
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+        15, 15, 15, 15, 15, 15, 15, 15, 15, 15))),
     "huge": (5, 48, bytes((
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 36, 36, 36, 36, 36,
-        36, 36, 36, 36, 36, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 34, 34, 34, 34, 34,
+        34, 34, 34, 34, 34, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1))),
     "title": (6, 26, bytes((
-        5, 6, 10, 12, 14, 19, 5, 6, 7, 7, 12, 12, 5, 12, 5, 7, 12, 12, 12, 12,
-        12, 12, 12, 12, 12, 12, 5, 12, 11, 11, 11, 11, 12, 14, 13, 14, 14, 12,
-        11, 14, 14, 5, 11, 14, 11, 18, 14, 15, 12, 15, 12, 12, 13, 14, 14, 20,
-        14, 14, 13, 7, 15, 7, 8, 9, 9, 11, 12, 11, 12, 11, 8, 12, 12, 5, 5,
-        11, 5, 17, 12, 12, 12, 12, 8, 11, 7, 12, 11, 16, 11, 11, 11, 11, 12,
-        12, 14))),
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+        11, 11, 11, 11, 11, 11, 11, 11, 11, 11))),
 }
 
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = {
-    "0": (49,
-        "13051d05100620060e0722070d0823080b0925090a0a260a090b270c080d280d"
-        "070e140e1c0e290e070f120f1e0f290f061011111f102a110612101220122a12"
-        "0513101320132b1305140f1521142b1504160f1622162c1c04170e1e231d2c21"
-        "041f0d1f04200e2822222c2805290f2b21292c29212a2b2b052c102c202c2b2c"
-        "062d102d202d2a2d062e112e1f2e2a2e072f122f1e2f2a2f073013301d302930"
-        "083115311b31283108322832093327330a3426340b3525350c3624360d372337"
-        "0f38213811391f39153a1b3a"),
-    "1": (49,
-        "17062206150722071408220812092209110a220a0f0b220b0e0c220c0d0d220d"
-        "0c0e220e0c0f170f190f22390c1015100c1114110c1212120c1311130c141014"
-        "0c150e150c160d16"),
-    "2": (49,
-        "13051d05100620060e0722070c0824080b0925090a0a260a090b270b080c270c"
-        "080d160d190d280d070e130e1c0e280e070f110f1e0f290f061010111f102911"
-        "06120f152012291220132a15201629171f1829191e1a281b1d1c271c1c1d271d"
-        "1b1e261e1a1f251f192024201821232117222322162322231524212414252025"
-        "13261f2612271e2711281d2810291c290f2a1b2a0d2b192b0c2c182c0b2d172d"
-        "0a2e162e092f152f0830143007312a3106322a39"),
-    "3": (49,
-        "13051d05100620060e0722070c0824080b0925090a0a260a090b270b080c280c"
-        "070d170d190d280d070e130e1d0e290e070f110f1e0f290f061010111f102910"
-        "2011291206120f1320132a13201429161f1729171f1828181d1928191c1a271a"
-        "131b261b131c251c131d231d131e211e131f221f132025201321262113222822"
-        "1a2329231d2429241f252a2520262b2721282b2d052b0e2b052c0f2d052e102e"
-        "202e2b2e052f112f1f2f2b2f063012301e302a30063114311b312a3107322933"
-        "08342834093527350a3626360c3724370e38223810392039153a1b3a"),
-    "4": (49,
-        "190626061807260817092609160a260b150c260d140e260e130f261012112611"
-        "11121b121d12262711131a1310141a14101519150f1618160e1718170e181718"
-        "0d1916190c1a161a0c1b151b0b1c151c0a1d141d0a1e131e091f131f09201220"
-        "08211121072211220723102306240f2405250f2505260e2604270e2704282d2f"
-        "04302c301d312639"),
-    "5": (49,
-        "0a0628060907280d090e120e090f1111081211181a171d17161821180819101a"
-        "14192319131a251a081b261b081c271c071d281e071f161f1a1f291f07201320"
-        "1d202920092111211f212a210f22102220222a2220232b2321242b2522262b2a"
-        "062b0f2b212b2b2d062c102e202e2a2e072f112f1f2f2a2f073012301e302a30"
-        "083114311d31293108322832093328330a3427340a3526350c3625360d372337"
-        "0f38223811391f39153a1b3a"),
-    "6": (49,
-        "14051e0511062106100723070e0824080d0926090c0a270a0b0b270b0a0c280c"
-        "090d290d090e160e1c0e290e080f140f1e0f2a0f0810121020102a1007111112"
-        "20112b1121122b130613101406150f1605170f181718211805190e1d15192319"
-        "131a251a121b261b111c271c101d281d041e291e041f171f1b1f291f04201420"
-        "1e202a20042112211f212a210422112320222b2221232b240524102522252b25"
-        "05260f2a22262c2a062b0f2b222b2b2b062c102d212c2b2d072e112e202e2b2e"
-        "072f122f202f2a2f083013301e302a30083115311d3129310932293209332833"
-        "0a3427340b3526350c3625360e3724370f38223812392039163a1c3a"),
-    "7": (49,
-        "06062a0d1f0e2a0e1f0f29101e1128121d1327141c1526161b1725181a19241a"
-        "191b231c181d221e171f21201621202215231f2414251e2613271d2812291c2a"
-        "112b1b2c102d1a2e0f2f19300e3118320d3317340c3516360b3715380a391439"),
-    "8": (49,
-        "13051d05100620060e0722070c0824080b0925090a0a260a090b270b080c280c"
-        "080d150d1b0d280d070e130e1d0e290e070f11101f0f290f1f102a1006111014"
-        "20112a150715101620162916071711171f172917081811181f18281808191219"
-        "1e192819091a141a1c1a271a0a1b261b0b1c251c0d1d231d0f1e211e0d1f231f"
-        "0b2025200a21262109222822082315231b232923072412241e24292406251125"
-        "1f252a250626102620262a2605270f2a21272b29212a2c2d042b0f2c052d0f2e"
-        "212e2b2e052f102f202f2b2f053011301f302b30063112311e312a3106321532"
-        "1b322a320733293308342834093527350a3626360c3725370d38233810392039"
-        "153a1b3a"),
-    "9": (49,
-        "12051c050f061f060d0721070c0823080a092409090a250a080b260b080c270c"
-        "070d160d190d280d060e130e1c0e280e060f110f1e0f290f061010101f102910"
-        "05110f121f112a1120122a1305130e1421142a1404150e1821152b1905190e19"
-        "051a0f1b201a2b1a201b2c1b051c101c1f1c2c1c061d101d1e1d2c1d061e121e"
-        "1d1e2c1e061f141f1b1f2c1f07202c200821202222212c2122222b2609231f23"
-        "0a241e240c251c250e261a261027182721272b2821292a2a052b0e2b202b2a2b"
-        "052c0f2d202c292c1f2d292d062e102e1e2e292e062f112f1d2f282f06301230"
-        "1c302830073127310732263208332633093425340a3524350b3623360c372137"
-        "0e38203810391e39143a1a3a"),
-    ":": (24,
-        "0b140c1408150f15071610170618111c071d101e091f0e1f092f0e2f08301030"
-        "07311031063211360737103808390f390b3a0c3a"),
+    "0": (43,
+        "0f051b050d061d060b071f070a08200808092109080a220a070b230b060c240d"
+        "050e120e180e250e050f100f1a0f250f05100f101b10251004110e121c112612"
+        "04130d2c1d13262c131b171b111c191e101f1a1f1120192212231823042d0e2d"
+        "1c2d262d052e0e2e1c2e252e052f0f2f1b2f252f053011301930253005312431"
+        "063224320733233408352235093621360a3720370c381e380e391c39123a183a"),
+    "1": (43,
+        "12051c0510061d060f071d070d081d080c091d090b0a1d0a090b1d0b080c1d0c"
+        "060d1d0d050e1d100511101113111d2f05120f1205130e1305140c1405150b15"
+        "05160916051708170518071806302739"),
+    "2": (43,
+        "10051a050d061d060b071f070a08200809092109080a220a070b230b060c240d"
+        "050e130e160e240e050f100f190f250f04100f111a1025101b11251204120e14"
+        "1b13261404150d151c1526151b1625191a1a251a191b241c181d231d171e231e"
+        "161f221f15202120142121211322202211231f2310241e240f251d250e261c26"
+        "0d271b270c281a280b2918290a2a172a092b162b082c152c072d142d062e132e"
+        "052f122f05302639"),
+    "3": (43,
+        "0605240e190f230f181022101611201115121f1214131e1313141d1412151c15"
+        "11161b1610171a170e1819180e191c190e1a1e1a0e1b201b0e1c211c0e1d221d"
+        "0e1e231e0e1f2420182125211a2225221b2325231b2426241c25262d042c0d2c"
+        "042d0e2e1b2e262e042f0f2f1a2f252f04301030193025300531253105322432"
+        "06332433063423340735223508362136093720370b381e380d391c39123a183a"),
+    "4": (43,
+        "17052105160621071508200814091f0a130b1e0b120c1d0d110e1c0e100f1b0f"
+        "0f101a110e1219120d1318140c1517150b1616170a18151809191419081a141a"
+        "081b131b071c121c1b1c2426061d111e051f101f04200f2104220e2204230d26"
+        "0427242f1a3024301b312439"),
+    "5": (43,
+        "060523050506240e050f0f170518191805191d19051a1f1a051b201b051c221c"
+        "051d231e051f2420062125211a2225221b2325231b2426241c25262d042c0d2c"
+        "042d0e2e1b2e252e042f0f2f1a2f252f04301030193025300531253105322432"
+        "063324330634233407352235083621360a3720370b381e380d391c39123a183a"),
+    "6": (43,
+        "13051e0512061e0612071d0711081d0811091c09100a1b0b0f0c1a0d0e0e190e"
+        "0e0f180f0d1018100c1117120b1316130b1415140a1515150a16141609171417"
+        "091813180819131919191a19081a121a151a1f1a071b111b141b211b071c221c"
+        "061d231d061e241e051f241f052025200521132116212521042210221a222622"
+        "04230f231b23262304240e241c24262403250d2c1c2527251d26272c042d0d2d"
+        "1d2d262d042e0e2e1c2e262e042f0f2f1b2f262f043010301a30263005311231"
+        "1831253105322532063324330734233408352235093621360a3720370c381f38"
+        "0e391c39123a183a"),
+    "7": (43,
+        "0405280e040f0e161d0f280f1c1027111c1226121b1326131b1425141a152515"
+        "1a162416191724181819231a171b221c171d211d161e211e161f201f15202020"
+        "15211f2114221f2313241e2513261d2612271d2712281c2811291c29112a1b2a"
+        "102b1b2c0f2d1a2e0e2f19300e3118310d3218320d3317330c3417340c351635"
+        "0b3616370a381539"),
+    "8": (43,
+        "0f051b050d061d060b071f070a08210808092209070a230b060c240c060d130d"
+        "160d240d050e110e190e250e050f100f1a0f250f05100f101b10251005110e16"
+        "1c11251605170f171b172517061810181a1824180619111919192419071a141a"
+        "161a231a081b221b091c211c0b1d1f1d0c1e1e1e091f211f0820222007212321"
+        "06222422052311231923252305240f241b24252404250e251c25262504260d26"
+        "1d26262703270d281d28272903290c2b1e2a272a1d2b272d032c0d2d032e0e2e"
+        "1c2e272e042f0e2f1c2f262f043010301a302630043112311831263105322532"
+        "0633243407352335083622360a3720370b381f380e391c39123a183a"),
+    "9": (43,
+        "0f051b050c061d060a071f070908210808092209070a230a060b240c050d250d"
+        "040e110e190e250e040f0f0f1b0f260f04100e111c10261103120d191d122612"
+        "1d132719041a0e1a1c1a261a041b0f1b1b1b261b041c101c1a1c261c051d111d"
+        "191d261d051e251e061f251f07202421082224220a2323230b2423240d252225"
+        "1126152617262226162721271628202815292029142a1f2b132c1e2d122e1d2f"
+        "11301c3010311c3110321b320f331a340e3519350d3619360d3718370c381838"
+        "0c391739"),
+    ":": (26,
+        "0912101208131113071412140615131a071b121c091d101d0b1e0e1e092e102e"
+        "082f112f073012300631133607371238093910390b3a0e3a"),
 }
 
 # Signs that take the place of characters we do not need, see tools/make_fonts.py
@@ -215,6 +208,7 @@ BLACK, WHITE = 0x0000, 0xFFFF
 ORANGE = rgb(255, 110, 16)
 GREY = rgb(150, 150, 150)
 PANEL = rgb(40, 40, 40)  # multiples of 8 stay neutral with 16 bits
+TRACK = rgb(72, 72, 72)  # what is left of a bar, and lines on a card
 GLASS = 56, 72, 88  # tones of what is not printed yet
 LINE = rgb(60, 60, 60)
 
@@ -347,6 +341,12 @@ def wrap(text, font, width):
     return lines + [line] if line else lines
 
 
+def first_fit(texts, font, width):
+    """The first of some texts that is short enough."""
+    texts = (texts,) if isinstance(texts, str) else texts
+    return next((text for text in texts if text_width(text, font) <= width), texts[-1])
+
+
 def long_time(seconds):
     minutes = int(seconds) // 60
     if minutes < 60:
@@ -360,7 +360,7 @@ INTRO_STEP = .11  # between two tiles when the main screen appears after a start
 PREVIEW_WAIT = .3  # the knob has to rest that long before a preview is drawn
 LOADING_WAIT = .8
 SETTLE_TIME = 1.5
-PAGES = 2  # the model; temperatures and details
+PAGES = 3  # the model, the temperatures, more numbers
 VERSION = "2.0"  # also on the start-up picture of the display file
 CONTROLS_TIMEOUT = 15.
 SETTINGS = "~/.config/e3v3se_ui.json"  # what was changed on the screen
@@ -965,7 +965,7 @@ class Screen:
         self.tick = None
         self.scrub = None
         self.page = 0
-        self.card = self.asked = False
+        self.card = False
         self.moved = 0.
         self.facts = self.part = self.previous = None
         self.shown = None  # how far the bar is drawn, on its way to `part`
@@ -1258,8 +1258,12 @@ LESSONS = "~/.cache/e3v3se_ui.json"
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # Sizes that differ between the layouts
     LAYOUT, W, H, COLS, ROWS = "upright", 240, 320, 28, 8
-    STAGE_H, NUMBER_Y, SIDE_X, NAME_Y, ASK_Y = 230, 10, 106, 228, 56
+    NAME_Y, ASK_Y = 228, 56
     PLOT, MESH = (8, 42, 224, 122), (16, 40, 24, 192)  # x, y, ...
+    # The print screens: a card with the model, texts and a row of tiles
+    STAGE_W, STAGE_H = 240, 164
+    INFO, ROW = (6, 162, 228, 72), (6, 238, 228, 76)
+    HEAT, HEAT_COLUMNS, HEAT_X = (6, 6, 228, 228), 88, 46
     SAVER_Y = 108
     # The card of the file list, and the rows beside or below it
     CARD, CARD_ROWS = (6, 38, 228, 110), (6, 152, 5)
@@ -1277,6 +1281,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.unload_length = config.getfloat("unload_length", 60., above=0.)
         self.estimates = {}
         self.history = collections.deque(maxlen=112)
+        self.exact = collections.deque(maxlen=40)  # what the heaters really do
         self.ticks = 0
         self.save_z = None
         self.filament_heat = False
@@ -1330,7 +1335,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.movie_options = [str(v) for v in (
             config.getfloat("model_zoom", 0., minval=0.),) + tuple(
                 config.getintlist("bed_size", travel_size(config), count=2))
-                + (self.W, self.STAGE_H)]
+                + (self.STAGE_W, self.STAGE_H)]
         self.canvas = None
         self.spool = None
         self.spool_due = 0.
@@ -1564,7 +1569,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.lcd.plain = False
         if (old is not screen and self._has_stage(old) and self._has_stage(screen)
                 and old.path == screen.path and self.canvas):
-            self._clear_block()
+            pass  # each part of the screen replaces only what changes
         else:
             self.drawn, self.canvas = {}, None
             self.lcd.clear()
@@ -1601,11 +1606,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _has_stage(self, s):
         return s.kind in STAGES and not s.page
 
-    def _clear_block(self):
-        """Forget and clear everything below the model."""
+    def _mode(self, region, mode):
+        """Clear a part of the print screen when something else goes there."""
+        if self.drawn.get((region, "mode")) == mode:
+            return
+        x, y, w, h = self.INFO if region == "info" else self.ROW
+        if (region, "mode") in self.drawn:
+            self._fill(BLACK, [(x, y, x + w - 1, y + h - 1)])
         self.drawn = {key: value for key, value in self.drawn.items()
-                      if key in ("stage", "card")}
-        self.lcd.draw_rectangle(1, BLACK, 0, self.STAGE_H, self.W - 1, self.H - 1)
+                      if not (isinstance(key, tuple) and key[0] == region)}
+        self.drawn[region, "mode"] = mode
 
     def _image(self, name, x, y):
         lib, pic = IMAGES[name]
@@ -1680,13 +1690,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._fill(color, [(x + a, y + b, x + w - 1 - a, y + h - 1 - b)
                            for a, b in ((0, 6), (1, 3), (2, 2), (3, 1), (5, 0))])
 
-    def _bar(self, key, x, y, width, part):
+    def _bar(self, key, x, y, width, part, track=PANEL):
         """A progress bar with round ends, 8 high. Growing, it never blinks."""
         size, old = max(8, int(width * min(1., part))), self.drawn.get(key)
         if size == old:
             return
         self.drawn[key] = size
-        for color, length in ((PANEL, width), (ORANGE, size)):
+        for color, length in ((track, width), (ORANGE, size)):
             if color == ORANGE or old is None or size < old:
                 self._fill(color, [(x + a, y + b, x + length - 1 - a, y + 7 - b)
                                    for a, b in ((2, 0), (1, 1), (0, 2))])
@@ -1834,7 +1844,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.drawn.get(("line", n), ("",))[0]:
                 self._label(("line", n), x, y + 23 * n, width, "", "text", GREY)
         if s.part is not None:
-            y += 23 * max(len(rows), 3 if self.W == 240 else 2) + 14  # the same place in every step
+            # The same place in every step
+            y += 23 * max(len(rows), 4 if self.W == 240 else 3) + 14
             if s.shown is None or not self.settings["moves"]:
                 s.shown = s.part
             elif s.shown != s.part:
@@ -2121,7 +2132,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 rects = thumb.progress(min(line, last), max(line, last), line,
                                        self._model_base())
             self.canvas = (path, line)
-            x, y = (self.W - thumb.width) // 2, (self.STAGE_H - thumb.height) // 2
+            x, y = ((self.STAGE_W - thumb.width) // 2,
+                    (self.STAGE_H - thumb.height) // 2)
             self.lcd.art.extend(by_color((color, (x + a, y + b, x + c, y + d))
                                          for color, (a, b, c, d) in rects))
         elif movie is False and path in self.thumbs:
@@ -2134,15 +2146,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if self.drawn.pop("stage", None) or self.canvas or "card" not in self.drawn:
             self._card()
         self.drawn = {key: value for key, value in self.drawn.items()
-                      if key not in ("hint", "cube", "percent")}
+                      if key not in (("hint", 0), ("hint", 1), "cube", "percent")}
 
     def _card(self):
-        self._box(6, 6, self.W - 12, self.STAGE_H - 10, PANEL)
+        self._box(6, 6, self.STAGE_W - 12, self.STAGE_H - 12, PANEL)
         self.drawn["card"] = 1
 
     def _stage_hint(self, text):
-        self._label("hint", 20, self.STAGE_H - 34, self.W - 40, text, "small", GREY,
-                    PANEL, "center")
+        lines = wrap(text, "small", self.STAGE_W - 24)[:2]
+        for n, line in enumerate(lines):
+            self._label(("hint", n), 12, self.STAGE_H - 12 - 18 * (len(lines) - n),
+                        self.STAGE_W - 24, line, "small", GREY, PANEL, "center")
         self.drawn["stage"] = 1
 
     def _paint_model(self, movie, key, image):
@@ -2188,7 +2202,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         colors = model_palette(self._model_base())
         rows = [[None if a == b or b is None else colors[b] for a, b in zip(p, q)]
                 for p, q in zip(before, new)]
-        x, y = self.W // 2 - 36, self.STAGE_H // 2 - 46
+        x, y = self.STAGE_W // 2 - 36, 20
         self.lcd.art.extend(by_color(
             (color, (x + a, y + b, x + c, y + d))
             for color, (a, b, c, d) in find_rects(rows, 0)))
@@ -2275,84 +2289,54 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.show(s)
         else:
             s.created = self._now()
-            self._clear_block()
             self.refresh()
 
     def _set_page(self, page):
         self.screen.page = page
         self.show(self.screen)
 
-    def _big_number(self, number, unit="%"):
-        """The large number on the left; returns where it ends."""
-        y = self.STAGE_H + self.NUMBER_Y
-        text = str(number)
-        font = "huge" if len(text) < 4 else "large"
-        width = text_width(text, font)
-        old = self.drawn.get("number")
-        if old and (old[1], text_width(old[0], old[1])) != (font, width):
-            # The unit moves, too
-            spans = [self.drawn.pop(key)[4] for key in ("number", "unit")]
-            self._fill(BLACK, [(a, y, b, y + FONTS["huge"][1] - 1)
-                               for a, b in spans if a <= b])
-        self._label("number", 10, y, width, text, font)
-        self._label("unit", 13 + width, y + 1, text_width(unit, "title"), unit,
-                    "title", GREY)
+    # The texts beside or below the model
 
-    def _side(self, title, lines, color=WHITE):
-        """Lines at the right edge, the first one larger."""
-        x = self.SIDE_X
-        y, width = self.STAGE_H + self.NUMBER_Y - 1, self.W - 12 - x
-        self._label("side", x, y, width, title, "title", color, align="right")
-        for n, (text, shade) in enumerate(lines):
-            self._label(("side", n), x, y + 26 + 20 * n, width, text, "small",
-                        shade, align="right")
+    def _info(self, big, title, lines, unit="%", word=None):
+        """A number or a word in large letters, a title and up to two lines.
 
-    def _draw_view(self, s):
-        if s.page:
-            self._draw_details(s)
-            return
-        s.path = self.pd.file_name
-        percent, elapsed = self._job()
-        ready = self._printing_yet()
-        self._draw_stage(s.path, True)
-        message = self._message_text()
-        if not ready:
-            self._big_number(self._start_percent())
-            step, heat = tr(self._start_step() or "Preparing"), []
-            for name in ("bed", "nozzle"):
-                value, target = self._heaters()[name]
-                goal = self.start.goals.get(name, 0.) if self.start else target
-                if goal:
-                    heat.append("%s %d%s" % (tr(name), value, "/%d" % goal if (
-                        value < goal - 2) else "\u00b0"))
-            known = self.start and self.start.learned and self.start.left is not None
-            second = message or (known and self._minutes_left()) or (
-                "" if step == tr("Preparing") else tr("Preparing"))
-            if self.W > 240:
-                self._side(step, [(first_up(", ".join(heat)), GREY), (second, GREY)])
-            else:
-                self._side(step, [(second, GREY)])
-                self._corners(*[first_up(h) for h in (heat + ["", ""])[:2]])
-            return
-        self._big_number(percent)
-        left = self._seconds_left(elapsed)
-        title = "--" if left is None else long_time(left)
-        end = "" if left is None else tr("Ends %s") % self._end_text(left)
-        layer = self._layer_text()
-        if self.W > 240:
-            if layer:
-                end += ("  " if end else "") + tr("Layer %s") % self._layer_text("%d/%d")
-            self._side(title if left is None else tr("%s left") % title, [
-                (end, GREY), (message or self._next_pause(s.path)
-                              or self._job_name(s.path),
-                              WHITE if message else GREY)])
+        Texts may be tuples: the first one that fits is taken."""
+        x0, y0, w, _ = self.INFO
+        wide = self.W > 240
+        self._mode("info", "word" if word else "number")
+        x = x0 + (6 if wide else 4)
+        if word:
+            font = "large" if text_width(word, "large") <= (w - 6 if wide else 110) else (
+                "title")
+            self._label(("info", "word"), x, y0 + (14 if wide else 4) + (
+                0 if font == "large" else 7), w - 8 if wide else 122, word, font)
+            self._label(("info", "sub"), x, y0 + (48 if wide else 42), w - 8 if wide else 110,
+                        big, "text" if wide else "small", GREY)
+            end = x + max(text_width(word, font), text_width(big, "small"))
         else:
-            self._side(title, [(tr("left") if left is not None else "", GREY)])
-            if message:
-                self._corners(message, "")
-            else:
-                self._corners(self._next_pause(s.path)
-                              or layer and tr("Layer %s") % layer, end)
+            y, text = y0 + (11 if wide else 11), str(big)
+            font = "huge" if len(text) < 4 else "large"
+            width = text_width(text, font)
+            old = self.drawn.get(("info", "number"))
+            if old and (old[1], text_width(old[0], old[1])) != (font, width):
+                # The unit moves, too
+                spans = [self.drawn.pop(("info", key))[4] for key in ("number", "unit")]
+                self._fill(BLACK, [(a, y - 2, b, y + FONTS["huge"][1] - 1)
+                                   for a, b in spans if a <= b])
+            self._label(("info", "number"), x - 2, y, width, text, font)
+            self._label(("info", "unit"), x + 1 + width, y - 2, text_width(unit, "title"),
+                        unit, "title", GREY)
+            end = x + 1 + width + text_width(unit, "title")
+        if wide:
+            left, width, top, step, align = x, w - 6, y0 + 75, 20, "left"
+        else:
+            left = end + 6
+            width, top, step, align = x0 + w - 6 - left, y0 + 5, 19, "right"
+        self._label(("info", "title"), left, top, width,
+                    first_fit(title, "title", width), "title", align=align)
+        for n, (text, color) in enumerate(lines):
+            self._label(("info", n), left, top + 27 + step * n, width,
+                        first_fit(text, "small", width), "small", color, align=align)
 
     def _next_pause(self, path):
         """Text about the next planned pause, empty without one."""
@@ -2361,12 +2345,138 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         ahead = [n for n in self._pauses(path) if n > now]
         return tr("Pause at layer %d") % (min(ahead) + 1) if ahead else ""
 
-    def _corners(self, left, right):
-        """Two small texts in the last line of the upright layout."""
-        y, size = self.H - 24, text_width(right, "small")
-        self._label("left", 12, y, self.W - 30 - size, left, "small", GREY)
-        self._label("right", self.W - 12 - max(size, 96), y, max(size, 96), right,
-                    "small", GREY, align="right")
+    def _print_info(self, path):
+        """What the running print is doing."""
+        percent, elapsed = self._job()
+        message = self._message_text()
+        if not self._printing_yet():
+            known = self.start and self.start.learned and self.start.left is not None
+            step = tr(self._start_step() or "Preparing")
+            self._info(self._start_percent(), step, [
+                (self._minutes_left() if known else
+                 "" if step == tr("Preparing") else tr("Preparing"), GREY),
+                (message or "", WHITE)])
+            return
+        left = self._seconds_left(elapsed)
+        time_left = "--" if left is None else long_time(left)
+        title = time_left if left is None or self.W == 240 else (
+            tr("%s left") % time_left, time_left)
+        layer, pause = self._layer_text(), self._next_pause(path)
+        line = layer and (tr("Layer %s") % layer,
+                          tr("Layer %s") % self._layer_text("%d/%d"),
+                          self._layer_text("%d/%d")), GREY
+        paused = self.pd.status == "paused"
+        if message:
+            line = message, WHITE
+        elif paused and self.paused_at is not None:
+            line = tr("Before layer %d") % (self.paused_at + 1), GREY
+        elif pause and not paused:
+            line = pause, ORANGE
+        self._info(tr("at %d%%") % percent if paused else percent, title, [
+            ("" if left is None else tr("Ends %s") % self._end_text(left), GREY), line],
+            word=tr("Paused") if paused else None)
+
+    # The row at the lower edge: tiles, buttons or a hint
+
+    def _tiles(self):
+        """Nozzle, bed, speed and fan. Heaters show their goal until they reach it."""
+        self._mode("row", "tiles")
+        heat = self._heaters()
+        goals = self.start.goals if self.start else {}
+        x0, y0, _, _ = self.ROW
+        speed = self._status("gcode_move").get("speed_factor", 1.)
+        fan = self._status("fan").get("speed") or 0.
+        for n, name in enumerate(("nozzle", "bed", "speed", "fan")):
+            goal = 0
+            if name in heat:
+                value, goal = heat[name]
+                goal = max(goal, goals.get(name) or 0) if not self._printing_yet() else goal
+                text = "%d\u00b0" % value
+                goal = goal if value < goal - 2 else 0
+            else:
+                text = "%d%%" % round(100 * (speed if name == "speed" else fan))
+            if self.W > 240:
+                self._tile_wide(name, x0 + 78 * n, y0, text, goal, goal and value / goal)
+            else:
+                self._tile_flat(name, x0 + 116 * (n % 2), y0 + 40 * (n // 2), text, goal)
+
+    def _tile(self, name, x, y, w, h, icon, state):
+        """The empty tile with its icon, only when it is new."""
+        if self.drawn.get(("row", name)) != state:
+            self.drawn = {key: value for key, value in self.drawn.items()
+                          if not (isinstance(key, tuple) and key[:2] == ("row", name))}
+            self.drawn["row", name] = state
+            self._box(x, y, w, h, PANEL)
+            self._image("stat_" + name, *icon)
+
+    def _tile_wide(self, name, x, y, text, goal, part):
+        if not goal:
+            self._tile(name, x, y, 74, 72, (x + 27, y + 13), "still")
+            self._label(("row", name, "value"), x + 2, y + 41, 70, text, "text", WHITE,
+                        PANEL, "center")
+            return
+        self._tile(name, x, y, 74, 72, (x + 8, y + 9), "heating")
+        self._label(("row", name, "value"), x + 29, y + 8, 38, text, "text", WHITE, PANEL,
+                    "right")
+        self._label(("row", name, "goal"), x + 4, y + 32, 66, tr("to %d\u00b0") % goal,
+                    "small", ORANGE, PANEL, "center")
+        self._bar(("row", name, "bar"), x + 8, y + 56, 58, part, TRACK)
+
+    def _tile_flat(self, name, x, y, text, goal):
+        self._tile(name, x, y, 112, 36, (x + (8 if goal else 22), y + 8), bool(goal))
+        self._label(("row", name, "value"), x + (32 if goal else 48), y + 7, 40, text,
+                    "text", WHITE, PANEL)
+        if goal:
+            self._label(("row", name, "goal"), x + 72, y + 9, 33, "%d\u00b0" % goal,
+                        "small", ORANGE, PANEL, "right")
+
+    def _large_buttons(self, labels, sel, off=()):
+        """Buttons as large as the tiles that they replace."""
+        self._mode("row", ("buttons", len(labels)))
+        x, y, w, h = self.ROW
+        count, gap = len(labels), 4
+        size, rest = divmod(w - gap * (count - 1), count)
+        font = "text" if all(text_width(label, "text") <= size - 6
+                             for label in labels) else "small"
+        for n, label in enumerate(labels):
+            width, on = size + (rest if n == count // 2 else 0), n == sel
+            back = ORANGE if on else PANEL
+            color = BLACK if on else GREY if n in off else WHITE
+
+            def draw(x=x, width=width, back=back, color=color, label=label):
+                self._box(x, y, width, h, back)
+                text = fit(label, font, width - 4)
+                self._print_text(x + (width - text_width(text, font)) // 2,
+                                 y + (h - FONTS[font][1]) // 2, text, font, color, back)
+            self._put(("row", n), (label, on, n in off, font), draw)
+            x += width + gap
+
+    def _hint(self, text, part=None):
+        """One wide tile: what the knob does, and how far it was turned."""
+        self._mode("row", "hint")
+        x, y, w, h = self.ROW
+        self._put(("row", "card"), 1, lambda: self._box(x, y, w, h, PANEL))
+        self._label(("row", "hint"), x + 8, y + (h // 2 - 11 if part is None else 14),
+                    w - 16, text, "text", WHITE, PANEL, "center")
+        if part is not None:
+            self._bar(("row", "bar"), x + 14, y + 48, w - 28, part, TRACK)
+
+    def _draw_view(self, s):
+        if s.page:
+            (self._draw_heat if s.page == 1 else self._draw_details)(s)
+            return
+        s.path = self.pd.file_name
+        self._draw_stage(s.path, True)
+        self._print_info(s.path)
+        self._tiles()
+
+    def _draw_print(self, s):
+        """Buttons in the place of the tiles, everything else stays."""
+        s.path = self.pd.file_name
+        self._draw_stage(s.path, True)
+        self._print_info(s.path)
+        self._large_buttons((tr("Tune"), tr("Resume") if self.pd.status == "paused" else
+                             tr("Pause"), tr("Stop")), s.sel)
 
     def _start_percent(self):
         if self.start is None:
@@ -2388,145 +2498,170 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         minutes = int(self.start.left / 60. + .5)
         return tr("About %d min") % minutes if minutes else tr("Less than 1 min")
 
+    def _draw_heat(self, s):
+        """The temperatures of the last minutes, and how steady they are."""
+        x, y, w, h = self.HEAT
+        self._put("heat", 1, lambda: self._box(x, y, w, h, PANEL))
+        self._draw_plot(self.HEAT_X, y + 12, 0, h - 40, self.HEAT_COLUMNS, PANEL)
+        minutes = self.HEAT_COLUMNS * 4 * self._update_interval / 60.
+        foot = y + h - 25
+        self._label("from", self.HEAT_X, foot, 90, "-%d min" % round(minutes), "small",
+                    GREY, PANEL)
+        self._label("now", self.HEAT_X + 2 * self.HEAT_COLUMNS - 90, foot, 90, tr("now"),
+                    "small", GREY, PANEL, "right")
+        heat, swing = self._heaters(), self._swing()
+        x0, y0, w0, h0 = self.ROW
+        size = (w0 - 4) // 2
+        for n, name in enumerate(("nozzle", "bed")):
+            x, wide = x0 + n * (size + 4), self.W > 240
+            value, goal = heat[name]
+            self._tile(name, x, y0, size, h0, (x + 10, y0 + (26 if wide else 14)), "page")
+            self._label(("row", name, "value"), x + 36, y0 + (23 if wide else 11), 48,
+                        "%d\u00b0" % value, "title", WHITE, PANEL)
+            steady = swing.get(name)
+            note = "" if not goal else ("+/-%.1f\u00b0" % steady if steady is not None
+                                        else tr("to %d\u00b0") % goal)
+            color = ORANGE if goal and (steady is None or steady > 2.) else GREY
+            if wide:
+                self._label(("row", name, "note"), x + 84, y0 + 27, size - 92, note,
+                            "small", color, PANEL, "right")
+            else:
+                self._label(("row", name, "note"), x + 4, y0 + 45, size - 8, note,
+                            "small", color, PANEL, "center")
+
+    def _swing(self):
+        """Largest distance from the goal lately, only while a heater holds it."""
+        result = {}
+        for n, name in enumerate(("nozzle", "bed")):
+            goals = {pair[n][1] for pair in self.exact}
+            away = [abs(pair[n][0] - pair[n][1]) for pair in self.exact]
+            if len(away) >= 15 and len(goals) == 1 and min(goals) > 0 and max(away) < 10.:
+                result[name] = max(away)
+        return result
+
     def _draw_details(self, s):
-        """The other page of a running print: temperatures and live numbers."""
+        """More numbers of a running print."""
         self._draw_top(s.title)
-        x, y, width, height = self.PLOT
-        height = min(height, 84)
-        self._draw_plot(x, y, width, height)
         elapsed = self._status("print_stats").get("print_duration", 0.)
         move, motion = self._status("gcode_move"), self._status("motion_report")
         flow = max(0., motion.get("live_extruder_velocity") or 0.) * 2.405
         position = move.get("gcode_position") or (0, 0, 0)
         used = (self._status("print_stats").get("filament_used") or 0.) / 1000.
-        facts = [
+        self._facts([
             (tr("Speed"), "%d mm/s" % (motion.get("live_velocity") or 0.)),
-            (tr("Fan"), "%d%%" % round((self._status("fan").get("speed") or 0) * 100)),
+            (tr("Flow"), "%.1f mm3/s" % flow),
             (tr("Height"), "%.1f mm" % position[2]),
-            (tr("Flow"), "%.1f mm\u00b3/s".replace("\u00b3", "3") % flow),
             (tr("Layer"), self._layer_text("%d/%d") or "--"),
             (tr("Time"), long_time(elapsed)),
             (tr("Used"), "%.1f m" % used),
-            (tr("Spool"), self._spool_left() or "--")]
-        y += height + 10
-        if self.W == 240:
-            self._facts(facts, 14, y, self.W - 28, 22)
-            return
-        half = (self.W - 28 - 20) // 2
-        self._facts(facts[0::2], 14, y, half, 25)
-        self._facts(facts[1::2], 34 + half, y, half, 25)
-
-    def _draw_print(self, s):
-        """Buttons for the running print."""
-        s.path = self.pd.file_name
-        percent, elapsed = self._job()
-        ready, paused = self._printing_yet(), self.pd.status == "paused"
-        self._draw_stage(s.path, True)
-        left = self._seconds_left(elapsed)
-        if not ready:
-            title, note = tr("Preparing"), "%d%%" % self._start_percent()
-        elif paused:
-            title, note = tr("Paused"), "%d%%" % percent
-            if self.paused_at is not None:
-                note = tr("Before layer %d") % (self.paused_at + 1)
-        else:
-            title = "%d%%" % percent
-            note = "" if left is None else tr("%s left") % long_time(left)
-        self._two_lines(self._message_text() or title, note)
-        self._buttons((tr("Tune"), tr("Resume") if paused else tr("Pause"), tr("Stop")), s.sel)
-
-    def _two_lines(self, title, note, color=GREY):
-        """A title and a note above the buttons."""
-        y = self.STAGE_H + 3
-        if self.W > 240:
-            size = min(190, text_width(note, "small"))
-            self._label("title", 14, y, self.W - 38 - size, title, "text")
-            self._label("line", self.W - 14 - 190, y + 3, 190, note, "small", color,
-                        align="right")
-        else:
-            self._label("title", 14, y, self.W - 28, title, "text")
-            self._label("line", 14, y + 21, self.W - 28, note, "small", color)
+            (tr("Spool"), self._spool_left() or "--")], 14, 46, self.W - 28,
+            27 if self.W > 240 else 32)
 
     def _draw_begin(self, s):
         self._draw_stage(s.path, False, -1)
-        self._big_number(0)
-        self._side(tr("Starting"), [(self._job_name(s.path), GREY)])
+        self._info(0, tr("Starting"), [(self._job_name(s.path), GREY)])
+        self._tiles()
 
     def _draw_done(self, s):
-        """First the result, a click brings the buttons."""
         self._draw_stage(s.path, False)
-        stats = self._status("print_stats")
+        self._mode("info", "done")
+        stats, movie = self._status("print_stats"), self._movie(s.path)
         used = (stats.get("filament_used") or 0.) / 1000.
         took = long_time(stats.get("print_duration", 0.))
         used = "%.1f m" % used if used >= .1 else ""
-        if s.asked:
-            self._two_lines(tr("Print done"), took + (", " + tr("%s used") % used if used else ""))
-            self._buttons((tr("Print again"), tr("Close")), s.sel)
-            return
-        x, y = 12, self.STAGE_H + self.NUMBER_Y
+        layers = tr("%d layers") % len(movie.layers) if movie else ""
+        both = ", ".join(t for t in (used, layers) if t)
+        x0, y0, w, _ = self.INFO
+        wide = self.W > 240
+        x, y = x0 + (6 if wide else 4), y0 + (10 if wide else 14)
 
         def check():
-            self._box(x, y, 48, 48, ORANGE)
-            self._fill(BLACK, [(x + 11 + n, y + 21 + n, x + 12 + n, y + 27 + n)
+            self._box(x, y, 44, 44, ORANGE)
+            self._fill(BLACK, [(x + 9 + n, y + 19 + n, x + 10 + n, y + 25 + n)
                                for n in range(0, 9, 2)]
-                       + [(x + 21 + n, y + 29 - n, x + 22 + n, y + 35 - n)
+                       + [(x + 19 + n, y + 27 - n, x + 20 + n, y + 33 - n)
                           for n in range(0, 16, 2)])
-        self._put("check", 1, check)
-        self._label("ask", x + 60, y + 7, 90, tr("Done"), "large")
-        movie = self._movie(s.path)
-        layers = tr("%d layers") % len(movie.layers) if movie else ""
-        if self.W > 240:
-            self._label("side", 160, y - 1, self.W - 172, took, "title", align="right")
-            for n, text in enumerate((", ".join(t for t in (used, layers) if t),
-                                      self._job_name(s.path))):
-                self._label(("side", n), 160, y + 25 + 20 * n, self.W - 172, text,
-                            "small", GREY, align="right")
+        self._put(("info", "check"), 1, check)
+        done = tr("Done")
+        font = "large" if text_width(done, "large") <= 92 else "title"
+        self._label(("info", "word"), x + 52, y + (4 if font == "large" else 9), 94, done,
+                    font)
+        if wide:
+            self._label(("info", "title"), x, y0 + 64, w - 8, took, "title")
+            self._label(("info", 0), x, y0 + 94, w - 8, first_fit((both, used), "small",
+                                                                  w - 8), "small", GREY)
+            self._label(("info", 1), x, y0 + 114, w - 8, self._job_name(s.path), "small",
+                        GREY)
         else:
-            self._label("side", 150, y + 5, self.W - 162, took, "small", align="right")
-            self._label(("side", 0), 150, y + 25, self.W - 162, used, "small", GREY,
-                        align="right")
-            self._corners(self._job_name(s.path), layers)
+            left = x + 52 + text_width(done, font) + 4
+            size = x0 + w - 6 - left
+            for n, (text, color) in enumerate(((took, WHITE), (used, GREY),
+                                               (layers, GREY))):
+                self._label(("info", n), left, y0 + 8 + 19 * n, size,
+                            first_fit((text, ""), "small", size), "small", color,
+                            align="right")
+        self._large_buttons((tr("Print again"), tr("Close")), s.sel)
 
     def _draw_start(self, s):
         movie = self.movie[1] if self.movie[0] == s.path else None
         self._draw_stage(s.path, False, s.scrub)
         if s.scrub is not None:
-            if self.drawn.get("mode") != "layers":
-                self._clear_block()
-                self.drawn["mode"] = "layers"
             self._pick_block(s, tr("Click: options"))
             return
-        if self.drawn.get("mode") == "layers":
-            self._clear_block()
         info, left = s.info, self.spool["left"] if self.spool else None
         grams = info.get("grams", 0)
         pauses = len(self._pauses(s.path))
-        note, color = ", ".join(t for t in (
-            long_time(info["seconds"]) if info.get("seconds") else "", " ".join(t for t in (
-                "%d g" % round(grams) if grams >= .5 else "",
-                info.get("type", "")) if t)) if t), GREY
+        amount = " ".join(t for t in ("%d g" % round(grams) if grams >= .5 else "",
+                                      info.get("type", "")) if t)
+        note, color = "", ORANGE
         if self._wrong_filament(info):
-            note, color = tr("Spool is %s, not %s") % (
-                self.spool["material"], info["type"]), ORANGE
+            note = tr("Spool is %s, not %s") % (self.spool["material"], info["type"])
         elif left is not None and grams > left:
-            note, color = tr("Only %d g left, needs %d g") % (left, round(grams)), ORANGE
+            note = tr("Only %d g left, needs %d g") % (left, round(grams))
         elif pauses:
-            note = (tr("1 pause planned") if pauses == 1
-                    else tr("%d pauses planned") % pauses)
-        self._two_lines(self._job_name(s.path), note, color)
-        self._buttons((tr("Print"), tr("Layers"), tr("Back")), s.sel, () if movie else (1,))
+            note, color = (tr("1 pause planned") if pauses == 1
+                           else tr("%d pauses planned") % pauses), GREY
+        self._mode("info", "start")
+        x0, y0, w, _ = self.INFO
+        name = self._job_name(s.path)
+        took = long_time(info["seconds"]) if info.get("seconds") else ""
+        if self.W > 240:
+            x, width = x0 + 6, w - 8
+            names = wrap(name, "text", width)
+            if len(names) > 2:
+                names = [names[0], fit(" ".join(names[1:]), "text", width)]
+            notes = wrap(note, "small", width)[:2]
+            for n in range(2):
+                self._label(("info", "name", n), x, y0 + 5 + 21 * n, width,
+                            names[n] if n < len(names) else "", "text")
+                self._label(("info", "note", n), x, y0 + 113 + 18 * n, width,
+                            notes[n] if n < len(notes) else "", "small", color)
+            top = y0 + (56 if len(names) > 1 else 45)
+            if self.drawn.get(("info", "top"), top) != top:
+                for key in ("title", 0):
+                    self.drawn.pop(("info", key), None)
+                self._fill(BLACK, [(x, y0 + 47, x + width - 1, y0 + 104)])
+            self.drawn["info", "top"] = top
+            self._label(("info", "title"), x, top, width, took, "title")
+            self._label(("info", 0), x, top + 28, width, amount, "small", GREY)
+        else:
+            x, width = x0 + 4, w - 8
+            size = text_width(amount, "small")
+            self._label(("info", "name", 0), x, y0 + 4, width, name, "text")
+            self._label(("info", "title"), x, y0 + 26, width - size - 6, took, "title")
+            self._label(("info", 0), x + width - 110, y0 + 31, 110, amount, "small", GREY,
+                        align="right")
+            self._label(("info", "note", 0), x, y0 + 52, width, note, "small", color)
+        self._large_buttons((tr("Print"), tr("Layers"), tr("Back")), s.sel,
+                            () if movie else (1,))
 
     def _pick_block(self, s, hint):
         """A chosen layer in place of the percentage."""
         total = len(self.movie[1].layers)
-        self._big_number(s.scrub + 1, "")
         planned = s.scrub in self._pauses(s.path)
-        title = tr("of %d layers") % total
-        if self.W == 240 and (total > 99 or text_width(title, "title") > (
-                self.W - 12 - self.SIDE_X)):
-            title = tr("of %d") % total
-        self._side(title, [(
-            tr("Pause planned") if planned else hint, ORANGE if planned else GREY)])
+        self._info(s.scrub + 1, (tr("of %d layers") % total, tr("of %d") % total), [
+            (tr("Pause planned") if planned else "", ORANGE)], unit="")
+        self._hint(hint, (s.scrub + 1.) / total)
 
     def _draw_pick(self, s):
         self._draw_stage(s.path, False, s.scrub)
@@ -2544,33 +2679,44 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         full = movie.image(-1)
         self._paint_model(movie, (name, len(gone)), bytes(
             v + shift[o] if v >= MODEL else v for v, o in zip(full, movie.owners)))
-        title = tr("Back") if name is None else part_name(name)
-        self._two_lines(title, "" if name is None else tr("%d of %d") % (
-            s.sel + 1, len(s.parts)))
-        self._label("hint2", 14, self.H - 30, self.W - 28, (
-            tr("Click: go back") if name is None else
-            tr("Already skipped") if name in gone else tr("Click: skip this part")),
-            "small", GREY)
+        self._mode("info", "skip")
+        x0, y0, w, _ = self.INFO
+        self._label(("info", "name", 0), x0 + 6, y0 + 10, w - 8,
+                    tr("Back") if name is None else part_name(name), "title")
+        self._label(("info", 0), x0 + 6, y0 + 38, w - 8, "" if name is None else (
+            tr("%d of %d") % (s.sel + 1, len(s.parts))), "small", GREY)
+        self._hint(tr("Click: go back") if name is None else
+                   tr("Already skipped") if name in gone else tr("Click: skip this part"))
 
     # ---- other pages ----
 
-    def _draw_plot(self, x0, y0, width, height):
+    def _draw_plot(self, x0, y0, width, height, columns=112, back=BLACK):
         """Nozzle in color and bed in grey over the last minutes."""
-        data = list(self.history)
+        data = list(self.history)[-columns:]
         heat = self._heaters()
         peak = max([60, heat["nozzle"][1], heat["bed"][1]] + [max(p) for p in data])
         scale = (int(peak) // 50 + 1) * 50
-        left, last = x0 + (width - 224) // 2, y0 + height - 1
+        left = x0 + (max(0, width - 2 * columns)) // 2
+        last = y0 + height - 1
 
         def y_of(value):
             return last - int((height - 3) * max(0., min(1., value / float(scale))))
+        marks = [] if back == BLACK else [v for v in (100, 200) if v < scale]
         if self._put("graph", scale, lambda: self.lcd.draw_rectangle(
-                1, BLACK, left, y0, left + 223, last)):
-            for column in range(112):
+                1, back, left, y0, left + 2 * columns - 1, last)):
+            for column in range(columns):
                 self.drawn.pop(("column", column), None)
+            for n, value in enumerate((100, 200) if back != BLACK else ()):
+                self.drawn.pop(("mark", n), None)
+                self.lcd.draw_rectangle(1, back, x0 - 34, y0, x0 - 1, last)
+            for n, value in enumerate(marks):
+                self._label(("mark", n), x0 - 34, y_of(value) - 9, 30, "%d\u00b0" % value,
+                            "small", GREY, back)
+                self.lcd.art.append((TRACK, (left, y_of(value), left + 2 * columns - 1,
+                                             y_of(value))))
         layers = [], [], [], []
         for n in range(len(data)):
-            column = 112 - len(data) + n
+            column = columns - len(data) + n
             now, before = data[n], data[max(0, n - 1)]
             spans = tuple((min(y_of(a), y_of(b)) - 1, max(y_of(a), y_of(b)))
                           for a, b in zip(now, before))
@@ -2579,16 +2725,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 continue
             x = left + 2 * column
             if key in self.drawn:
-                layers[0].append((BLACK, (x, y0, x + 1, last)))
+                layers[0].append((back, (x, y0, x + 1, last)))
             self.drawn[key] = spans
-            layers[1].append((PANEL, (x, last, x + 1, last)))
+            layers[1].extend((PANEL if back == BLACK else TRACK, (x, y, x + 1, y))
+                             for y in [last] + [y_of(v) for v in marks])
             layers[2].append((GREY, (x, spans[1][0], x + 1, spans[1][1])))
             layers[3].append((ORANGE, (x, spans[0][0], x + 1, spans[0][1])))
-        if not self.lcd.art:
+        if not self.lcd.art or len(self.lcd.art) <= len(marks):
             for layer in layers:
                 self.lcd.art.extend(layer)
         else:
-            for n in range(112):
+            for n in range(columns):
                 self.drawn.pop(("column", n), None)
 
     def _draw_graph(self, s):
@@ -3806,7 +3953,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._text(8, 6, "Old: loading-bar 47min", GREY)
         y = 30
         for font, text in (("title", "Ender-3 V3 SE"),
-                           ("text", "loading-bar-fidget, 47 min"),
+                           ("text", "fidget-bar, 47 min"),
                            ("small", "Ends 21:19, layer 30/76, 215\u00b0"),
                            ("large", "Filament")):
             height, width = FONTS[font][1], text_width(text, font)
@@ -4014,9 +4161,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return
         if s.kind == "graph":
             return
-        if s.kind == "done" and not s.asked:
-            self._click()
-            return
         if s.scrub is not None:
             last = len(self.movie[1].layers) - 1
             low = s.first if s.kind == "pick" else 0
@@ -4044,10 +4188,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif s.kind == "view":
             self._switch("print")
         elif s.kind == "done":
-            if not s.asked:
-                s.asked = True
-                self._clear_block()
-            elif s.sel == 0:
+            if s.sel == 0:
                 self._menu_start(s.path)
             else:
                 self.Goto_MainMenu()
@@ -4181,6 +4322,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.history.append((
                 self.pd.thermalManager["temp_hotend"][0]["celsius"],
                 self.pd.thermalManager["temp_bed"]["celsius"]))
+            self.exact.append([(status.get("temperature", 0.), status.get("target", 0.))
+                               for status in (self._status("extruder"),
+                                              self._status("heater_bed"))])
         if self.screen.tick is not None:
             self.screen.tick()
         idle = self._now() - self.last_input
@@ -4221,7 +4365,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 class WideUI(E3v3seUI):
     """The display turned by 90 degrees, with the knob on the right."""
     LAYOUT, W, H, COLS, ROWS = "sideways", 320, 240, 38, 6
-    STAGE_H, NUMBER_Y, SIDE_X, NAME_Y, ASK_Y = 160, 12, 124, 164, 24
+    NAME_Y, ASK_Y = 164, 24
+    STAGE_W, STAGE_H = 164, 164
+    INFO, ROW = (162, 6, 152, 152), (6, 162, 308, 72)
+    HEAT, HEAT_COLUMNS, HEAT_X = (6, 6, 308, 152), 112, 74
     PLOT, MESH = (48, 40, 224, 84), (2, 38, 218, 60)
     SAVER_Y = 66
     CARD, CARD_ROWS = (6, 38, 118, 196), (128, ROW_Y, 6)

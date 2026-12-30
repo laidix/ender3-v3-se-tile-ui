@@ -297,7 +297,7 @@ RE.run(2);sd.s['progress']=.42;ps.s['print_duration']=58*60.;RE.run(2);assert ui
 key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
 key('up',CL);key(CL);RE.run(1.5);snap('Paused');key(CL);RE.run(1.5);assert ps.s['state']=='printing'
 key(D,CL);snap('Stop print');key(CL);assert top()=='printing'
-sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(3.5);rest();snap('Print done');same('done');assert ui.screen.sel==1;key(CL);assert ui.screen.kind=='done';same('done, buttons');key(CL);assert ui.screen.kind=='home'
+sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(3.5);rest();snap('Print done');same('done');assert ui.screen.sel==1;key(CL);assert ui.screen.kind=='home'
 ps.s['state']='printing';RE.run(2);key(CL,D,CL,D,CL);RE.run(2);assert ps.s['state']=='cancelled' and top()=='main'
 mp.status={'is_active':True,'z_position':5.};RE.run(2);key(D);assert log[-1]=='TESTZ Z=-1.0';key(CL);snap('Z calibration');key('long_click');mp.status={'is_active':False};RE.run(2)
 assert log.count('ACCEPT')==1
@@ -335,7 +335,7 @@ ps.s['state']='cancelled';RE.run(3)
 G.get_int=lambda s,k,d,minval=0,maxval=0:d
 G.error=Err
 if not WIDE:ui.cmd_ROTATE_TEST(G());RE.run(1);assert P.rot==1;snap('Rotate test');key(CL);RE.run(1);assert P.rot==0 and top()=='main'
-job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert ui.screen.kind=='done' and ui.screen.sel==1;snap('Done');same();key('up');rest();snap('Done, buttons');same();key('up');snap('Print again');key(CL);assert ui.screen.kind=='start' and ui.screen.path=='thumb3.gcode';key(D,D,CL);go('back')
+job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert ui.screen.kind=='done' and ui.screen.sel==1;snap('Done');same();key('up');rest();same();snap('Print again');key(CL);assert ui.screen.kind=='start' and ui.screen.path=='thumb3.gcode';key(D,D,CL);go('back')
 ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.3);job('thumb2',.6);snap('Thumb fallback');key(CL);RE.run(1);snap('Fallback, click');ps.s['state']='cancelled';RE.run(2);ui.movie=('thumb2.gcode',False);ui._menu_start('thumb2.gcode');RE.run(8);snap('Fallback, start');ui.Goto_MainMenu();RE.run(1)
 
 # ---- new features ----
@@ -368,7 +368,7 @@ ex.s.update(target=200.);RE.run(1.2);go('unload');RE.run(1.5);s=log[-1];assert s
 # change of the filament: one bar for all steps, that never goes back
 def bar():
     rest()
-    x=16;y=ui.ASK_Y+44+23*(2 if WIDE else 3)+17;return sum(P.i.getpixel((k,y))==c565(U.ORANGE) for k in range(x,W-16))
+    x=16;y=ui.ASK_Y+44+23*(3 if WIDE else 4)+17;return sum(P.i.getpixel((k,y))==c565(U.ORANGE) for k in range(x,W-16))
 BUSY=[0.];_run=G.run_script
 def slow_run(s,x):
     if BUSY[0] and x.endswith('M400'):
@@ -422,15 +422,27 @@ go('back')
 key(CL);RE.run(1.5);assert ps.s['state']=='paused';key('up',CL);assert 'filament' in [x.label for x in ui.screen.rows];snap('Tune when paused');go('filament');assert top()=='filament';go('back');assert top()=='tune';go('back')
 assert ui.screen.kind=='print';RE.run(400);assert ui.is_dimmed and ui.screen.kind=='print';key(D);assert not ui.is_dimmed;key(CL) if ui.screen.sel==1 else key('up',CL)
 RE.run(400);assert ps.s['state']=='printing' and not ui.is_dimmed,'must stay bright while printing'
-ps.s['state']='complete';RE.run(3.5);assert ui.screen.kind=='done';key(CL,CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
+ps.s['state']='complete';RE.run(3.5);assert ui.screen.kind=='done';key(CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
 ps.s['state']='standby';RE.run(2)
 # slicer estimate at 0%
 shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert U.long_time(ui._seconds_left(0.))=='47 min',ui._seconds_left(0.);ps.s['state']='cancelled';RE.run(2)
+# the print screen is a grid: cards, tiles and buttons end on the same lines
+def edges(line,horizontal):
+    '''Where cards begin and end on one line of the screen.'''
+    p=[P.i.getpixel((k,line) if horizontal else (line,k))!=(0,0,0) for k in range(W if horizontal else H)];return [k for k in range(1,len(p)) if p[k]!=p[k-1]]
+job('thumb3',.6);RE.run(4);x,y,w,h=ui.INFO;rx,ry,rw,rh=ui.ROW;foot=ry+rh-3
+if WIDE:
+    assert edges(foot-6,True)==[6,80,84,158,162,236,240,314],edges(foot-6,True)
+    assert edges(150,True)==[6,158] and edges(10,False)[:4]==[6+1,158-1,162+1,234-1] or edges(14,False)==[6,158,162,234],(edges(150,True),edges(14,False))
+else:
+    assert edges(foot-6,True)==[6,118,122,234] and edges(14,True)==[6,234] and edges(13,False)[:2]==[6,158] and edges(13,False)[-4:]==[238,274,278,314],(edges(foot-6,True),edges(13,False))
+key(CL);RE.run(2);e=edges(foot-6,True);assert e[0]==6 and e[-1]==(314 if WIDE else 234) and [b-a for a,b in zip(e[1::2],e[2::2])]==[4,4],e
+key(D,D);RE.run(16);ps.s['state']='cancelled';RE.run(2)
 # pages of the print view
 def frame():
     while ui.lcd.running:RE.run(.05)
     return P.i.copy()
-ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Page 2');same();key(D);assert ui.screen.page==1
+ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Temperatures while printing');same();key(D);assert ui.screen.page==2;RE.run(2);frame();snap('Numbers');same();key(D);assert ui.screen.page==2
 key('up','up');assert ui.screen.page==0;RE.run(6);m2=frame();assert list(m1.getdata())==list(m2.getdata()),'model page must come back unchanged'
 key(D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from a page');same();RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
@@ -475,9 +487,9 @@ for how in(D,'up'):
             if RE.t>t0+.2:assert bars()==1
 ui.Goto_MainMenu();RE.run(1)
 # 100 and more need more room
-sd.s['file_size']=0;job('thumb2',1.);RE.run(2);assert ui.drawn['number'][0]=='100' and ui.drawn['unit'][0]=='%',ui.drawn;snap('100%');same('100');ps.s['state']='cancelled';RE.run(2)
+sd.s['file_size']=0;job('thumb2',1.);RE.run(2);assert ui.drawn['info','number'][0]=='100' and ui.drawn['info','unit'][0]=='%',ui.drawn;snap('100%');same('100');ps.s['state']='cancelled';RE.run(2)
 ui._menu_start('thumb2.gcode');RE.run(8);key(D,CL);ui.screen.scrub=97;ui.refresh();RE.run(1)
-for k in range(4):key(D);assert ui.drawn['number'][0]==str(99+k),ui.drawn;same('layer %d'%(99+k));assert ui.drawn['number'][4][1]<ui.drawn['side'][4][0]
+for k in range(4):key(D);assert ui.drawn['info','number'][0]==str(99+k),ui.drawn;same('layer %d'%(99+k));assert WIDE or ui.drawn['info','number'][4][1]<ui.drawn['info','title'][4][0]
 snap('Layer above 100');key('up','up','up','up');same('back below 100');key(CL);go('back');ui.Goto_MainMenu();RE.run(1)
 start();snap('First lines');assert set(json.load(open(U.LESSONS)))=={'homing','mesh','bed','nozzle','rest'};start(' again')
 ex.s.update(target=0.);bed.s.update(target=0.)
@@ -513,10 +525,10 @@ key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui
 sd.cmd_from_sd=True;sd.current_file=O(name='/tmp/e3v3se-ui-test/thumb3.gcode');n1=len(log)
 sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');assert log[n1:]==['G1 X1']
 sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
-RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['title'][0]==TR('Paused') and ui.drawn['line'][0]==TR('Before layer %d')%(ui.paused_at+1),ui.drawn;same();ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
+RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['info','word'][0]==TR('Paused') and ui.drawn['info',1][0]==TR('Before layer %d')%(ui.paused_at+1),ui.drawn;same();ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
 # the finished screen waits a moment
-ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state='complete');sd.s['file_size']=0;RE.run(1.4);assert ui.screen.kind=='view';RE.run(3);assert ui.screen.kind=='done';key(CL);ps.s['state']='cancelled';RE.run(2)
+ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state='complete');sd.s['file_size']=0;RE.run(1.4);assert ui.screen.kind=='view';RE.run(3);assert ui.screen.kind=='done';ps.s['state']='cancelled';RE.run(2)
 assert U.without_time('Cube_PLA_12m3s')=='Cube_PLA' and U.without_time('a_4h51m')=='a' and U.without_time('part_v3')=='part_v3' and U.without_time('12m3s')=='12m3s'
 # menu entries after the example of Prusa
 ob['temperature_sensor raspberry_pi']=Stat(temperature=51.2);ob['system_stats']=Stat(sysload=.42);ex.s['power']=.31;ex.s['pressure_advance']=.04
@@ -530,12 +542,12 @@ def begin():
     ps.s.update(state='printing',filename=NAME,print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.,is_active=True)
 shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/tiny.gcode')
 for NAME in('thumb3.gcode','tiny.gcode'):
-    ui.movie=(None,None);ui._menu_start(NAME);RE.run(8);assert ui.canvas[0][0] is ui.movie[1];box=(0,0,W,ui.STAGE_H);full=P.i.crop(box).copy()
+    ui.movie=(None,None);ui._menu_start(NAME);RE.run(8);assert ui.canvas[0][0] is ui.movie[1];box=(0,0,ui.STAGE_W,160);full=P.i.crop(box).copy()
     real_run=G.run_script;G.run_script=lambda s,x:(log.append(x),begin());ui.key_event(CL,RE.t);frames=[]
     for k in range(60):RE.run(.05);frames.append(P.i.crop(box).copy())
     G.run_script=real_run;assert ui.screen.kind=='view';snap('Started '+NAME);grey=frames[-1];a,b=full.load(),grey.load();assert full.getcolors()!=grey.getcolors()
     for k,f in enumerate(frames):
-        c=f.load();bad=[(x,y) for x in range(W) for y in range(ui.STAGE_H) if c[x,y] not in(a[x,y],b[x,y])];assert not bad,(NAME,k,len(bad),min(bad),max(bad),f.save('/tmp/a.png'),grey.save('/tmp/b.png'),full.save('/tmp/c.png'))
+        c=f.load();bad=[(x,y) for x in range(ui.STAGE_W) for y in range(160) if c[x,y] not in(a[x,y],b[x,y])];assert not bad,(NAME,k,len(bad),min(bad),max(bad),f.save('/tmp/a.png'),grey.save('/tmp/b.png'),full.save('/tmp/c.png'))
     ps.s['state']='cancelled';sd.s['is_active']=False;RE.run(2)
 # loading: the cube follows the number that the renderer leaves
 real=U.make_movie;part='/tmp/e3v3se-ui-part';go_on=[0]

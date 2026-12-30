@@ -7,7 +7,7 @@ Needs the display file of this version. Nothing here is released yet.
 - The display looks for commands every 10 instead of 50 ms, and the module waits only as
   long as the display really needs, measured with the new command `SCREEN_TIMING`
 - Every screen is new: large text, no lines, one orange thing at a time
-- Our own fonts, in which each letter has its own width
+- New font: JetBrains Mono, all letters are equally wide and clear on the large pixels
 - The model is solid, in the middle of a grey card. It fills with color layer by layer, so
   there is no progress bar any more. A new layer appears about five times faster
 - New start-up picture with the version: empty tiles that turn into the main
@@ -18,14 +18,17 @@ Needs the display file of this version. Nothing here is released yet.
   last row of Settings
 - Menus sorted by what you want to do: Control has everything that moves or heats the
   printer, Filament has its own tile, Settings has the Z offset, the spool and the restart
-- While printing, a turn of the knob shows the temperature graph and live numbers
+- New print screen: the model, the percentage, the time, and tiles for nozzle, bed, speed
+  and fan. A click only replaces the tiles with buttons, the rest stays
+- While printing, a turn of the knob shows the temperatures as a large graph and how far
+  they swing around the goal. The next page has live numbers
 - The time left in large digits when nobody has touched the knob for a while during a
   print. *Settings*, *Screen*, *Big time left* turns it off
 - The file list shows a preview, the time and the filament of the selected file as soon as
   the knob rests. The last print comes first, and Back returns to the same file
 - The main screen shows the name of the last print, from the history of Moonraker
-- New last screen of a print: a check mark, the time, the filament and the layers. A click
-  brings Print again and Close
+- New last screen of a print: a check mark, the time, the filament and the layers, with
+  Print again and Close
 - Accents in file names are left out instead of shown as question marks
 - An orange frame shows the selected row and moves without drawing any text again
 - Long lists turn a page at the edge instead of moving all rows with every step

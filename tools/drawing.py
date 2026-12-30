@@ -4,10 +4,10 @@ from PIL import Image, ImageDraw, ImageFont
 W,H=240,320
 BG=(0,0,0);OR=(255,110,16);WH=(255,255,255);GR=(150,150,150);PN=(34,34,34);LN=(60,60,60)
 MONO='/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf'
-INTER=os.environ.get('INTER','/usr/share/fonts/opentype/inter')
+FONTS=os.path.join(os.path.dirname(os.path.abspath(__file__)),'fonts')
 CELL={'6x12':(6,12,10),'8x16':(8,16,13.33),'12x24':(12,24,20),'16x32':(16,32,26.67),'24x48':(24,48,40)}
 def sans(sz,wg=600):
-    return ImageFont.truetype(f"{INTER}/Inter-{'Bold' if wg>=700 else 'SemiBold'}.otf",sz)
+    return ImageFont.truetype(f"{FONTS}/JetBrainsMono-{'Bold' if wg>=700 else 'SemiBold'}.ttf",sz)
 def label(t,w,h,fg=WH,bg=BG,sz=14,al='l',wg=600):
     i=Image.new('RGB',(w,h),bg);d=ImageDraw.Draw(i);f=sans(sz,wg)
     assert d.textlength(t,f)<=w,(t,w)
@@ -66,9 +66,9 @@ def splash(theme,layout='upright'):
     w,h=(320,240) if layout=='sideways' else (240,320);S=4
     accent={'orange':(255,110,16),'green':(112,196,48)}[theme]
     i=Image.new('RGB',(w*S,h*S),BG);d=ImageDraw.Draw(i)
-    face=lambda weight,size:ImageFont.truetype(INTER+'/Inter-%s.otf'%weight,size*S)
+    face=lambda weight,size:ImageFont.truetype(FONTS+'/JetBrainsMono-%s.ttf'%weight,size*S)
     text=lambda x,y,t,c,f:d.text((x*S,y*S),t,c,f,anchor='ls')
-    text(12,27,'Ender-3 V3 SE' if w>h else 'Ender-3',WH,face('Bold',19))
+    text(12,27,'Ender-3 V3 SE' if w>h else 'Ender-3',WH,face('Bold',18.33))
     for name,(x,y,a,b) in tiles.items():
         d.rounded_rectangle((x*S,y*S,(x+a)*S-1,(y+b)*S-1),7*S,fill=accent if name=='print' else (40,40,40))
     x,y,a,b=tiles['print'];k=40;foot=y+b/2+2.12*k/2
@@ -77,7 +77,7 @@ def splash(theme,layout='upright'):
                         ([P(1,0,0),P(1,1,0),P(1,1,1),P(1,0,1)],BG),
                         ([P(0,0,1),P(1,0,1),P(1,1,1),P(0,1,1)],WH)): d.polygon(points,fill=color)
     y=164 if w>h else 228  # NAME_Y in the module
-    text(14,y+28,'Tile UI',WH,face('Bold',27))
-    text(14+face('Bold',27).getlength('Tile UI ')/S,y+28,version(),GR,face('Bold',19))
-    text(14,y+50,'Starting',GR,face('SemiBold',13))
+    text(14,y+28,'Tile UI',WH,face('Bold',25))
+    text(14+face('Bold',25).getlength('Tile UI ')/S,y+28,version(),GR,face('Bold',18.33))
+    text(14,y+50,'Starting',GR,face('SemiBold',11.67))
     return i.resize((w,h),Image.LANCZOS)
