@@ -18,6 +18,9 @@ second page: the temperatures as a graph, speed, flow, height, fan, filament and
 **Click** for the buttons: Tune, Pause and Stop. After 15 seconds without input
 they disappear again. A planned pause is announced next to the percentage.
 
+If nobody touches the knob for the time set in *Dim after*, the time left is shown in
+large digits. Any turn or click brings the model back.
+
 **Tune** holds speed, flow, fan, temperatures and the Z offset. *Pause at a
 layer* and *Skip a part* are there too, and *Filament* while the
 print is paused.

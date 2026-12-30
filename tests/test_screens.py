@@ -264,7 +264,17 @@ def job(f,p):
     print(f,p,'%.1fs'%(RE.t-t0))
 job('thumb3',.0);assert ui.movie[1],ui.movie;snap('0%');job('thumb3',.26);snap('26%');job('thumb3',.6);a=P.i.copy();snap('60%')
 C=[[100,.0],[200,.5],[300,1.]];assert [U.time_part(C,p) for p in(0,100,150,250,300,900)]==[0.,0.,.25,.75,1.,1.] and ui.clocks['thumb3.gcode'] and ui._job()[0]==int(100*U.time_part(ui.clocks['thumb3.gcode'],sd.s['file_position']))
-same('60%');key(CL);assert ui.screen.kind=='print';RE.run(.2);snap('After a click');same();RE.run(20);assert ui.screen.kind=='view';same('back')
+same('60%')
+# nobody touches the knob: the time left in large digits
+RE.run(280);assert ui.screen.kind=='view';RE.run(30);assert ui.screen.kind=='timeleft' and not ui.is_dimmed,ui.screen.kind;snap('Time left');same('time left')
+for t in(.62,.9,.985):
+    ps.s['print_duration']=t*7200;sd.s.update(progress=t,file_position=int(t*sd.s['file_size']));RE.run(3);snap('Time left %d'%(t*100));same('time left %s'%t)
+_left=ui._seconds_left
+for v in(None,45,600,3599,3600,35990,36000,360000):ui._seconds_left=lambda e,v=v:v;RE.run(2);snap('Time left: %s'%v);same('left %s'%v)
+ui._seconds_left=_left;key(D);assert ui.screen.kind=='view' and ui.screen.page==0;RE.run(305);assert ui.screen.kind=='timeleft';ps.s['state']='paused';RE.run(2);assert ui.screen.kind=='print';ps.s['state']='printing';RE.run(2)
+ui.Goto_MainMenu();RE.run(305);assert ui.screen.kind=='timeleft';ui.show_popup('Test');RE.run(1);key(CL);RE.run(2);assert ui.screen.kind=='view',ui.screen.kind
+ui.settings['left']=False;RE.run(320);assert ui.screen.kind=='view';ui.settings['left']=True;ui._wake();job('thumb3',.6)
+key(CL);assert ui.screen.kind=='print';RE.run(.2);snap('After a click');same();RE.run(20);assert ui.screen.kind=='view';same('back')
 key(CL);assert ui.screen.kind=='print';key('up',CL);assert top()=='tune';RE.run(40);assert top()=='tune';same();key(CL);assert ui.screen.kind=='print'
 key(CL);RE.run(40);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused');key(CL);RE.run(25);assert ui.screen.kind=='view';same()
 ps.s['state']='cancelled';RE.run(2);job('thumb2',.6);snap('60% (2)');ps.s['state']='cancelled';RE.run(2);job('thumb4',.3);snap('30%')

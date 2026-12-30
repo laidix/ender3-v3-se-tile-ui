@@ -16,6 +16,8 @@ Needs the display file of this version. Nothing here is released yet.
 - Menus sorted by what you want to do: Control has everything that moves or heats the
   printer, Filament has its own tile, Settings has the Z offset, the spool and the restart
 - While printing, a turn of the knob shows the temperature graph and live numbers
+- The time left in large digits when nobody has touched the knob for a while during a
+  print. *Settings*, *Screen*, *Big time left* turns it off
 - Print again on the last screen of a print
 - Accents in file names are left out instead of shown as question marks
 - An orange frame shows the selected row and moves without drawing any text again

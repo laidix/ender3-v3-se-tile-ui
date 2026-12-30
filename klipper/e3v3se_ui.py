@@ -302,6 +302,7 @@ CHOICES = (
     ("dim", "Dim after", ((60, "1 min"), (300, "5 min"), (900, "15 min"),
                           (0, "Never"))),
     ("clock", "Idle clock", ((True, "On"), (False, "Off"))),
+    ("left", "Big time left", ((True, "On"), (False, "Off"))),
     ("moves", "Animations", ((True, "On"), (False, "Off"))))
 MATERIALS = (("pla", (200, 60)), ("petg", (230, 80)), ("abs", (240, 90)),
              ("asa", (250, 95)), ("tpu", (220, 50)))
@@ -1214,7 +1215,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.presets.append((name.replace("_", " "), config.getintlist(
                     option, count=2)))
         self.settings = {"sort": "time", "close": 0, "dim": self.dim_after,
-                         "clock": self.screensaver,
+                         "clock": self.screensaver, "left": True,
                          "moves": config.getboolean("animations", True)}
         self.changed = {}
         self._read_settings()
@@ -2357,6 +2358,69 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.drawn["saver"] = clock
         self._label("date", 12, y + 76, self.W - 24, time.strftime("%A, %d %B"),
                     "text", GREY, align="center")
+
+    def _draw_timeleft(self, s):
+        """While nobody touches the knob: readable from the other side of the room."""
+        percent, elapsed = self._job()
+        left, y = self._seconds_left(elapsed), self.SAVER_Y
+        if left is None:
+            parts, note = [(str(percent), "%")], "printed"
+        else:
+            minutes = max(1, int(left) // 60)
+            hours, rest = divmod(minutes, 60)
+            if not hours:
+                parts = [(str(minutes), "min")]
+            elif hours > 9 and self.W == 240:
+                parts = [(str(hours), "h")]
+            else:
+                parts = [(str(hours), "h"), ("%02d" % rest, "m")]
+            note = "left, " + self._end_text(left).replace("Ends", "ends")
+        self._big_parts(parts, y)
+        self._label("note", 12, y + 74, self.W - 24, note, "text", GREY,
+                    align="center")
+        size, width = int((self.W - 48) * max(.02, min(1., percent / 100.))), self.W - 48
+        if self._changed("bar", size):
+            self._fill(ORANGE, [(24, y + 110, 23 + size, y + 117)])
+            if size < width:
+                self._fill(PANEL, [(24 + size, y + 110, 23 + width, y + 117)])
+        layer = self._layer_text()
+        if left is not None:
+            self._label("percent", 24, y + 128, 60, "%d%%" % percent, "small", GREY)
+        self._label("layer", self.W // 2 - 20, y + 128, self.W // 2 - 4,
+                    layer and "Layer " + layer, "small", GREY, align="right")
+
+    def _changed(self, key, value):
+        old, self.drawn[key] = self.drawn.get(key), value
+        return old != value
+
+    def _big_parts(self, parts, y):
+        """Large digits, each group with a unit; only what changed is drawn."""
+        shape = [(len(digits), unit) for digits, unit in parts]
+        old = self.drawn.get("digits")
+        if not old or old[0] != shape:
+            if old:
+                self._fill(BLACK, [(0, y, self.W - 1, y + 65)])
+            old = None
+        width = sum(sum(BIG_DIGITS[c][0] for c in digits) + 4 + text_width(unit, "large")
+                    for digits, unit in parts) + 12 * (len(parts) - 1)
+        x, before = (self.W - width) // 2, old[1] if old else ""
+        everything = "".join(digits for digits, _ in parts)
+        n = 0
+        for digits, unit in parts:
+            for char in digits:
+                w, rects = BIG_DIGITS[char]
+                if not before or before[n] != char:
+                    if before:
+                        self._fill(BLACK, [(x, y, x + w - 1, y + 63)])
+                    data = bytes.fromhex(rects)
+                    self.lcd.art.extend((WHITE, (
+                        x + data[k], y + data[k + 1], x + data[k + 2],
+                        y + data[k + 3])) for k in range(0, len(data), 4))
+                x, n = x + w, n + 1
+            if not before:
+                self._print_text(x + 4, y + 30, unit, "large", GREY)
+            x += 16 + text_width(unit, "large")
+        self.drawn["digits"] = (shape, everything)
 
     # ---- before the first line ----
 
@@ -3591,7 +3655,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def key_event(self, key, eventtime):
         self.marquee = 0
-        asleep = self.is_dimmed
+        asleep = self.is_dimmed or self.screen.kind == "timeleft"
         self._wake()
         try:
             if asleep:
@@ -3601,6 +3665,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                         self.show(before)  # a question still needs its answer
                     else:
                         self.Goto_MainMenu()
+                elif self.screen.kind == "timeleft":
+                    self.Goto_MainMenu()
                 return
             if self.checkkey in (self.ManualProbeProcess, self.IconFinder):
                 super().key_event(key, eventtime)
@@ -3743,7 +3809,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.progress = 0
                 self._begin_start()
                 self.Goto_MainMenu()
-            elif status == "paused" and self.screen.kind == "view":
+            elif status == "paused" and self.screen.kind in ("view", "timeleft"):
                 self._switch("print")
             elif status == "complete":
                 self._show_done()
@@ -3796,6 +3862,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 screen = Screen("saver", "main", "home")
                 screen.previous = self.screen
                 self.show(screen)
+        if self.screen.kind == "timeleft":
+            # At the end of a print, _show_done() takes over
+            if idle < self.settings["dim"] and status == "printing":
+                self.Goto_MainMenu()
+        elif (self.settings["left"] and self.settings["dim"]
+                and idle >= self.settings["dim"] and status == "printing"
+                and self.checkkey == self.MainMenu and self.screen.kind == "view"
+                and self._printing_yet()):
+            self.show(Screen("timeleft", "printing", "print"))
         if self.checkkey != self.IconFinder:
             self.refresh()
 
