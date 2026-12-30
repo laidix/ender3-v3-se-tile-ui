@@ -131,6 +131,22 @@ try:g._process_commands(['BED_MESH_CALIBRATE'],need_ack=False);raise AssertionEr
 except g.error:pass
 assert 'mesh' in ui.start.active and 'mesh' not in ui.start.done
 print('homing and leveling OK')
+# M117 and M118 with Klipper's own parser and modules still do their work, and are shown, too
+from extras import display_status,respond
+class Cs:
+    def __init__(s,p):s.p=p
+    def get_printer(s):return s.p
+    def getchoice(s,k,c,d):return c[d]
+    def get(s,k,d):return d
+g2=gcode.GCodeDispatch(Pr());Pr.lookup_object=lambda s,n,*a:g2;said=[];g2.register_output_handler(said.append)
+status=display_status.DisplayStatus(Cs(Pr()));respond.HostResponder(Cs(Pr()))
+ui2=U.E3v3seUI.__new__(U.E3v3seUI);ui2.gcode=g2;ui2.popups=U.Popups();ui2.settings={'popups':True};ui2._now=lambda:50.;ui2.refresh=lambda:None;ui2.home_command=ui2.level_command=len
+U.e3v3se_display.E3v3seDisplay.handle_ready=lambda s:None;ui2.handle_ready();ui2.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
+g2.is_printer_ready=True;g2.gcode_handlers=g2.ready_gcode_handlers
+g2._process_commands(['M117 Insert the "blue" filament'],need_ack=False);assert status.message=='Insert the "blue" filament'==ui2.popups.show(50.),(status.message,ui2.popups.text)
+g2._process_commands(['M118 Door is open'],need_ack=False);assert said==['echo: Door is open'] and ui2.popups.show(52.)=='Door is open',said
+g2._process_commands(['M117'],need_ack=False);assert status.message is None and ui2.popups.show(58.) is None
+print('messages OK')
 
 class Cf:
     def __init__(s,**v):s.v=v

@@ -252,6 +252,7 @@
   "Klipper restarts.": "Klipper startet neu.",
   "Look at the nozzle before you start again.": "Prüfe die Düse, bevor du neu startest.",
   "Emergency stop": "Not-Stopp",
-  "The heaters are off.": "Die Heizungen sind aus."
+  "The heaters are off.": "Die Heizungen sind aus.",
+  "Messages": "Meldungen"
  }
 }

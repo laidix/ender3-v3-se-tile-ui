@@ -252,6 +252,7 @@
   "Klipper restarts.": "Klipper si riavvia.",
   "Look at the nozzle before you start again.": "Controlla l'ugello prima di ricominciare.",
   "Emergency stop": "Stop di emergenza",
-  "The heaters are off.": "Il riscaldamento è spento."
+  "The heaters are off.": "Il riscaldamento è spento.",
+  "Messages": "Messaggi"
  }
 }

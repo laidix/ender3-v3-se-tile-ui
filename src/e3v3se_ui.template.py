@@ -237,6 +237,7 @@ CHOICES = (
                           (0, "Never"))),
     ("clock", "Idle clock", ((True, "On"), (False, "Off"))),
     ("left", "Big time left", ((True, "On"), (False, "Off"))),
+    ("popups", "Messages", ((True, "On"), (False, "Off"))),
     ("moves", "Animations", ((True, "On"), (False, "Off"))))
 MATERIALS = (("pla", (200, 60)), ("petg", (230, 80)), ("abs", (240, 90)),
              ("asa", (250, 95)), ("tpu", (220, 50)))
@@ -1027,6 +1028,54 @@ def plan_start(lines, macros):
     return steps, goals
 
 
+class Popups:
+    """Which message to show for a few seconds, however many arrive."""
+
+    SECONDS, NEXT = 5., 1.5  # how long, and at least before another one
+    RUN, REST = 12., 15.  # after so long without a gap, leave the screen alone
+    KEEP = 600.  # wait so long until the user is back from a menu
+
+    def __init__(self):
+        self.text, self.waiting = None, None
+        self.since = self.begin = self.rest = 0.
+        self.seen = {}
+
+    def add(self, now, text):
+        text = " ".join((text or "").split())
+        if not text or text.startswith("//") or "action:" in text:
+            return
+        # "Layer 7 of 90" counts up: only the first one is news
+        shape = re.sub(r"\d+", "#", text)
+        known = now - self.seen.get(shape, -1e9) < (600. if "#" in shape else 30.)
+        self.seen = {key: when for key, when in self.seen.items() if now - when < 600.}
+        self.seen[shape] = now
+        if not known:
+            self.waiting = text, now
+
+    def ready(self, now):
+        """There is something to show right now."""
+        return self.text is not None or self.waiting is not None and now >= self.rest
+
+    def dismiss(self):
+        self.text = self.waiting = None
+
+    def show(self, now):
+        """The text for a screen with room for it, or None."""
+        if self.waiting and now - self.waiting[1] > self.KEEP:
+            self.waiting = None
+        if self.text is not None and now - self.since >= self.SECONDS:
+            self.text = None
+            if now - self.begin >= self.RUN:
+                self.rest = now + self.REST
+        if self.waiting and self.text is None and now >= self.rest:
+            self.begin = now
+        elif not (self.waiting and self.text is not None
+                  and now - self.since >= self.NEXT and now - self.begin < self.RUN):
+            return self.text
+        (self.text, _), self.waiting, self.since = self.waiting, None, now
+        return self.text
+
+
 class PrintStart:
     """Progress of heating, homing and leveling before the first line."""
 
@@ -1154,6 +1203,7 @@ STOPPED = False
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # Sizes that differ between the layouts
     LAYOUT, W, H, COLS, ROWS = "upright", 240, 320, 28, 8
+    message_commands = None
     NAME_Y, ASK_Y = 228, 56
     PLOT, MESH = (8, 42, 224, 122), (16, 40, 24, 192)  # x, y, ...
     # The print screens: a card with the model, texts and a row of tiles
@@ -1193,7 +1243,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.presets.append((name.replace("_", " "), config.getintlist(
                     option, count=2)))
         self.settings = {"language": config.get("ui_language", "en"), "sort": "time", "close": 0, "dim": self.dim_after,
-                         "clock": self.screensaver, "left": True,
+                         "clock": self.screensaver, "left": True, "popups": True,
                          "moves": config.getboolean("animations", True)}
         self.changed = {}
         self._read_settings()
@@ -1239,6 +1289,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
         self.start = None
         self.stopping = False
+        self.popups = Popups()
         self.homed_at = []
         self.home_command = self.level_command = None
         self.printer.register_event_handler("homing:homing_move_end",
@@ -1683,6 +1734,15 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             kind = "pick_" if n == s.sel else "tile_"
             self._put(("tile", n), kind, lambda k=kind + name, x=x, y=y:
                       self._image(k, x, y))
+        text = self.popups.show(self._now()) if self.intro is None else None
+        area = 6, self.NAME_Y, self.W - 12, 70
+        if text:
+            self.drawn.pop("name", None)
+            self.drawn.pop("note", None)
+            self._popup("popup", area, text)
+            return
+        if self.drawn.pop("popup", None):
+            self._fill(BLACK, [(6, area[1], self.W - 7, area[1] + 69)])
         name = tiles[s.sel][0]
         self._label("name", 14, self.NAME_Y, self.W - 28, tr(name.capitalize()), "large")
         self._label("note", 14, self.NAME_Y + 36, self.W - 28,
@@ -2356,6 +2416,35 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if part is not None:
             self._bar(("row", "bar"), x + 14, y + 48, w - 28, part, TRACK)
 
+    def _popup(self, key, area, text):
+        """A card with a message, up to three lines."""
+        x, y, w, h = area
+
+        def draw():
+            self._box(x, y, w, h, PANEL)
+            self._fill(ORANGE, [(x + 10, y + 12, x + 13, y + h - 13)])
+            width = w - 34
+            font, most = "text", (h - 12) // 22
+            lines = wrap(text, font, width)
+            if len(lines) > most:
+                font, most = "small", (h - 10) // 18
+                lines = wrap(text, font, width)
+            if len(lines) > most:
+                lines = lines[:most - 1] + [fit(" ".join(lines[most - 1:]), font, width)]
+            step = FONTS[font][1]
+            top = y + (h - step * len(lines)) // 2
+            for n, line in enumerate(lines):
+                self._print_text(x + 24, top + step * n, line, font, WHITE, PANEL)
+        self._put(key, text, draw)
+
+    def _popup_row(self):
+        """A message in the place of the tiles, True if there is one."""
+        text = self.popups.show(self._now())
+        if text:
+            self._mode("row", "popup")
+            self._popup(("row", "popup"), self.ROW, text)
+        return bool(text)
+
     def _draw_view(self, s):
         if s.page:
             (self._draw_heat if s.page == 1 else self._draw_details)(s)
@@ -2363,7 +2452,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         s.path = self.pd.file_name
         self._draw_stage(s.path, True)
         self._print_info(s.path)
-        self._tiles()
+        if not self._popup_row():
+            self._tiles()
 
     def _draw_print(self, s):
         """Buttons in the place of the tiles, everything else stays."""
@@ -2406,6 +2496,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     GREY, PANEL)
         self._label("now", self.HEAT_X + 2 * self.HEAT_COLUMNS - 90, foot, 90, tr("now"),
                     "small", GREY, PANEL, "right")
+        if self._popup_row():
+            return
+        self._mode("row", "heat")
         heat, swing = self._heaters(), self._swing()
         x0, y0, w0, h0 = self.ROW
         size = (w0 - 4) // 2
@@ -2780,6 +2873,28 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.level_command is not None:
                 self.gcode.register_command("BED_MESH_CALIBRATE", self._cmd_level)
         super().handle_ready()
+        if self.message_commands is None:
+            self.message_commands = []
+            for name in ("M117", "M118"):
+                self._follow_messages(name)
+
+    def _follow_messages(self, name):
+        """Keep the command as it is and show its text for a moment, too."""
+        command = self.gcode.register_command(name, None)
+        if command is None:
+            return  # M118 needs [respond]
+
+        def follow(gcmd):
+            command(gcmd)
+            try:
+                if self.settings["popups"]:
+                    self.popups.add(self._now(), gcmd.get_raw_command_parameters())
+                    if self.popups.text is None:
+                        self.refresh()
+            except Exception:
+                logging.exception("e3v3se_ui: could not show a message")
+        self.message_commands.append(name)
+        self.gcode.register_command(name, follow, when_not_ready=name == "M118")
 
     def _cmd_home(self, gcmd):
         self._note_homing(False)
@@ -4087,6 +4202,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._emergency_stop()
             return
         self.marquee = 0
+        if self.popups.text is not None:
+            self.popups.dismiss()
         asleep = self.is_dimmed or self.screen.kind == "timeleft"
         self._wake()
         try:
@@ -4309,12 +4426,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.show(screen)
         if self.screen.kind == "timeleft":
             # At the end of a print, _show_done() takes over
-            if idle < self.settings["dim"] and status == "printing":
+            if status == "printing" and (idle < self.settings["dim"]
+                                         or self.popups.ready(self._now())):
                 self.Goto_MainMenu()
         elif (self.settings["left"] and self.settings["dim"]
                 and idle >= self.settings["dim"] and status == "printing"
                 and self.checkkey == self.MainMenu and self.screen.kind == "view"
-                and self._printing_yet()):
+                and self._printing_yet() and not self.popups.ready(self._now())):
             self.show(Screen("timeleft", "printing", "print"))
         if self.checkkey != self.IconFinder:
             self.refresh()

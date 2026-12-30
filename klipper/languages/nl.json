@@ -252,6 +252,7 @@
   "Klipper restarts.": "Klipper start opnieuw op.",
   "Look at the nozzle before you start again.": "Kijk naar de nozzle voor je opnieuw begint.",
   "Emergency stop": "Noodstop",
-  "The heaters are off.": "De verwarming is uit."
+  "The heaters are off.": "De verwarming is uit.",
+  "Messages": "Meldingen"
  }
 }

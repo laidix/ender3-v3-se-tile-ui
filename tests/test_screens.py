@@ -616,6 +616,26 @@ if LANG=='en':
     go('Language');assert json.load(open(U.SETTINGS))['language']=='de';ui.settings['language']='en';ui._read_settings();assert ui.settings['language']=='de'
     U.set_language('xx');assert U.tr('Back')=='Back';U.set_language('en');ui.settings['language']='en';ui.Goto_MainMenu();RE.run(1)
 os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);ps.s['state']='standby';ui.Goto_MainMenu();RE.run(2)
+# messages of M117 and M118 for some seconds, also when many come
+def say(text,c='M117'):
+    ob['gcode'].ready_gcode_handlers[c](O(get_raw_command_parameters=lambda:text));RE.run(.6)
+def popup():return ui.drawn.get(('row','popup')) or ui.drawn.get('popup')
+base=rest();say('Filament is running low','M118');assert popup()=='Filament is running low';snap('Message on the main screen');RE.run(6);assert not popup() and list(rest().getdata())==list(base.getdata());same()
+say('Door open');key(D);assert not popup() and ui.screen.sel==1;key('up');same()
+ui._menu_control();RE.run(1);say('Wait for me','M118');RE.run(9);assert not popup();ui.Goto_MainMenu();RE.run(1);assert popup()=='Wait for me';RE.run(7)
+say('// action:prompt_begin','M118');assert not popup()
+job('thumb3',.5);RE.run(6);say('Please insert the blue filament now and press Resume when the nozzle is clean');snap('Message while printing');RE.run(6);assert not popup();frame();same()
+key(D);RE.run(3);say('A long message '*12,'M118');assert popup();snap('Long message, temperatures');RE.run(6);assert not popup();frame();same();key('up');RE.run(1)
+shown=set();most=P.n
+for n in range(120):say('Layer %d of 120'%n);shown.add(popup())
+assert shown=={None,'Layer 0 of 120'},shown
+free=0
+for n in range(200):say('Note '+'abcdefghij'[n//10%10]+'abcdefghij'[n%10]+'klmnopqrst'[n//100],'M118');free+=not popup()
+assert free>60,('a flood must leave the tiles visible',free)
+RE.run(30);key(CL);assert ui.screen.kind=='print';say('Not over the buttons','M118');assert not popup();RE.run(17);assert ui.screen.kind=='view' and popup()=='Not over the buttons';RE.run(7)
+RE.run(ui.settings['dim']+5);assert ui.screen.kind=='timeleft';say('Still there?','M118');RE.run(1.5);assert ui.screen.kind=='view' and popup()=='Still there?';RE.run(8);assert ui.screen.kind=='timeleft';key(CL)
+ui.settings['popups']=False;say('Silence','M118');RE.run(2);assert not popup();ui.settings['popups']=True
+ps.s['state']='cancelled';RE.run(2);ps.s['state']='standby';RE.run(2);ui.Goto_MainMenu();RE.run(2)
 # the emergency stop: at once with Stop or by holding the knob, only while getting ready
 def emergency(how,name=None):
     global ui

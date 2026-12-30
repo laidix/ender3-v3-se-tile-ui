@@ -66,6 +66,18 @@ holding the knob does nothing.
 
 This does not replace the power switch. If Klipper itself hangs, switch the printer off.
 
+## Messages
+
+Texts of `M117` and `M118` appear on a card at the lower edge of the main screen and the
+print screen, and disappear by themselves. Any turn or click closes them, too.
+
+- In a menu or over the print buttons nothing pops up. The newest message waits until you
+  are back, for up to ten minutes
+- When many arrive, only the newest one is shown, and after some seconds the tiles come back
+- A text that only counts up, like `Layer 7 of 90`, pops up once and not with every layer
+
+*Settings*, *Screen*, *Messages* turns them off.
+
 ## Filament
 
 *Change filament* does everything on one screen: it heats, unloads, waits for the new
@@ -123,7 +135,8 @@ The skirt, the brim and the purge line are not shown.
 
 | Command | Use |
 |---|---|
-| `M117 text` | Shows a message on the screen |
+| `M117 text` | Shows a message for five seconds, it then stays in small letters until `M117` without a text |
+| `M118 text` | Shows a message for five seconds. Needs `[respond]` in `printer.cfg` |
 | `SCREEN_TIMING` | Measures how fast the display draws, takes about 30 seconds and prints the result in the console |
 | `SCREEN_SPEED_TEST`, `SCREEN_COMMAND_TEST`, `SCREEN_FONT_TEST` | For development: try display commands |
 | `SCREEN_LINK_TEST` | Looks for transmission errors, see [troubleshooting](troubleshooting.md) |
