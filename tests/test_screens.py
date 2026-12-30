@@ -552,6 +552,17 @@ for _ in range(1500):
     if ui.movie[0]:break
 RE.run(3);assert ui.movie[1],ui.movie
 assert ui.canvas[0][0] is ui.movie[1];snap('Loaded');same();U.make_movie=real;ui.Goto_MainMenu();RE.run(1)
+# a file uploaded again under the same name is read again
+def model_of(name,old=None):
+    for _ in range(1500):
+        RE.run(.05);threading.Event().wait(.02)
+        if ui.movie[0]==name and ui.movie[1] and ui.movie[1] is not old:return ui.movie[1]
+    raise AssertionError(('no new model',name,ui.movie))
+shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/again.gcode');ui._menu_start('again.gcode');first=model_of('again.gcode');RE.run(1)
+ui._toggle_pause('again.gcode',1);assert ui._pauses('again.gcode');ui.estimates['again.gcode']=123;ui.Goto_MainMenu();RE.run(1)
+shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/again.gcode');ui._menu_start('again.gcode');second=model_of('again.gcode',first);RE.run(1)
+assert len(second.layers)!=len(first.layers),(len(first.layers),len(second.layers));assert ui.canvas[0][0] is second
+assert not ui._pauses('again.gcode'),ui._pauses('again.gcode');assert ui.estimates.get('again.gcode')!=123;snap('Uploaded again');ui.Goto_MainMenu();RE.run(1)
 # close view of a small model
 shutil.copy('tests/data/cube.gcode','/tmp/e3v3se-ui-test/cube.gcode')
 ui._menu_start('cube.gcode');RE.run(8);frame();snap('Small model start');ui.Goto_MainMenu();RE.run(1)

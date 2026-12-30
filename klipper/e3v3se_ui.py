@@ -1319,6 +1319,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.answers = []
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
+        self.stamps = collections.OrderedDict()  # what each file was when read
         self.briefs = collections.OrderedDict()
         self.brief_job = None
         self.last_print = None
@@ -1403,9 +1404,41 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         thread.daemon = True
         thread.start()
 
+    def _stamp(self, path):
+        """Time and size of a file, to see when it is replaced."""
+        try:
+            root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+            info = os.stat(os.path.join(root, path))
+            return info.st_mtime_ns, info.st_size
+        except Exception:
+            return None
+
+    def _check_file(self, path):
+        """Forget what was read from a file that was uploaded again."""
+        if not path:
+            return
+        stamp = self._stamp(path)
+        old = self.stamps.pop(path, None)
+        self.stamps[path] = stamp
+        while len(self.stamps) > 50:
+            self.stamps.popitem(last=False)
+        if old is None or old == stamp:
+            return
+        self.thumbs.pop(path, None)
+        self.clocks.pop(path, None)
+        self.estimates.pop(path, None)
+        if self.movie[0] == path:
+            self.movie = (None, None)
+        if self.canvas and self.canvas[0] == path:
+            self.canvas = None
+        root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+        if self.gate is not None and self.gate.path == os.path.join(root, path):
+            self.gate.targets = {}
+
     def _thumb(self, path):
         if not path:
             return None
+        self._check_file(path)
         if path in self.thumbs:
             return self.thumbs[path]
         if path in self.thumb_jobs:
@@ -1413,8 +1446,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.thumb_jobs.add(path)
         root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
 
+        stamp = self.stamps.get(path)
+
         def done(thumb):
             self.thumb_jobs.discard(path)
+            if self._stamp(path) != stamp:
+                self.refresh()  # changed while it was read: read it again
+                return
             self.thumbs[path] = thumb
             while len(self.thumbs) > 4:
                 self.thumbs.popitem(last=False)
@@ -1426,14 +1464,19 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """Layer frames of a file; None while unknown, False if impossible."""
         if not path:
             return None
+        self._check_file(path)
         if self.movie[0] == path:
             return self.movie[1]
         if self.movie_job is None:
             self.movie_job = path
             root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+            stamp = self.stamps.get(path)
 
             def done(movie):
                 self.movie_job = self.movie_part = None
+                if self._stamp(path) != stamp:
+                    self.refresh()  # changed while it was read: read it again
+                    return
                 self.movie = (path, movie or False)
                 self.clocks[path] = movie.clock if movie else None
                 while len(self.clocks) > 8:
@@ -2196,6 +2239,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _seconds_left(self, elapsed):
         """From the slicer estimate and the file progress; None if unknown."""
         path, done = self.pd.file_name, self.progress
+        self._check_file(path)
         if path and path not in self.estimates:
             if len(self.estimates) > 20:
                 self.estimates.clear()
