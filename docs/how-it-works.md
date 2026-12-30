@@ -15,8 +15,8 @@ The screen has its own processor. Creality's display file lets it understand
 simple commands: show the stored picture 12 here, fill this rectangle, write this
 text. The Raspberry Pi cannot send whole pictures, that would take far too long.
 
-So everything that never changes (icons, labels, large digits, the bed) is stored
-in the display. Only the rest is sent. That is why the project has two parts, and
+So the tiles with their icons, the start-up picture and the fonts are stored in the
+display. Only the rest is sent. That is why the project has two parts, and
 why both have to match.
 
 All commands are described in

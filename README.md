@@ -1,35 +1,53 @@
 # Tile UI for the Ender-3 V3 SE display (Klipper)
 
-A new interface for the stock Creality Ender-3 V3 SE screen, inspired by the
-look of Prusa's printers. It draws the model on the bed layer by layer while it
-prints, straight from the G-code.
+A clean, modern interface for the stock Creality Ender-3 V3 SE screen. The model you
+print is the progress bar: it fills with color layer by layer, straight from the G-code.
 
-> **Updating from a version before 28 December 2026, 22:30?** Flash the new
-> display file first, then run `install.sh`. The display now has a drawing command
-> of our own. With an older file, the model stays invisible.
+> **This is the 2.0 branch, still in progress.** The released version 1.0 is on
+> [main](https://github.com/laidix/ender3-v3-se-tile-ui). 2.0 needs its own display file:
+>
+> - Use [tile-ui-display.html](display/tile-ui-display.html) **from this branch** in step 1
+>   (download it and open it in the browser). The page on the web makes files for 1.0,
+>   and 2.0 would show wrong pictures with them.
+> - Add `-b 2.0` to `git clone` in step 2, or run `git checkout 2.0` in the folder you have.
+>
+> The new screens are tested in a simulator. On a real printer, the menus have been
+> tested, but not a whole print yet.
 
-![Printing](docs/printing.png)
-![Pages and pauses](docs/pages.png)
-![Close view of small models](docs/zoom.png)
+![Main screen, start of a print, printing, done](docs/printing.png)
 ![Menus](docs/menus.png)
+![Changing filament](docs/filament.png)
 ![Green](docs/green.png)
 
 These pictures come from the simulator in `tests/`.
 
 ## Features
 
-- Model on the bed at its real place and size, cut open at the current layer.
-  The view moves closer for small models
+**Printing**
+
+- The model fills with color up to the current layer, no matter how small or large it is
 - Scroll through the layers before printing, and pause before any of them
-- Turn the knob while printing for a temperature graph and live details
-- Heating, homing and leveling before the first line, with a progress bar that
-  learns from the last print (kept in `~/.cache/e3v3se_ui.json`)
-- Skip a single part of a print
-- Temperature graph, bed mesh map, print statistics
-- Guided filament loading and unloading
-- Spoolman: choose the spool, remaining filament, model in the spool's color
-- Save the Z offset from the screen
-- Clock screensaver, orange or green colors
+- Turn the knob while printing for a temperature graph and live numbers
+- Heating, homing and leveling before the first line, with a percentage that learns
+  from the last print (kept in `~/.cache/e3v3se_ui.json`)
+- Skip a single part, print the same file again
+
+**Filament**
+
+- Change filament on one screen, with one progress bar for all steps
+- Spoolman: choose the spool, see what is left, model in the spool's color
+- A question before the print if the spool is another material than the file needs
+
+**Printer**
+
+- Calibration: bed leveling, Z offset with a sheet of paper, fan test, heater tuning
+- Preheat for PLA, PETG, ABS, ASA, TPU and materials of your own
+- Bed mesh map, temperature graph, sensors, print statistics, your macros
+
+**Screen**
+
+- Upright or sideways, orange or green
+- Clock when idle; order of the files, dimming and animations can be set on the screen
 
 ## You need
 
@@ -126,8 +144,8 @@ All are optional and go into `[e3v3se_ui]`.
 
 ## More
 
-- [Using the screen](docs/using.md): pages, buttons, pauses and colors
-- [The "Getting ready" screen](docs/start-macro.md): how your start macro is read
+- [Using the screen](docs/using.md): printing, filament, calibration and settings
+- [The "Preparing" screen](docs/start-macro.md): how your start macro is read
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md): the display, the layers and the speed
 - [Development](docs/development.md): files, build, simulator and tests

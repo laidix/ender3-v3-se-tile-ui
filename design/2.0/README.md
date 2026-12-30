@@ -51,12 +51,12 @@ Upright: `files-upright.png`.
 
 ## Still to do
 
-- Test on the printer
+- Test a whole print on the printer
 
 ## Ideas
 
 - The last model on the Print tile, the color of the spool as accent
-- Calm warnings: wrong filament, unusual temperatures
+- Calm warnings for unusual temperatures
 - A clock that shows the time left during a print
 - Print sheets
 

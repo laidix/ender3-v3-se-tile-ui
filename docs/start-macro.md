@@ -1,4 +1,4 @@
-# The "Getting ready" screen
+# The "Preparing" screen
 
 Between the start of a print and its first line, the screen shows heating,
 homing and leveling. You do not have to change your start macro for it.
@@ -8,7 +8,7 @@ homing and leveling. You do not have to change your start macro for it.
 The module reads the G-code file up to the first printed line, and every macro
 that is called there, including macros inside macros. The names do not matter.
 
-| Found | Step | Ticked when |
+| Found | Step | Done when |
 |---|---|---|
 | `M140`, `M190`, `BED_TEMP=60` | Bed | the final temperature is reached |
 | `M104`, `M109`, `EXTRUDER_TEMP=200` | Nozzle | the final temperature is reached |
@@ -22,7 +22,7 @@ Without parameters, the defaults of the macro are used.
 
 The goal is the temperature of the last `M109` or `M190` that runs, because the
 printer waits for it. So a nozzle that waits at 150 degrees during leveling shows
-`150/200` without a tick.
+`150/200` and is not done yet.
 
 ## The screen shows another temperature than the slicer?
 
@@ -35,15 +35,15 @@ macro. For OrcaSlicer:
 START_PRINT BED_TEMP=[bed_temperature_initial_layer_single] EXTRUDER_TEMP=[nozzle_temperature_initial_layer]
 ```
 
-## The bar
+## The percentage
 
 Every step counts as much as it takes time. After each start the real times are
 saved in `~/.cache/e3v3se_ui.json`, so the second print is more accurate than the
 first and also shows the time left. Delete the file to start over.
 
-The bar never goes back. It stays at 99% until the first plastic is extruded.
+The percentage never goes back. It stays at 99% until the first plastic is extruded.
 
-## If a step is missing or never ticks
+## If a step is missing or never ends
 
 - A step your macro leaves out, for example homing when the printer is already
   homed, disappears after a while.
