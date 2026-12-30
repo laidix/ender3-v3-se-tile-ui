@@ -171,7 +171,9 @@ class Br:
     calls=[]
     def register_callback(s,c):s.calls.append(c)
     def write(s,b):
-        s.level=max(0,s.level-(RE.t-s.t)*11520);s.t=RE.t;s.level+=len(b);s.peak=max(s.peak,s.level);assert len(b)<=57;assert s.level<=192;P.feed(b)
+        # Klipper takes 59 bytes at once, 4 of them are its own. More would block it for ever
+        assert len(b)<=55,('message too long for Klipper',len(b),bytes(b))
+        s.level=max(0,s.level-(RE.t-s.t)*11520);s.t=RE.t;s.level+=len(b);s.peak=max(s.peak,s.level);assert s.level<=192;P.feed(b)
 ED.E3V3SEPrinterSerialBridge=Br;ED.E3V3SEMenuKeys=lambda *a:None
 EV={}
 class Pr:
@@ -287,7 +289,11 @@ go('axis');key(D,D,CL,D,CL);snap('Not homed');assert top()=='message';key(CL);as
 key('up',CL);assert log[-1]=='G28';RE.run(1);assert top()=='move'
 key(D,CL,'fast_down',CL);snap('Move');assert 'G1 X120.00 F5000' in log[-1]
 key(D,D,D,CL,D,CL);assert top()=='message';key(CL)
-go('back');ui.custom_macros[:]=[];home(5);snap('No macros');key(CL);assert top()=='main' and ui.screen.sel==5
+go('back');keep=ui.custom_macros[:]
+for n in range(30,46):
+    ui.custom_macros[:]=[{'label':'M'*n,'gcode':'M84'}];home(5);RE.run(.3);assert not errs,(n,errs)
+ui.custom_macros[:]=[{'label':'Load filament','gcode':''},{'label':'Clean the nozzle','gcode':''},{'label':'Bed mesh all','gcode':''}];home(5);RE.run(.5);snap('Home: long macros');same('long macros');assert not errs,errs
+ui.custom_macros[:]=[];home(5);snap('No macros');key(CL);assert top()=='main' and ui.screen.sel==5
 C1=C('e3v3se_display MACRO1',{'gcode':'LOAD_FILAMENT','label':'Load filament'});ED.load_config_prefix(C1);ED.load_config_prefix(C('e3v3se_display MACRO2',{'gcode':'BAD','label':'Clean nozzle'}))
 home(5);key(D);snap('Macros');key(CL);assert log[-1]=='LOAD_FILAMENT';key(D,CL);snap('Error');key(CL,'up','up',CL);assert top()=='main' and ui.screen.sel==5;snap('Home: macros')
 home(4);key(D);snap('Settings');key(CL,'fast_down','fast_down','up',CL);assert abs(gm.s['homing_origin'][2]-(-0.02))<1e-6,gm.s

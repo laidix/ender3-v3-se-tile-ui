@@ -363,6 +363,9 @@ SETTLE_TIME = 1.5
 PAGES = 3  # the model, the temperatures, more numbers
 VERSION = "2.0"  # also on the start-up picture of the display file
 CONTROLS_TIMEOUT = 15.
+# Klipper sends up to 59 bytes at once and needs 4 of them for itself. A longer
+# message is never sent, and everything after it waits for ever
+MESSAGE_LIMIT = 55
 SETTINGS = "~/.config/e3v3se_ui.json"  # what was changed on the screen
 # Name in SETTINGS, name on the screen, values and their names
 CHOICES = (
@@ -804,9 +807,9 @@ class PacedLCD(TJC3224_LCD):
 
     def fast_fill(self, color, rects):
         """Rectangles of one color, for the changed display program only."""
-        for n in range(0, len(rects), 12):
+        for n in range(0, len(rects), 11):
             frame = struct.pack(">BBH", 0xAA, 0x09, color)
-            for x0, y0, x1, y1 in rects[n:n + 12]:
+            for x0, y0, x1, y1 in rects[n:n + 11]:
                 frame += bytes((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
             self.queue.append(frame)
         self.kick()
@@ -878,7 +881,8 @@ class PacedLCD(TJC3224_LCD):
                 frame = self._halve(frame)
             # One message, so that a full buffer never drops half a command
             frame += bytes(self.data_frame_tail)
-            self.serial.write(frame)
+            for n in range(0, len(frame), MESSAGE_LIMIT):
+                self.serial.write(frame[n:n + MESSAGE_LIMIT])
             size, now = len(frame), self.reactor.monotonic()
             before = max(self.busy, now)
             self.busy = before + drawing_time(frame)
@@ -1638,13 +1642,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         return False
 
     def _print_text(self, x, y, text, font, color=WHITE, back=BLACK):
-        """The display takes 40 letters at once. `back` None keeps what is there."""
+        """`back` None keeps what is there. A command holds up to 36 letters."""
         text = ui_text(text)
         while text:
             self.lcd.draw_string(back is not None, FONTS[font][0], color, back or 0,
-                                 x, y, font_codes(text[:40]))
-            x += raw_width(text[:40], font)
-            text = text[40:]
+                                 x, y, font_codes(text[:36]))
+            x += raw_width(text[:36], font)
+            text = text[36:]
 
     def _label(self, key, x, y, width, text, font="text", color=WHITE, back=BLACK,
                align="left"):
