@@ -13,7 +13,8 @@ MODEL = 1
 TONES = {TOP: 2, SOLID: 2, INNER: 1, FILL: 1, SUPPORT: 0}
 TILT, RISE = .5, 1.225
 MAX_SCALE = 5.
-MARGIN = 14
+FINER = 2  # drawn that much larger, then made smaller
+MARGIN = 12
 
 
 def classify(name):
@@ -182,8 +183,8 @@ def merge(layers):
     return result
 
 
-def calm(tones, seen):
-    """Give each point the most common tone around it, 5 x 5 points."""
+def calm(tones, seen, reach):
+    """Give each point the most common tone around it, up to `reach` points away."""
     result = bytearray(tones)
     counts = []
     for tone in range(3):
@@ -198,12 +199,12 @@ def calm(tones, seen):
             total.append(row)
         counts.append(total)
     for y in range(HEIGHT):
-        y0, y1 = max(0, y - 2), min(HEIGHT, y + 3)
+        y0, y1 = max(0, y - reach), min(HEIGHT, y + reach + 1)
         for x in range(WIDTH):
             cell = y * WIDTH + x
             if not seen[cell]:
                 continue
-            x0, x1 = max(0, x - 2), min(WIDTH, x + 3)
+            x0, x1 = max(0, x - reach), min(WIDTH, x + reach + 1)
             votes = [t[y1][x1] - t[y0][x1] - t[y1][x0] + t[y0][x0] for t in counts]
             best = max(votes)
             if votes[tones[cell]] < best:
@@ -211,11 +212,40 @@ def calm(tones, seen):
     return result
 
 
+def shrink(tones, seen, births, owners):
+    """One point for FINER x FINER of the large picture: what most of them show."""
+    picture, first, owner = bytearray(), array.array("H"), bytearray()
+    enough = FINER * FINER // 2
+    for y in range(0, HEIGHT, FINER):
+        for x in range(y * WIDTH, (y + 1) * WIDTH, FINER):
+            cells = [c for k in range(FINER) for c in range(x + k * WIDTH,
+                                                            x + k * WIDTH + FINER)
+                     if seen[c]]
+            if len(cells) < enough:
+                picture.append(0)
+                first.append(0)
+                owner.append(0)
+                continue
+            # A point with the most common tone stands for all of them
+            shades = [tones[c] for c in cells]
+            tone = max((1, 0, 2), key=shades.count)
+            same = sorted((births[c], c) for c, shade in zip(cells, shades)
+                          if shade == tone)
+            cell = same[len(same) // 2][1]
+            picture.append(MODEL + tone)
+            first.append(births[cell])
+            owner.append(owners[cell])
+    return bytes(picture), first, owner
+
+
 def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
     """The finished surface of the model and the layer that made each point."""
     global WIDTH, HEIGHT
     if width:
         WIDTH, HEIGHT = int(width), int(height)
+    # Drawn larger first: small details of the model stay clear that way
+    small, margin, limit = (WIDTH, HEIGHT), MARGIN * FINER, MAX_SCALE * FINER
+    WIDTH, HEIGHT = WIDTH * FINER, HEIGHT * FINER
     said = [-1]
 
     def report(part):
@@ -241,10 +271,10 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
             left, right = min(left, min(across)), max(right, max(across))
             top = min(top, min(down) * TILT - z * RISE)
             bottom = max(bottom, max(down) * TILT - z * RISE)
-    kx = min((WIDTH - 2 * MARGIN) / max(1., right - left),
-             (HEIGHT - 2 * MARGIN) / max(1., bottom - top), MAX_SCALE)
+    kx = min((WIDTH - 2 * margin) / max(1., right - left),
+             (HEIGHT - 2 * margin) / max(1., bottom - top), limit)
     if zoom:
-        kx = min(kx, zoom * 404. / (2 * (bed_x + bed_y)))
+        kx = min(kx, FINER * zoom * 404. / (2 * (bed_x + bed_y)))
     ky, kz = kx * TILT, kx * RISE
     ox = WIDTH / 2. - (left + right) / 2 * kx
     oy = HEIGHT / 2. - (top + bottom) / 2 * kx
@@ -296,14 +326,19 @@ def render(path, out, zoom=0., bed_x=220., bed_y=220., width=0, height=0):
                             tones[c], seen[c] = tone, 1
                             births[c] = n
                             owner_map[c] = owner
-    tones = calm(tones, seen)
-    picture = bytes(MODEL + tones[c] if seen[c] else 0 for c in range(size))
+    tones = calm(tones, seen, 3)
+    picture, births, owner_map = shrink(tones, seen, births, owner_map)
+    WIDTH, HEIGHT = small
+    # Single points that are left would only look like dirt
+    seen = bytes(min(v, 1) for v in picture)
+    tones = calm(bytes(max(v, MODEL) - MODEL for v in picture), seen, 1)
+    picture = bytes(MODEL + tone if point else 0 for tone, point in zip(tones, seen))
     if sys.byteorder == "big":
         births.byteswap()
     parts = [zlib.compress(bytes(data), 6) for data in (
         picture, births.tobytes(), owner_map)]
     head = json.dumps({"width": WIDTH, "height": HEIGHT, "names": names,
-                       "scale": round(kx, 3), "parts": [len(p) for p in parts],
+                       "scale": round(kx / FINER, 3), "parts": [len(p) for p in parts],
                        "clock": [(at, round(part, 4)) for at, part in clock],
                        "layers": [l[2] for l in layers]}).encode()
     with open(out + ".part", "wb") as f:

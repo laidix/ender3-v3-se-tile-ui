@@ -538,7 +538,7 @@ ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state
 assert U.without_time('Cube_PLA_12m3s')=='Cube_PLA' and U.without_time('a_4h51m')=='a' and U.without_time('part_v3')=='part_v3' and U.without_time('12m3s')=='12m3s'
 # menu entries after the example of Prusa
 ob['temperature_sensor raspberry_pi']=Stat(temperature=51.2);ob['system_stats']=Stat(sysload=.42);ex.s['power']=.31;ex.s['pressure_advance']=.04
-ui._menu_info();RE.run(1);go('system');assert ('Tile UI',U.VERSION) in ui.screen.facts;key(CL);go('sensors');RE.run(1);snap('Sensors');assert ('Raspberry Pi','51\u00b0') in ui.screen.facts and '31%' in ui.screen.facts[0][1],ui.screen.facts;same()
+ui._menu_info();RE.run(1);go('system');assert re.match(r'2\.0 [0-9a-f]{7}$',dict(ui.screen.facts)['Tile UI']),ui.screen.facts;key(CL);go('sensors');RE.run(1);snap('Sensors');assert ('Raspberry Pi','51\u00b0') in ui.screen.facts and '31%' in ui.screen.facts[0][1],ui.screen.facts;same()
 key(CL);assert top()=='info';ui._menu_settings();go('restart');RE.run(1);snap('Restart');assert log[-1]!='FIRMWARE_RESTART';go('back');assert top()=='settings' and log[-1]!='FIRMWARE_RESTART'
 go('restart','Restart');RE.run(1);assert log[-1]=='FIRMWARE_RESTART'
 ps.s['state']='printing';RE.run(2);ui._ask_restart();RE.run(1);assert top()=='message';key(CL);ui._menu_tune();RE.run(1);go('Pressure adv.');key('up');key(CL);assert log[-1]=='SET_PRESSURE_ADVANCE ADVANCE=0.039',log[-1]

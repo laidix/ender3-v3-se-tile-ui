@@ -752,6 +752,26 @@ class PacedLCD(TJC3224_LCD):
             return self.reactor.NEVER
 
 
+def build_number():
+    """First letters of the Git commit that is installed, empty without Git."""
+    git = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), ".git")
+    try:
+        with open(os.path.join(git, "HEAD")) as f:
+            head = f.read().strip()
+        if head.startswith("ref: "):
+            name = head[5:]
+            try:
+                with open(os.path.join(git, name)) as f:
+                    head = f.read().strip()
+            except OSError:
+                with open(os.path.join(git, "packed-refs")) as f:
+                    head = next((line.split()[0] for line in f
+                                 if line.rstrip().endswith(" " + name)), "")
+        return head[:7] if re.match("[0-9a-f]{40}", head) else ""
+    except OSError:
+        return ""
+
+
 def network_info():
     address = tr("no connection")
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -793,6 +813,9 @@ def parse_color(text):
         return None
     value = int(match.group(1), 16)
     return value >> 16, value >> 8 & 255, value & 255
+
+
+BUILD = build_number()  # as it was when Klipper started
 
 
 class Value:
@@ -3255,7 +3278,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         version = str(self.printer.get_start_args().get("software_version", "?"))
         address, wifi = network_info()
         self._info_page("system", [
-            ("Tile UI", VERSION),
+            ("Tile UI", " ".join((VERSION, BUILD)).strip()),
             (tr("Bed"), self.pd.MACHINE_SIZE), ("Klipper", version),
             (tr("Name"), socket.gethostname()), (tr("Address"), address),
             ("Wi-Fi", wifi)])

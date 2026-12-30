@@ -12,7 +12,7 @@ Needs the display file of this version. Nothing here is released yet.
   there is no progress bar any more. A new layer appears about five times faster
 - New start-up picture with the version: empty tiles that turn into the main
   screen one after another
-- The version is also shown in Info, System
+- Info, System shows the version and the build, for example `2.0 1850a97`
 - New main screen: tiles of different sizes, the name of the selected one in large letters
 - Macros have their own tile on the main screen, with their names below it. Info is the
   last row of Settings
