@@ -4,6 +4,8 @@
 
 Needs the display file of this version. Nothing here is released yet.
 
+- The display looks for commands every 10 instead of 50 ms, and the module waits only as
+  long as the display really needs, measured with the new command `SCREEN_TIMING`
 - Every screen is new: large text, no lines, one orange thing at a time
 - Our own fonts, in which each letter has its own width
 - The model is solid, in the middle of a grey card. It fills with color layer by layer, so

@@ -71,8 +71,10 @@ program answers a handshake after everything before it is drawn. On one printer:
 | 12 small areas at once | 9 ms |
 | Tile picture | 5 to 8 ms |
 
-About 2 ms of each are the answer itself. The program looks for commands only every
-50 ms, and then works through all that wait.
+About 2 ms of each are the answer itself. The program looks for commands with a
+timer, and then works through all that wait. Creality set the timer to 50 ms, our
+display file to 10. The manual calls 50 the minimum, but the display accepts less: an
+answer comes after 12.5 instead of 26.7 ms on average.
 
 What arrives in the meantime is kept, but the memory is limited, and when it is full,
 parts of commands get lost and the rest is drawn as garbage. So the code estimates how

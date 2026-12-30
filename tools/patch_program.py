@@ -107,8 +107,7 @@ def main(path):
     with open(path, "rb") as f:
         fw = bytearray(f.read())
     patch(fw)
-    if os.environ.get("TIMER"):  # an experiment
-        fw = bytearray(timer(fw, int(os.environ["TIMER"])))
+    fw = bytearray(timer(fw, int(os.environ.get("TIMER", 10))))
     sealed = tjc_checksums.reseal(fw)
     with open(path, "wb") as f:
         f.write(fw if sealed is None else sealed)
