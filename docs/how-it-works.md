@@ -60,18 +60,30 @@ of our own that paints up to 12 of one color at once, about four times as fast. 
 allows, so the printer board's small buffer cannot overflow. Text and menus go
 first, the model fills in afterwards.
 
-Text is different: the link needs 6 ms for a long file name, the display about 50 ms
-to draw it (measured in a video, about 8 us per point). The display keeps what arrives
-in the meantime, but its memory is small, and when it is full, parts of commands get
-lost and the rest is drawn as garbage. So the code estimates how long each command
-takes and never lets more than one wait. This is also why lists do not glide: one step
-would be a quarter of a second.
+The display itself can be slower than the link. `SCREEN_TIMING` measures that: Creality's
+program answers a handshake after everything before it is drawn. On one printer:
 
-Calculated, not measured on the display:
+| Command | Time |
+|---|---|
+| Text in a menu, 24 / 12 / 6 letters | 29 / 18 / 11 ms |
+| 6 large letters, 2 huge digits | 12 / 9 ms |
+| Area of 200 x 32 / 200 x 150 | 6 / 12 ms |
+| 12 small areas at once | 9 ms |
+| Tile picture | 5 to 8 ms |
+
+About 2 ms of each are the answer itself. The program looks for commands only every
+50 ms, and then works through all that wait.
+
+What arrives in the meantime is kept, but the memory is limited, and when it is full,
+parts of commands get lost and the rest is drawn as garbage. So the code estimates how
+long each command takes and never lets more than one wait. This is also why lists do
+not glide: one step would be a quarter of a second.
+
+Calculated with these numbers:
 
 | What | Time |
 |---|---|
-| Menu with long names | 0.3 s |
+| Menu with long names | 0.2 s |
 | New layer | about 0.1 s |
 | Whole model | 0.3 to 0.5 s |
 

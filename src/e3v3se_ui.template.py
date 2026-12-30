@@ -517,19 +517,22 @@ LETTERS = {number: (height, widths) for number, height, widths in FONTS.values()
 
 
 def drawing_time(frame):
-    """Seconds the display needs for a command, from a video of it."""
+    """Seconds the display needs for a command, measured with SCREEN_TIMING.
+
+    Each command and each letter has its price, the size matters less.
+    """
     code = frame[1]
     if code == 0x98:
         height, widths = LETTERS.get(frame[8], (24, b"\x0c" * 95))
-        return .001 + 9e-6 * height * sum(
-            widths[c - 32] for c in frame[13:-4] if 32 <= c < 127)
+        letters = [widths[c - 32] for c in frame[13:-4] if 32 <= c < 127]
+        return .0045 + 5.5e-4 * len(letters) + 2.1e-6 * height * sum(letters)
     if code == 0x09:
-        return .001 + 2.5e-7 * sum(
-            frame[n + 2] * frame[n + 3] for n in range(4, len(frame) - 7, 4))
+        sizes = [frame[n + 2] * frame[n + 3] for n in range(4, len(frame) - 7, 4)]
+        return .003 + 3.2e-4 * len(sizes) + 2.5e-7 * sum(sizes)
     if code == 0x5B:
         x0, y0, x1, y1 = struct.unpack(">4H", frame[2:10])
-        return .001 + 2.5e-7 * (x1 - x0 + 1) * (y1 - y0 + 1)
-    return .008 if code == 0x97 else .001
+        return .0025 + 2.5e-7 * (x1 - x0 + 1) * (y1 - y0 + 1)
+    return .006 if code == 0x97 else .001
 
 
 class PacedLCD(TJC3224_LCD):

@@ -24,11 +24,11 @@ sys.path.insert(0,ROOT+'/tests');import script;SCRIPT=script.Script(BUILD+'/TJC_
 import tjc_fonts;FONTS=tjc_fonts.read(open(BUILD+'/TJC_SET/tjc.tft','rb').read())
 c565=lambda v:((v>>11)<<3,((v>>5)&63)<<2,(v&31)<<3)
 def needs(f):
-    """Seconds that a real display needs, measured in a video: 50 ms for a long name."""
-    if f[1]==0x98:font=FONTS[f[8]];return 8e-6*font.height*sum(font.glyphs[c-32][1] for c in f[13:])
-    if f[1]==0x5B:x0,y0,x1,y1=struct.unpack('>4H',f[2:10]);return 2e-7*(x1-x0+1)*(y1-y0+1)
-    if f[1]==0x09:return 2e-7*sum(f[n+2]*f[n+3] for n in range(4,len(f)-3,4))
-    return .005 if f[1]==0x97 else 0
+    """Seconds that a real display needs, measured on one with SCREEN_TIMING."""
+    if f[1]==0x98:font=FONTS[f[8]];t=f[13:];return .002+5.5e-4*len(t)+2.05e-6*font.height*sum(font.glyphs[c-32][1] for c in t)
+    if f[1]==0x5B:x0,y0,x1,y1=struct.unpack('>4H',f[2:10]);return .002+2.4e-7*(x1-x0+1)*(y1-y0+1)
+    if f[1]==0x09:return .002+3.8e-4*((len(f)-4)//4)+2.4e-7*sum(f[n+2]*f[n+3] for n in range(4,len(f)-3,4))
+    return .005 if f[1]==0x97 else .001
 TICK=[0];WAIT=[];DONE=[0.];FULL=[0]
 def overflow(f):
     while WAIT and WAIT[0][0]<=RE.t:WAIT.pop(0)
@@ -438,7 +438,7 @@ if not WIDE:
     ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
 # the display measures itself: the result is what the fake one needs
 TICK[0]=.0513;said=[];gc=G();gc.respond_info=said.append;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
-want=8e-3*FONTS[3].height*sum(FONTS[3].glyphs[ord(c)-32][1] for c in 'Case_PLA_1h27m_butterfly');assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-6)<2 and len(times)==13 and ui.answer is None and ui.screen.kind=='home',(times,want)
+want=1e3*(needs(b'\xaa\x98'+bytes(6)+b'\x03'+bytes(4)+b'Case_PLA_1h27m_butterfly')+.001);assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-10.2)<2 and len(times)==13 and ui.answer is None and ui.screen.kind=='home',(times,want)
 rep=Br.calls[:];Br.calls.clear();ui.cmd_TIMING(gc);assert 'no answer' in said[-1];Br.calls+=rep;RE.run(1);TICK[0]=0
 ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
 if not WIDE:
