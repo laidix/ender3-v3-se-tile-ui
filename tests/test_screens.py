@@ -231,6 +231,22 @@ for name,x,y in U.TILES[ui.LAYOUT]:
 F=[i for i,j in zip(F[1:],F) if i.tobytes()!=j.tobytes()]
 if os.environ.get('FILM'):os.makedirs('/tmp/film',exist_ok=True);[i.save(f'/tmp/film/boot-{"wide" if WIDE else "up"}-{k:03d}.png') for k,i in enumerate(F)]
 RE.run(5);assert ui.screen.kind=='home' and not ui.is_dimmed,(ui.screen.kind,'right after the start');snap('Home');same('start')
+# the tiles appear one after another, also after a restart of Klipper from another screen
+def filled(i):
+    out=[]
+    for name,x,y in U.TILES[ui.LAYOUT][1:]:
+        w,h=U.SIZES[ui.LAYOUT][name];out.append(len(set(i.crop((x+8,y+8,x+w-8,y+h-8)).getdata()))>1)
+    return out
+def again():ui._menu_control();RE.run(1);ui.shown_once=False;ui.Goto_MainMenu()
+again();t0=RE.t;seen=[]
+while RE.t<t0+1.2:
+    RE.run(.01);n=sum(filled(P.i))
+    if RE.t>t0+.08 and (not seen or seen[-1][0]!=n):seen.append((n,round(RE.t-t0,2)))
+    if RE.t-t0>.1 and RE.t-t0<.11:snap('Tiles appear')
+print('tiles',seen);assert [n for n,_ in seen]==[0,1,2,3,4,5] and .5<seen[-1][1]<.8,seen;same('tiles')
+again();RE.run(.2);ui.key_event(D,RE.t);RE.run(.15);assert all(filled(P.i)) and ui.screen.sel==1;same('knob while tiles appear')
+ui.settings['moves']=False;again();RE.run(.2);assert all(filled(P.i));ui.settings['moves']=True
+again();RE.run(.15);ui._menu_control();RE.run(1);same('left while tiles appear');ui.Goto_MainMenu();RE.run(1);same('back')
 assert ui.last_print=='parts/gear.gcode' and ui.drawn['note'][0]=='Last: gear',ui.drawn['note']
 key(CL);rest();snap('Files');same('files');assert top()=='files' and [r.path for r in ui.screen.rows].index('parts/gear.gcode')==ui.screen.sel==1 and ui.drawn['fact'][0]=='2 h 22 min',ui.drawn['fact']
 # the preview waits for the knob, and one that is not finished makes room at once

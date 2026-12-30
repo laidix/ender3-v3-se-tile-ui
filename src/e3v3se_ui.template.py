@@ -138,6 +138,7 @@ def long_time(seconds):
 
 THUMB = 114
 SMALL_THUMB = 96  # beside the list of files
+INTRO_STEP = .11  # between two tiles when the main screen appears after a start
 PREVIEW_WAIT = .3  # the knob has to rest that long before a preview is drawn
 LOADING_WAIT = .8
 SETTLE_TIME = 1.5
@@ -1091,6 +1092,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.z_busy = False
         self.homing = False
         self.started = self.shown_once = False
+        self.intro = None  # when the tiles began to appear, only after a start
         self.answer = None  # what the display says, only while it is measured
         self.answers = []
         self.thumbs = collections.OrderedDict()
@@ -1303,6 +1305,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.lcd.clear()
             if screen.kind == "home" and not self.shown_once:
                 self._clear_around_tiles()
+                if self.settings["moves"]:
+                    # Empty like in the start-up picture, whatever was there
+                    self.intro = self._now()
+                    for name, x, y in TILES[self.LAYOUT][1:]:
+                        self._box(x, y, *(SIZES[self.LAYOUT][name] + (PANEL,)))
             else:
                 self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.H - 1)
             self.shown_once = True
@@ -1478,7 +1485,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """Six stored tiles. A turn of the knob repaints two and the name."""
         self._draw_top("main" if self.W > 240 else "Ender-3")
         tiles = TILES[self.LAYOUT]
-        for n, (name, x, y) in enumerate(tiles):
+        count = len(tiles)
+        if self.intro is not None:
+            # After a start they appear one after the other
+            count = 1 + int((self._now() - self.intro) / INTRO_STEP)
+            if count >= len(tiles):
+                self.intro = None
+            elif self.drawn.get("intro") != count:
+                self.drawn["intro"] = count
+                self._again(self.intro + count * INTRO_STEP + .002 - self._now())
+        for n, (name, x, y) in enumerate(tiles[:count]):
             kind = "pick_" if n == s.sel else "tile_"
             self._put(("tile", n), kind, lambda k=kind + name, x=x, y=y:
                       self._image(k, x, y))
@@ -3411,6 +3427,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _wake(self):
         self.last_input = self._now()
+        self.intro = None
         if self.is_dimmed:
             self.lcd.set_backlight_brightness(40)
             self.is_dimmed = False

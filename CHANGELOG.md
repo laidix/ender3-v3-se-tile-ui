@@ -10,7 +10,8 @@ Needs the display file of this version. Nothing here is released yet.
 - Our own fonts, in which each letter has its own width
 - The model is solid, in the middle of a grey card. It fills with color layer by layer, so
   there is no progress bar any more. A new layer appears about five times faster
-- New start-up picture with the version: empty tiles that turn into the main screen
+- New start-up picture with the version: empty tiles that turn into the main
+  screen one after another
 - The version is also shown in Info, System
 - New main screen: tiles of different sizes, the name of the selected one in large letters
 - Menus sorted by what you want to do: Control has everything that moves or heats the
