@@ -8,7 +8,7 @@ Screenshots end up in build/screens-<accent>/.
 import math,threading,http.server,json,sys,os,heapq,struct,subprocess,shutil,time as T
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));os.chdir(ROOT)
 R=os.environ['TJC_TOOLS'];K=os.environ['KLIPPER']+'/klippy'
-[shutil.copy('klipper/'+n,K+'/extras/') for n in('e3v3se_ui.py','e3v3se_layers.py')];sys.path[:0]=[K,R]
+[(os.path.lexists(K+'/extras/'+n) and os.unlink(K+'/extras/'+n),os.symlink(os.path.abspath('klipper/'+n),K+'/extras/'+n)) for n in('e3v3se_ui.py','e3v3se_layers.py')];sys.path[:0]=[K,R]
 T.sleep=lambda s:None
 import logging;errs=[]
 class Log(logging.Handler):
@@ -183,7 +183,7 @@ class C:
     def get_printer(s):return Pr()
     def get_name(s):return s.n
     def getboolean(s,k,d=None):return d
-    def get(s,k,d=None):return 'http://127.0.0.1:7199' if k=='moonraker_url' else s.v.get(k,d)
+    def get(s,k,d=None):return LANG if k=='ui_language' else 'http://127.0.0.1:7199' if k=='moonraker_url' else s.v.get(k,d)
     def getint(s,k,d=None,minval=None):return d
     def getchoice(s,k,ch,d=None):return ch[os.environ.get('LAYOUT',d)] if k=='layout' else ch[ACC]
     def getfloat(s,k,d=None,above=None,minval=None):return float(os.environ.get('ZOOM',d)) if k=='model_zoom' else d
@@ -191,6 +191,18 @@ class C:
     def get_prefix_options(s,p):return ['preheat_nylon']
     def getsection(s,n):return O(getfloat=lambda k,d,note_valid=0:{'position_min':-3.,'position_max':250.}[k])
 import extras.e3v3se_ui as U
+# UI_LANG runs everything in another language and looks for texts that are cut off
+LANG=os.environ.get('UI_LANG','en');TR=lambda text:U.tr(text);CUTS={}
+_fit,_question=U.fit,U.E3v3seUI._draw_question
+def fit(text,font,width):
+    out=_fit(text,font,width)
+    if out!=U.ui_text(text):CUTS[U.ui_text(text)]=out
+    return out
+def question(s,q):
+    _question(s,q);shown=''.join(s.drawn[k][0] for k in sorted((k for k in s.drawn if isinstance(k,tuple) and k[0]=='line')))
+    lines=[U.tr(l) for l in(q.lines[1:] if q.title=='wait' else q.lines)];want=''.join(U.ui_text(l) for l in lines)
+    if shown.replace(' ','')!=want.replace(' ',''):CUTS[want]=shown
+U.fit=fit;U.E3v3seUI._draw_question=question
 U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);ui=U.load_config(C());shots=[]
 def snap(n):shots.append((n,P.i.copy()))
 def film(name,seconds,each=.03):
@@ -215,7 +227,7 @@ D='down';CL='click'
 def top():return ui.screen.title
 def go(*labels):
     for l in labels:
-        rows=ui.screen.rows;n=[(x.label or x.text) for x in rows].index(l)
+        rows=ui.screen.rows;n=[l in(x.label,x.text) or TR(l)==x.text for x in rows].index(True)
         while ui.screen.sel<n:key(D,w=.1)
         while ui.screen.sel>n:key('up',w=.1)
         RE.run(.4);key(CL)
@@ -247,10 +259,10 @@ print('tiles',seen);assert [n for n,_ in seen]==[0,1,2,3,4,5] and .5<seen[-1][1]
 again();RE.run(.2);ui.key_event(D,RE.t);RE.run(.15);assert all(filled(P.i)) and ui.screen.sel==1;same('knob while tiles appear')
 ui.settings['moves']=False;again();RE.run(.2);assert all(filled(P.i));ui.settings['moves']=True
 again();RE.run(.15);ui._menu_control();RE.run(1);same('left while tiles appear');ui.Goto_MainMenu();RE.run(1);same('back')
-assert ui.last_print=='parts/gear.gcode' and ui.drawn['note'][0]=='Last: gear',ui.drawn['note']
+assert ui.last_print=='parts/gear.gcode' and ui.drawn['note'][0]==TR('Last: %s')%'gear',ui.drawn['note']
 key(CL);rest();snap('Files');same('files');assert top()=='files' and [r.path for r in ui.screen.rows].index('parts/gear.gcode')==ui.screen.sel==1 and ui.drawn['fact'][0]=='2 h 22 min',ui.drawn['fact']
 # the preview waits for the knob, and one that is not finished makes room at once
-names=[r.text for r in ui.screen.rows];key(*['up','up']);assert ui.drawn['fact'][0].startswith('No model');snap('Files: back');same('back')
+names=[r.text for r in ui.screen.rows];key(*['up','up']);assert ui.drawn['fact'][0]==U.wrap(TR('No model selected'),'small',106 if WIDE else 216)[0];snap('Files: back');same('back')
 for k in(1,2,3,4):
     n=names.index('thumb%d'%k);ui.screen.sel=n;ui._turn(0,False);RE.run(.2);assert not ui.lcd.art and not ui.drawn['pictured'];t0=RE.t;rest();print('preview %d after %.2fs'%(k,RE.t-t0+.2));snap('Files: thumb%d'%k);same('preview')
     ui.briefs.clear();same('preview, read again')
@@ -322,7 +334,7 @@ ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.
 # ---- new features ----
 ps.s['state']='standby';ex.s.update(temperature=24.,target=0.);RE.run(2)
 home(5);snap('Info menu')
-go('stats');RE.run(1);snap('Statistics');assert ('Prints','128') in ui.screen.facts;key(CL)
+go('stats');RE.run(1);snap('Statistics');assert (TR('Prints'),'128') in ui.screen.facts;key(CL)
 go('system');snap('System');key(CL)
 import math
 ui.history.clear()
@@ -382,14 +394,14 @@ ex.s['temperature']=100.;RE.run(1);b_.append(bar());PEAKS.peaks+=[1]*6;ex.s['tem
 ob['configfile'].s['save_config_pending']=True;PEAKS.peaks+=[1]*7;RE.run(1);b_.append(bar());assert b_==sorted(set(b_)) and b_[-1]==W-32,b_;del ui._run;LATER[0]();RE.run(.5);assert top()=='save',(top(),ui.screen.lines);RE.run(400);assert ui.screen.kind=='saver';key(D);assert top()=='save','question lost';same();go('later');assert top()=='calib';ex.s.update(temperature=24.)
 go('zoff');snap('Z offset: paper');go('start');assert log[-1]=='G28\nPROBE_CALIBRATE';mp.status={'is_active':True,'z_position':5.};RE.run(2);snap('Z offset: probe');key('long_click');mp.status={'is_active':False};RE.run(2);assert top()=='save',top();snap('Z offset: save');go('later');assert ui.screen.kind=='home';ob['configfile'].s['save_config_pending']=False
 # settings of the screen are kept
-home(4);go('screen');RE.run(1);snap('Screen settings');assert [x.text for x in ui.screen.rows][-1]=='Animations';key(D,CL);assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
+home(4);go('screen');RE.run(1);snap('Screen settings');assert [x.text for x in ui.screen.rows][-1]==TR('Animations');go('Sort files');assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
 key(D,CL);assert ui.settings['close']==30;RE.run(25);assert top()=='screen';RE.run(10);assert ui.screen.kind=='home'
 ui._menu_files();names=[x.text for x in ui.screen.rows if not x.more][2:];assert names==sorted(names,key=str.lower),names
 ui.changed={};ui.settings.update(sort='time',close=0);ui._read_settings();assert ui.settings['sort']=='name' and ui.settings['close']==30;ui.settings.update(sort='time',close=0);ui.Goto_MainMenu();RE.run(1)
 ex.s.update(temperature=24.,target=0.);SID[0]=3;ui.spool_due=0;RE.run(3)
 # blue spool, layers on the start screen
 ui._menu_start('thumb3.gcode');RE.run(8);snap('Spool colour');key(D);snap('Layers selected');key(CL);key(*['up']*3);RE.run(5);snap('Scrolling layers');same();assert ui.screen.scrub==76//2-3
-key(CL);snap('Layer menu');go('Pause before layer 36');RE.run(5);assert ui.screen.kind=='start' and ui.screen.scrub is None and list(ui._pauses('thumb3.gcode'))==[35];snap('Start with a pause')
+key(CL);snap('Layer menu');go(TR('Pause before layer %d')%36);RE.run(5);assert ui.screen.kind=='start' and ui.screen.scrub is None and list(ui._pauses('thumb3.gcode'))==[35];snap('Start with a pause')
 assert ui.screen.sel==1;key(CL);key('up','up','up');key(CL);go('done');RE.run(3);ui._toggle_pause('thumb3.gcode',35);assert not ui._pauses('thumb3.gcode')
 key(D,D,CL);assert top()=='files'
 # skipping parts
@@ -490,11 +502,11 @@ h=H//2;assert i.crop((0,32,240,h)).getcolors()==[(240*(h-32),c565(U.ORANGE))] an
 key(CL);assert ui.screen.kind=='link' and ui.lcd.pace==.009;RE.run(90);assert not ui.lcd.art;key(CL);assert ui.screen.kind=='home' and ui.lcd.pace==.003
 # pause at a layer of the running print
 job('thumb3',.3);RE.run(6);key(CL,'up',CL);go('Pause at a layer');RE.run(4);assert ui.screen.kind=='pick';snap('Pick a layer');now=ui.screen.first;key('up');assert ui.screen.scrub==now
-key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui._pauses('thumb3.gcode'))==[now+20] and ui.screen.kind=='print';snap('Pause marked');RE.run(25);assert ui.screen.kind=='view';frame();snap('Printing with a pause');assert 'Pause at layer %d'%(now+21) in[v[0] for v in ui.drawn.values() if isinstance(v,tuple)],ui.drawn
+key('fast_down','fast_down');RE.run(3);snap('Pause here');key(CL);assert list(ui._pauses('thumb3.gcode'))==[now+20] and ui.screen.kind=='print';snap('Pause marked');RE.run(25);assert ui.screen.kind=='view';frame();snap('Printing with a pause');assert TR('Pause at layer %d')%(now+21) in[v[0] for v in ui.drawn.values() if isinstance(v,tuple)],ui.drawn
 sd.cmd_from_sd=True;sd.current_file=O(name='/tmp/e3v3se-ui-test/thumb3.gcode');n1=len(log)
 sd.file_position=ui.movie[1].layers[now+20]-10;sd.gcode.run_script('G1 X1');assert log[n1:]==['G1 X1']
 sd.file_position+=10;sd.gcode.run_script('G1 X2');assert log[n1:]==['G1 X1','PAUSE'] and sd.next_file_position==sd.file_position
-RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['title'][0]=='Paused' and ui.drawn['line'][0].startswith('Before layer'),ui.drawn;same();ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
+RE.run(3);assert ps.s['state']=='paused' and ui.screen.kind=='print';snap('Paused at the layer');assert ui.drawn['title'][0]==TR('Paused') and ui.drawn['line'][0]==TR('Before layer %d')%(ui.paused_at+1),ui.drawn;same();ps.s['state']='printing';sd.gcode.run_script('G1 X2');assert log[-1]=='G1 X2';RE.run(2);assert ui.paused_at is None
 ps.s['state']='cancelled';RE.run(2)
 # the finished screen waits a moment
 ps.s['state']='cancelled';RE.run(2);job('thumb3',.9);RE.run(3);ps.s.update(state='complete');sd.s['file_size']=0;RE.run(1.4);assert ui.screen.kind=='view';RE.run(3);assert ui.screen.kind=='done';key(CL);ps.s['state']='cancelled';RE.run(2)
@@ -554,6 +566,19 @@ q=RE.t;ui.Goto_MainMenu();
 while ui.lcd.running:RE.run(.01)
 print('full home redraw %.2fs'%(RE.t-q),'peak buffer',round(ui.lcd.serial.peak),'errors',len(errs),errs[:3])
 assert not errs,errs
-OUT=f'build/screens-{ACC}'+'-sideways'*WIDE;shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)
+# the language changes at once, and stays after a restart
+if LANG=='en':
+    os.unlink(U.SETTINGS) if os.path.exists(U.SETTINGS) else None;ui._menu_screen();RE.run(1);seen=[]
+    for k in range(len(U.LANGUAGES)):go('Language');rest();seen.append((ui.settings['language'],ui.screen.rows[1].text,ui.drawn['top','title'][0]));same('language');k==0 and snap('Language')
+    assert seen==[('de','Sprache','Bildschirm'),('it','Lingua','Schermo'),('nl','Taal','Scherm'),('en','Language','Screen')],seen
+    go('Language');assert json.load(open(U.SETTINGS))['language']=='de';ui.settings['language']='en';ui._read_settings();assert ui.settings['language']=='de'
+    U.set_language('xx');assert U.tr('Back')=='Back';U.set_language('en');ui.settings['language']='en';ui.Goto_MainMenu();RE.run(1)
+OUT=f'build/screens-{ACC}'+'-sideways'*WIDE+(LANG!='en')*('-'+LANG);shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)
 for n,(name,i) in enumerate(shots):i.save('%s/%02d %s.png'%(OUT,n,re.sub(r'[^A-Za-z0-9 %-]','',name)))
+if LANG!='en':
+    # Names of files, spools and messages may be cut, our own texts never
+    own=set(U.LANGUAGES[LANG]['texts'].values());words=[re.split(r'%[+\d.]*\w',t) for t in own]
+    bad={k:v for k,v in CUTS.items() if any(''.join(w).strip() and len(''.join(w))>2 and all(U.ui_text(q) in k for q in w) and len(k)<len(''.join(w))+22 for w in words)}
+    print(LANG,'cut off:');[print('  %r -> %r'%i) for i in sorted(bad.items())]
+    assert not bad or os.environ.get('CUT_OK')
 print(len(shots),'screens OK')

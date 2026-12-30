@@ -1,7 +1,7 @@
 """Progress before the first line, with the timing of a real start macro."""
 import os,sys
 K=os.environ['KLIPPER']+'/klippy';sys.path.insert(0,K)
-import shutil;ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));shutil.copy(ROOT+'/klipper/e3v3se_ui.py',K+'/extras/')
+import shutil;ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));n=K+'/extras/e3v3se_ui.py';os.path.lexists(n) and os.unlink(n);os.symlink(ROOT+'/klipper/e3v3se_ui.py',n)
 import extras.e3v3se_ui as U
 MACRO='''{% set BED_TEMP = params.BED_TEMP|default(60)|float %}
 {% set EXTRUDER_TEMP = params.EXTRUDER_TEMP|default(190)|float %}

@@ -62,7 +62,8 @@ Klipper restarts to save the result, the screen asks first.
 ## Settings of the screen
 
 *Settings*, *Screen*: click a row for the next value. They are kept in
-`~/.config/e3v3se_ui.json` and win over `dim_after` and `screensaver` in `printer.cfg`.
+`~/.config/e3v3se_ui.json` and win over `dim_after`, `screensaver` and `ui_language` in
+`printer.cfg`.
 
 ## Info
 

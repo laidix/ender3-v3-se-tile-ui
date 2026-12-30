@@ -58,24 +58,24 @@ SIZES = {
 # Fonts of the display file: number, height, width of each letter from the space on
 FONTS = {
     "small": (2, 18, bytes((
-        3, 4, 7, 8, 8, 13, 9, 4, 5, 5, 8, 8, 3, 8, 3, 5, 8, 8, 8, 8, 8, 8, 8,
-        8, 8, 8, 3, 3, 8, 8, 8, 7, 13, 9, 9, 10, 9, 8, 8, 10, 10, 4, 8, 9, 7,
-        12, 10, 10, 8, 10, 8, 8, 9, 10, 9, 13, 9, 9, 8, 5, 5, 5, 5, 6, 6, 7,
+        3, 4, 7, 8, 10, 13, 3, 4, 5, 5, 8, 8, 3, 8, 3, 5, 8, 8, 8, 8, 8, 8, 8,
+        8, 8, 8, 3, 8, 7, 8, 8, 7, 8, 9, 9, 10, 9, 8, 8, 10, 10, 4, 8, 9, 7,
+        12, 10, 10, 8, 10, 8, 8, 9, 10, 9, 13, 9, 9, 8, 5, 10, 5, 5, 6, 6, 7,
         8, 8, 8, 8, 5, 8, 8, 3, 3, 7, 3, 12, 8, 8, 8, 8, 5, 7, 5, 8, 8, 11, 7,
-        8, 7, 5, 5, 5, 8))),
+        8, 7, 7, 8, 8, 9))),
     "text": (3, 22, bytes((
-        4, 5, 8, 10, 10, 16, 11, 5, 6, 6, 10, 10, 4, 10, 4, 6, 10, 10, 10, 10,
-        10, 10, 10, 10, 10, 10, 4, 4, 10, 10, 10, 9, 16, 12, 11, 12, 12, 10,
-        9, 12, 12, 4, 9, 11, 9, 15, 12, 12, 10, 12, 10, 10, 11, 12, 12, 16,
-        12, 11, 10, 6, 6, 6, 7, 8, 7, 9, 10, 9, 10, 9, 6, 10, 10, 4, 4, 9, 4,
-        14, 10, 10, 10, 10, 6, 9, 6, 10, 9, 13, 9, 9, 9, 6, 6, 6, 10))),
+        4, 5, 8, 10, 12, 16, 4, 5, 6, 6, 10, 10, 4, 10, 4, 6, 10, 10, 10, 10,
+        10, 10, 10, 10, 10, 10, 4, 10, 9, 9, 9, 9, 10, 12, 11, 12, 12, 10, 9,
+        12, 12, 4, 9, 11, 9, 15, 12, 12, 10, 12, 10, 10, 11, 12, 12, 16, 12,
+        11, 10, 6, 12, 6, 7, 8, 7, 9, 10, 9, 10, 9, 6, 10, 10, 4, 4, 9, 4, 14,
+        10, 10, 10, 10, 6, 9, 6, 10, 9, 13, 9, 9, 9, 9, 10, 10, 12))),
     "large": (4, 36, bytes((
-        7, 9, 15, 18, 18, 27, 18, 9, 11, 11, 17, 17, 7, 17, 7, 10, 17, 17, 17,
-        17, 17, 17, 17, 17, 17, 17, 7, 7, 17, 17, 17, 15, 27, 20, 18, 20, 19,
+        7, 9, 15, 18, 20, 27, 7, 9, 11, 11, 17, 17, 7, 17, 7, 10, 17, 17, 17,
+        17, 17, 17, 17, 17, 17, 17, 7, 17, 16, 16, 16, 15, 18, 20, 18, 20, 19,
         16, 16, 20, 20, 8, 16, 19, 15, 25, 21, 21, 17, 21, 18, 18, 18, 20, 20,
-        28, 20, 20, 18, 11, 10, 11, 12, 13, 12, 16, 17, 16, 17, 16, 11, 17,
+        28, 20, 20, 18, 11, 21, 11, 12, 13, 12, 16, 17, 16, 17, 16, 11, 17,
         17, 7, 7, 16, 7, 25, 17, 17, 17, 17, 11, 15, 10, 17, 16, 23, 16, 16,
-        15, 11, 10, 11, 17))),
+        15, 16, 17, 17, 20))),
     "huge": (5, 48, bytes((
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 36, 36, 36, 36, 36,
         36, 36, 36, 36, 36, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -83,12 +83,12 @@ FONTS = {
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1))),
     "title": (6, 26, bytes((
-        5, 6, 10, 12, 12, 19, 13, 6, 7, 7, 12, 12, 5, 12, 5, 7, 12, 12, 12,
-        12, 12, 12, 12, 12, 12, 12, 5, 5, 12, 12, 12, 11, 19, 14, 13, 14, 14,
-        12, 11, 14, 14, 5, 11, 14, 11, 18, 14, 15, 12, 15, 12, 12, 13, 14, 14,
-        20, 14, 14, 13, 7, 7, 7, 8, 9, 9, 11, 12, 11, 12, 11, 8, 12, 12, 5, 5,
-        11, 5, 17, 12, 12, 12, 12, 8, 11, 7, 12, 11, 16, 11, 11, 11, 7, 7, 7,
-        12))),
+        5, 6, 10, 12, 14, 19, 5, 6, 7, 7, 12, 12, 5, 12, 5, 7, 12, 12, 12, 12,
+        12, 12, 12, 12, 12, 12, 5, 12, 11, 11, 11, 11, 12, 14, 13, 14, 14, 12,
+        11, 14, 14, 5, 11, 14, 11, 18, 14, 15, 12, 15, 12, 12, 13, 14, 14, 20,
+        14, 14, 13, 7, 15, 7, 8, 9, 9, 11, 12, 11, 12, 11, 8, 12, 12, 5, 5,
+        11, 5, 17, 12, 12, 12, 12, 8, 11, 7, 12, 11, 16, 11, 11, 11, 11, 12,
+        12, 14))),
 }
 
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
@@ -233,9 +233,16 @@ def ascii_text(text):
         "ascii", "replace").decode()
 
 
+# Letters with accents take the place of signs that are hardly ever needed. The
+# same list is in tools/make_fonts.py
+ACCENTED = dict(zip("\u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df"
+                    "\u00e0\u00e8\u00e9\u00ec\u00f2\u00f9", "{|}~\\$@<>=&*;"))
+SIMILAR = dict(zip("{|}~\\$@<>=&*;", "(/)-/Sa():+x,"))
+
+
 def raw_width(text, font):
     widths = FONTS[font][2]
-    return sum(widths[ord(c) - 32] for c in text)
+    return sum(widths[ord(ACCENTED.get(c, c)) - 32] for c in text)
 
 
 def text_width(text, font):
@@ -243,15 +250,75 @@ def text_width(text, font):
 
 
 def ui_text(text):
-    """The degree sign has the place of ` in the fonts of the display file."""
-    return ascii_text(str(text).replace("\u00b0", "`"))
+    """Only what our fonts can show. The degree sign has the place of `."""
+    text = unicodedata.normalize("NFC", str(text).replace("\u00b0", "`"))
+    return "".join(c if c in ACCENTED else SIMILAR.get(c, c) if " " <= c <= "~"
+                   else ascii_text(c) if c > "~" else " " for c in text)
+
+
+def font_codes(text):
+    """The letters under the numbers that they have in the display file."""
+    return "".join(ACCENTED.get(c, c) for c in text)
+
+
+# ---- languages ----
+
+def read_languages():
+    """The files in the folder `languages` beside this module, by their names."""
+    folder = os.path.join(os.path.dirname(os.path.realpath(__file__)), "languages")
+    found = {"en": {"name": "English", "texts": {}}}
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    for name in names:
+        if name.endswith(".json"):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    language = json.load(f)
+                if isinstance(language["texts"], dict) and language["name"]:
+                    found[name[:-5]] = language
+            except (OSError, ValueError, KeyError, TypeError):
+                logging.exception("e3v3se_ui: could not read the language %s", name)
+    return found
+
+
+LANGUAGES = read_languages()
+language = LANGUAGES["en"]
+
+
+def set_language(code):
+    global language
+    language = LANGUAGES.get(code, LANGUAGES["en"])
+
+
+def tr(text):
+    """A text in the language of the screen; English if nobody translated it."""
+    return language["texts"].get(text) or text
+
+
+def day_name(when, short=False):
+    names = language.get("short" if short else "days")
+    return names[when.tm_wday] if names else time.strftime(
+        "%a" if short else "%A", when)
+
+
+def long_date(when):
+    months = language.get("months")
+    month = months[when.tm_mon - 1] if months else time.strftime("%B", when)
+    return language.get("date", "{day}, {number} {month}").format(
+        day=day_name(when), number=when.tm_mday, month=month)
+
+
+def first_up(text):
+    return text[:1].upper() + text[1:]
 
 
 def cut(text, font, width):
     """As many letters as there is room for."""
     widths, size = FONTS[font][2], 0
     for n, c in enumerate(ui_text(text)):
-        size += widths[ord(c) - 32]
+        size += widths[ord(ACCENTED.get(c, c)) - 32]
         if size > width:
             return ui_text(text)[:n]
     return ui_text(text)
@@ -299,6 +366,9 @@ CONTROLS_TIMEOUT = 15.
 SETTINGS = "~/.config/e3v3se_ui.json"  # what was changed on the screen
 # Name in SETTINGS, name on the screen, values and their names
 CHOICES = (
+    ("language", "Language", tuple(
+        (code, LANGUAGES[code]["name"]) for code in sorted(
+            LANGUAGES, key=lambda code: (code != "en", LANGUAGES[code]["name"])))),
     ("sort", "Sort files", (("time", "Newest"), ("name", "Name"))),
     ("close", "Close menus", ((0, "Never"), (30, "30 s"), (60, "1 min"),
                               (180, "3 min"))),
@@ -823,7 +893,7 @@ class PacedLCD(TJC3224_LCD):
 
 
 def network_info():
-    address = "no connection"
+    address = tr("no connection")
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         probe.connect(("10.255.255.255", 1))
@@ -832,13 +902,13 @@ def network_info():
         pass
     finally:
         probe.close()
-    wifi = "not used"
+    wifi = tr("not used")
     try:
         with open("/proc/net/wireless") as f:
             for line in f.readlines()[2:]:
                 level = float(line.split()[3])
-                word = ("strong" if level > -60 else
-                        "good" if level > -70 else "weak")
+                word = (tr("strong") if level > -60 else
+                        tr("good") if level > -70 else tr("weak"))
                 wifi = "%s (%d dBm)" % (word, level)
     except (OSError, IndexError, ValueError):
         pass
@@ -854,7 +924,7 @@ def part_name(name):
     name = name.replace("_", " ").capitalize()
     if copy and int(copy.group(1)):
         name += " #%d" % (int(copy.group(1)) + 1)
-    return name or "Part"
+    return name or tr("Part")
 
 
 def parse_color(text):
@@ -1221,11 +1291,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if name not in dict(MATERIALS):
                 self.presets.append((name.replace("_", " "), config.getintlist(
                     option, count=2)))
-        self.settings = {"sort": "time", "close": 0, "dim": self.dim_after,
+        self.settings = {"language": config.get("ui_language", "en"), "sort": "time", "close": 0, "dim": self.dim_after,
                          "clock": self.screensaver, "left": True,
                          "moves": config.getboolean("animations", True)}
         self.changed = {}
         self._read_settings()
+        set_language(self.settings["language"])
         self.probing = False
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
         self.serial_bridge.register_callback(self._display_answer)
@@ -1518,7 +1589,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         text = ui_text(text)
         while text:
             self.lcd.draw_string(back is not None, FONTS[font][0], color, back or 0,
-                                 x, y, text[:40])
+                                 x, y, font_codes(text[:40]))
             x += raw_width(text[:40], font)
             text = text[40:]
 
@@ -1586,12 +1657,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.drawn.pop(("button", n), None)
         self.drawn["buttons"] = len(labels)
         width = (self.W - 16 - gap * (len(labels) - 1)) // max(1, len(labels))
+        # All of them in the same size
+        font = "text" if all(text_width(label, "text") <= width - 10
+                             for label in labels) else "small"
         for n, label in enumerate(labels):
             on = n == sel
             x = 8 + n * (width + gap)
             back = ORANGE if on else PANEL
             color = BLACK if on else GREY if n in off else WHITE
-            font = "text" if text_width(label, "text") <= width - 10 else "small"
 
             def draw(x=x, back=back, color=color, font=font, label=label):
                 self._box(x, y, width, 36, back)
@@ -1599,7 +1672,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._print_text(x + (width - text_width(text, font)) // 2,
                                  y + (36 - FONTS[font][1]) // 2, text, font,
                                  color, back)
-            self._put(("button", n), (label, on, n in off), draw)
+            self._put(("button", n), (label, on, n in off, font), draw)
 
     def _facts(self, facts, x, y, width, step=27, font="text"):
         """Names on the left, values on the right."""
@@ -1622,7 +1695,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _draw_top(self, title):
         """Title on the left; temperatures and clock small on the right."""
         x = self.W - 12
-        clock, title = time.strftime("%H:%M"), TITLES.get(title, title)
+        clock, title = time.strftime("%H:%M"), tr(TITLES.get(title, title))
         heat = self._heaters()
         places = [("clock", clock, text_width("00:00", "small"), GREY)]
         for step in ("bed", "nozzle"):
@@ -1661,7 +1734,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._put(("tile", n), kind, lambda k=kind + name, x=x, y=y:
                       self._image(k, x, y))
         name = tiles[s.sel][0]
-        self._label("name", 14, self.NAME_Y, self.W - 28, name.capitalize(), "large")
+        self._label("name", 14, self.NAME_Y, self.W - 28, tr(name.capitalize()), "large")
         self._label("note", 14, self.NAME_Y + 36, self.W - 28,
                     self._home_note(name), "small", GREY)
 
@@ -1671,17 +1744,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return message
         if name == "print":
             busy = self.pd.nozzleIsHeating() or self.pd.bedIsHeating()
-            return ("Heating" if busy else "Last: " + self._job_name(self.last_print)
-                    if self.last_print else "Ready")
+            return (tr("Heating") if busy else tr("Last: %s") % self._job_name(
+                self.last_print)
+                    if self.last_print else tr("Ready"))
         if name == "filament" and self.spool:
             left = self._spool_left()
             return ", ".join(t for t in (" ".join(t for t in (
                 self.spool["material"], self.spool["name"]) if t),
-                left and left + " left") if t)
+                left and tr("%s left") % left) if t)
         return {"preheat": ", ".join(material_name(n) for n, _ in self.presets),
-                "filament": "Change, load, unload",
-                "control": "Move, heat, calibrate", "settings": "Z offset, screen",
-                "info": "Graph, mesh, sensors"}[name]
+                "filament": tr("Change, load, unload"),
+                "control": tr("Move, heat, calibrate"), "settings": tr("Z offset, screen"),
+                "info": tr("Graph, mesh, sensors")}[name]
 
     def _draw_menu(self, s):
         if s.facts is not None:
@@ -1696,7 +1770,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _draw_question(self, s):
         """Large title, a few grey lines and buttons."""
         lines = list(s.lines)
-        title = TITLES.get(s.title, s.title)
+        title = tr(TITLES.get(s.title, s.title))
         if s.title == "wait" and lines:
             title = lines.pop(0).rstrip(".")
         x, width = 16, self.W - 32
@@ -1724,12 +1798,20 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     s.shown = s.part
                 else:
                     self._again(.05)
+            before = self.drawn.get("part y", y)
+            if before != y:  # a longer text needs the place
+                self._fill(BLACK, [(x, before, x + width - 1, before + 7)])
+                del self.drawn["part"]
+                for n, line in enumerate(rows[:room]):
+                    self.drawn.pop(("line", n), None)
+                self._again(0.)
+            self.drawn["part y"] = y
             self._bar("part", x, y, width, s.shown)
         if s.rows or "buttons" in self.drawn:
             self._buttons([self._row_text(row) for row in s.rows], s.sel)
 
     def _row_text(self, row):
-        return LABELS.get(row.label, row.label) if row.label else row.text
+        return tr(LABELS.get(row.label, row.label)) if row.label else row.text
 
     def _row_area(self, s):
         """Left edge, first line and number of the rows of a list."""
@@ -1927,7 +2009,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         tx, ty, tw = (x + 6, y + 132, w - 12) if wide else (x + 118, y + 34, w - 126)
         align = "center" if wide else "left"
         if row.path is None and not row.more:  # Back
-            lines = ("No model", "selected") if wide else ("No model selected",)
+            lines = wrap(tr("No model selected"), "small", w - 12)[:2]
             for n, text in enumerate(lines):
                 key = ("fact", "note")[n]
                 self._label(key, x + 6, y + h // 2 - 9 * len(lines) + 20 * n, w - 12, text,
@@ -1935,7 +2017,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.drawn["pictured"] = True
             return
         if row.path is None:
-            title, note = "%d file%s" % (row.count, "" if row.count == 1 else "s"), ""
+            title = tr("1 file") if row.count == 1 else tr("%d files") % row.count
+            note = ""
             self._fill(rgb(*[GLASS[1]] * 3), [
                 (cx - 32, cy - 24, cx - 6, cy - 16), (cx - 32, cy - 16, cx + 31, cy + 23)])
             self._fill(rgb(*[GLASS[2]] * 3), [(cx - 32, cy - 10, cx + 31, cy + 23)])
@@ -1954,7 +2037,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     (color, (a + x0, b + y0, a + x1, b + y1)) for color, (x0, y0, x1, y1)
                     in thumb.progress(0, thumb.height, 0, self._model_base())))
             else:
-                self._label("empty", cx - 52, cy - 8, 104, "No preview", "small", GREY,
+                self._label("empty", cx - 52, cy - 8, 104, tr("No preview"), "small", GREY,
                             PANEL, "center")
                 self.drawn.pop("empty")
         self._label("fact", tx, ty, tw, title, "text", WHITE, PANEL, align)
@@ -1997,7 +2080,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.lcd.art.extend(by_color((color, (x + a, y + b, x + c, y + d))
                                          for color, (a, b, c, d) in rects))
         elif movie is False and path in self.thumbs:
-            self._stage_hint("No preview in this file")
+            self._stage_hint(tr("No preview in this file"))
         else:
             self._draw_loading()
 
@@ -2049,7 +2132,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._again(.25)
         if self._now() - self.screen.created < LOADING_WAIT:
             return  # small files are ready before this page would be readable
-        self._stage_hint("Reading the file, %d%%" % percent)
+        self._stage_hint(tr("Reading the file, %d%%") % percent)
         height = 44 * percent // 100
         old, new = self.drawn.get("cube"), loading_cube(height)
         if old == height:
@@ -2098,17 +2181,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _layer(self, movie):
         return movie.find(self._status("virtual_sdcard").get("file_position", 0))
 
-    def _layer_text(self):
+    def _layer_text(self, form="%d of %d"):
         movie = self._movie(self.pd.file_name)
         if not movie:
             return ""
-        return "%d of %d" % (max(0, self._layer(movie) + 1), len(movie.layers))
+        return tr(form) % (max(0, self._layer(movie) + 1), len(movie.layers))
 
     def _end_text(self, left):
         """Time of day, with the weekday if it is not today."""
         end = time.localtime(time.time() + left)
         today = datetime.date(*end[:3]) == datetime.date.today()
-        return "Ends " + time.strftime("%H:%M" if today else "%a %H:%M", end)
+        return ("" if today else day_name(end, True) + " ") + time.strftime("%H:%M", end)
 
     def _seconds_left(self, elapsed):
         """From the slicer estimate and the file progress; None if unknown."""
@@ -2189,48 +2272,48 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         message = self._message_text()
         if not ready:
             self._big_number(self._start_percent())
-            step, heat = self._start_step() or "Preparing", []
+            step, heat = tr(self._start_step() or "Preparing"), []
             for name in ("bed", "nozzle"):
                 value, target = self._heaters()[name]
                 goal = self.start.goals.get(name, 0.) if self.start else target
                 if goal:
-                    heat.append("%s %d%s" % (name, value, "/%d" % goal if (
+                    heat.append("%s %d%s" % (tr(name), value, "/%d" % goal if (
                         value < goal - 2) else "\u00b0"))
             known = self.start and self.start.learned and self.start.left is not None
             second = message or (known and self._minutes_left()) or (
-                "" if step == "Preparing" else "Preparing")
+                "" if step == tr("Preparing") else tr("Preparing"))
             if self.W > 240:
-                self._side(step, [(", ".join(heat).capitalize(), GREY), (second, GREY)])
+                self._side(step, [(first_up(", ".join(heat)), GREY), (second, GREY)])
             else:
                 self._side(step, [(second, GREY)])
-                self._corners(*[h.capitalize() for h in (heat + ["", ""])[:2]])
+                self._corners(*[first_up(h) for h in (heat + ["", ""])[:2]])
             return
         self._big_number(percent)
         left = self._seconds_left(elapsed)
         title = "--" if left is None else long_time(left)
-        end = "" if left is None else self._end_text(left)
+        end = "" if left is None else tr("Ends %s") % self._end_text(left)
         layer = self._layer_text()
         if self.W > 240:
             if layer:
-                end += ("  " if end else "") + "Layer " + layer.replace(" of ", "/")
-            self._side(title + (" left" if left is not None else ""), [
+                end += ("  " if end else "") + tr("Layer %s") % self._layer_text("%d/%d")
+            self._side(title if left is None else tr("%s left") % title, [
                 (end, GREY), (message or self._next_pause(s.path)
                               or self._job_name(s.path),
                               WHITE if message else GREY)])
         else:
-            self._side(title, [("left" if left is not None else "", GREY)])
+            self._side(title, [(tr("left") if left is not None else "", GREY)])
             if message:
                 self._corners(message, "")
             else:
                 self._corners(self._next_pause(s.path)
-                              or layer and "Layer " + layer, end)
+                              or layer and tr("Layer %s") % layer, end)
 
     def _next_pause(self, path):
         """Text about the next planned pause, empty without one."""
         movie = self._movie(path)
         now = self._layer(movie) if movie else 0
         ahead = [n for n in self._pauses(path) if n > now]
-        return "Pause at layer %d" % (min(ahead) + 1) if ahead else ""
+        return tr("Pause at layer %d") % (min(ahead) + 1) if ahead else ""
 
     def _corners(self, left, right):
         """Two small texts in the last line of the upright layout."""
@@ -2257,7 +2340,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _minutes_left(self):
         minutes = int(self.start.left / 60. + .5)
-        return "About %d min" % minutes if minutes else "Less than 1 min"
+        return tr("About %d min") % minutes if minutes else tr("Less than 1 min")
 
     def _draw_details(self, s):
         """The other page of a running print: temperatures and live numbers."""
@@ -2271,14 +2354,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         position = move.get("gcode_position") or (0, 0, 0)
         used = (self._status("print_stats").get("filament_used") or 0.) / 1000.
         facts = [
-            ("Speed", "%d mm/s" % (motion.get("live_velocity") or 0.)),
-            ("Fan", "%d%%" % round((self._status("fan").get("speed") or 0) * 100)),
-            ("Height", "%.1f mm" % position[2]),
-            ("Flow", "%.1f mm\u00b3/s".replace("\u00b3", "3") % flow),
-            ("Layer", self._layer_text() or "--"),
-            ("Time", long_time(elapsed)),
-            ("Used", "%.1f m" % used),
-            ("Spool", self._spool_left() or "--")]
+            (tr("Speed"), "%d mm/s" % (motion.get("live_velocity") or 0.)),
+            (tr("Fan"), "%d%%" % round((self._status("fan").get("speed") or 0) * 100)),
+            (tr("Height"), "%.1f mm" % position[2]),
+            (tr("Flow"), "%.1f mm\u00b3/s".replace("\u00b3", "3") % flow),
+            (tr("Layer"), self._layer_text("%d/%d") or "--"),
+            (tr("Time"), long_time(elapsed)),
+            (tr("Used"), "%.1f m" % used),
+            (tr("Spool"), self._spool_left() or "--")]
         y += height + 10
         if self.W == 240:
             self._facts(facts, 14, y, self.W - 28, 22)
@@ -2295,24 +2378,24 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._draw_stage(s.path, True)
         left = self._seconds_left(elapsed)
         if not ready:
-            title, note = "Preparing", "%d%%" % self._start_percent()
+            title, note = tr("Preparing"), "%d%%" % self._start_percent()
         elif paused:
-            title, note = "Paused", "%d%%" % percent
+            title, note = tr("Paused"), "%d%%" % percent
             if self.paused_at is not None:
-                note = "Before layer %d" % (self.paused_at + 1)
+                note = tr("Before layer %d") % (self.paused_at + 1)
         else:
             title = "%d%%" % percent
-            note = "" if left is None else long_time(left) + " left"
+            note = "" if left is None else tr("%s left") % long_time(left)
         self._two_lines(self._message_text() or title, note)
-        self._buttons(("Tune", "Resume" if paused else "Pause", "Stop"), s.sel)
+        self._buttons((tr("Tune"), tr("Resume") if paused else tr("Pause"), tr("Stop")), s.sel)
 
     def _two_lines(self, title, note, color=GREY):
         """A title and a note above the buttons."""
         y = self.STAGE_H + 3
         if self.W > 240:
-            size = min(150, text_width(note, "small"))
+            size = min(190, text_width(note, "small"))
             self._label("title", 14, y, self.W - 38 - size, title, "text")
-            self._label("line", self.W - 14 - 150, y + 3, 150, note, "small", color,
+            self._label("line", self.W - 14 - 190, y + 3, 190, note, "small", color,
                         align="right")
         else:
             self._label("title", 14, y, self.W - 28, title, "text")
@@ -2321,7 +2404,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _draw_begin(self, s):
         self._draw_stage(s.path, False, -1)
         self._big_number(0)
-        self._side("Starting", [(self._job_name(s.path), GREY)])
+        self._side(tr("Starting"), [(self._job_name(s.path), GREY)])
 
     def _draw_done(self, s):
         """First the result, a click brings the buttons."""
@@ -2331,8 +2414,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         took = long_time(stats.get("print_duration", 0.))
         used = "%.1f m" % used if used >= .1 else ""
         if s.asked:
-            self._two_lines("Print done", took + (", %s used" % used if used else ""))
-            self._buttons(("Print again", "Close"), s.sel)
+            self._two_lines(tr("Print done"), took + (", " + tr("%s used") % used if used else ""))
+            self._buttons((tr("Print again"), tr("Close")), s.sel)
             return
         x, y = 12, self.STAGE_H + self.NUMBER_Y
 
@@ -2343,9 +2426,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                        + [(x + 21 + n, y + 29 - n, x + 22 + n, y + 35 - n)
                           for n in range(0, 16, 2)])
         self._put("check", 1, check)
-        self._label("ask", x + 60, y + 7, 90, "Done", "large")
+        self._label("ask", x + 60, y + 7, 90, tr("Done"), "large")
         movie = self._movie(s.path)
-        layers = "%d layers" % len(movie.layers) if movie else ""
+        layers = tr("%d layers") % len(movie.layers) if movie else ""
         if self.W > 240:
             self._label("side", 160, y - 1, self.W - 172, took, "title", align="right")
             for n, text in enumerate((", ".join(t for t in (used, layers) if t),
@@ -2365,7 +2448,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.drawn.get("mode") != "layers":
                 self._clear_block()
                 self.drawn["mode"] = "layers"
-            self._pick_block(s, "Click: options")
+            self._pick_block(s, tr("Click: options"))
             return
         if self.drawn.get("mode") == "layers":
             self._clear_block()
@@ -2377,27 +2460,32 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 "%d g" % round(grams) if grams >= .5 else "",
                 info.get("type", "")) if t)) if t), GREY
         if self._wrong_filament(info):
-            note, color = "Spool is %s, not %s" % (
+            note, color = tr("Spool is %s, not %s") % (
                 self.spool["material"], info["type"]), ORANGE
         elif left is not None and grams > left:
-            note, color = "Only %d g left, needs %d g" % (left, round(grams)), ORANGE
+            note, color = tr("Only %d g left, needs %d g") % (left, round(grams)), ORANGE
         elif pauses:
-            note = "%d pause%s planned" % (pauses, "" if pauses == 1 else "s")
+            note = (tr("1 pause planned") if pauses == 1
+                    else tr("%d pauses planned") % pauses)
         self._two_lines(self._job_name(s.path), note, color)
-        self._buttons(("Print", "Layers", "Back"), s.sel, () if movie else (1,))
+        self._buttons((tr("Print"), tr("Layers"), tr("Back")), s.sel, () if movie else (1,))
 
     def _pick_block(self, s, hint):
         """A chosen layer in place of the percentage."""
         total = len(self.movie[1].layers)
         self._big_number(s.scrub + 1, "")
         planned = s.scrub in self._pauses(s.path)
-        self._side("of %d%s" % (total, " layers" if total < 100 or self.W > 240 else ""), [(
-            "Pause planned" if planned else hint, ORANGE if planned else GREY)])
+        title = tr("of %d layers") % total
+        if self.W == 240 and (total > 99 or text_width(title, "title") > (
+                self.W - 12 - self.SIDE_X)):
+            title = tr("of %d") % total
+        self._side(title, [(
+            tr("Pause planned") if planned else hint, ORANGE if planned else GREY)])
 
     def _draw_pick(self, s):
         self._draw_stage(s.path, False, s.scrub)
         back = s.scrub == s.first
-        self._pick_block(s, "Click: go back" if back else "Click: pause here")
+        self._pick_block(s, tr("Click: go back") if back else tr("Click: pause here"))
 
     def _draw_skip(self, s):
         """Whole model with the chosen part highlighted."""
@@ -2410,12 +2498,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         full = movie.image(-1)
         self._paint_model(movie, (name, len(gone)), bytes(
             v + shift[o] if v >= MODEL else v for v, o in zip(full, movie.owners)))
-        title = "Back" if name is None else part_name(name)
-        self._two_lines(title, "" if name is None else "%d of %d" % (
+        title = tr("Back") if name is None else part_name(name)
+        self._two_lines(title, "" if name is None else tr("%d of %d") % (
             s.sel + 1, len(s.parts)))
         self._label("hint2", 14, self.H - 30, self.W - 28, (
-            "Click: go back" if name is None else
-            "Already skipped" if name in gone else "Click: skip this part"),
+            tr("Click: go back") if name is None else
+            tr("Already skipped") if name in gone else tr("Click: skip this part")),
             "small", GREY)
 
     # ---- other pages ----
@@ -2463,9 +2551,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         height = self.H - y - 72
         self._draw_plot(x, y, width, height)
         heat = self._heaters()
-        self._facts([(name, "%d\u00b0" % heat[step][0] + (
-            " of %d\u00b0" % heat[step][1] if heat[step][1] else ""))
-            for step, name in (("nozzle", "Nozzle"), ("bed", "Bed"))],
+        self._facts([(name, tr("%d\u00b0 of %d\u00b0") % heat[step] if heat[step][1]
+                      else "%d\u00b0" % heat[step][0])
+            for step, name in (("nozzle", tr("Nozzle")), ("bed", tr("Bed")))],
             14, y + height + 12, self.W - 28, 25)
 
     def _draw_mesh(self, s):
@@ -2473,7 +2561,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         matrix = self._status("bed_mesh").get("probed_matrix") or [[]]
         x, y, fact_x, fact_y = self.MESH
         if not matrix[0]:
-            self._label("none", 14, 60, self.W - 28, "Not measured yet", "text", GREY)
+            self._label("none", 14, 60, self.W - 28, tr("Not measured yet"), "text", GREY)
         else:
             low = min(min(row) for row in matrix)
             high = max(max(row) for row in matrix)
@@ -2494,10 +2582,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                         for color, (a, b, c, d) in find_rects(rows, 0)))
                     self.refresh()
                 self._background(lambda: render_mesh(copy, 208, 144), done)
-            self._facts([("Range", "%.2f" % (high - low)), ("High", "%+.2f" % high),
-                         ("Low", "%+.2f" % low)], fact_x, fact_y,
+            self._facts([(tr("Range"), "%.2f" % (high - low)), (tr("High"), "%+.2f" % high),
+                         (tr("Low"), "%+.2f" % low)], fact_x, fact_y,
                         self.W - 14 - fact_x, 24)
-        self._buttons(("Measure", "Back"), s.sel)
+        self._buttons((tr("Measure"), tr("Back")), s.sel)
 
     def _draw_probe(self, s):
         z = self.manual_probe.status.get("z_position")
@@ -2505,10 +2593,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         x, width = 16, self.W - 32
         self._label("z", x, self.ASK_Y, width,
                     "Z  %.3f" % z if z is not None else "Z  --", "large")
-        self._label("step", x, self.ASK_Y + 44, width, "Step %.2f mm" % step, "text",
+        self._label("step", x, self.ASK_Y + 44, width, tr("Step %.2f mm") % step, "text",
                     ORANGE)
-        for n, hint in enumerate(("Turn: move the nozzle", "Click: change the step",
-                                  "Hold: save the position")):
+        for n, hint in enumerate((tr("Turn: move the nozzle"), tr("Click: change the step"),
+                                  tr("Hold: save the position"))):
             self._label(("hint", n), x, self.ASK_Y + 80 + 23 * n, width, hint, "text",
                         GREY)
 
@@ -2526,7 +2614,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     self.lcd.art.append((WHITE, (x + a, y + b, x + c, y + d)))
             x += width
         self.drawn["saver"] = clock
-        self._label("date", 12, y + 76, self.W - 24, time.strftime("%A, %d %B"),
+        self._label("date", 12, y + 76, self.W - 24, long_date(time.localtime()),
                     "text", GREY, align="center")
 
     def _draw_timeleft(self, s):
@@ -2534,7 +2622,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         percent, elapsed = self._job()
         left, y = self._seconds_left(elapsed), self.SAVER_Y
         if left is None:
-            parts, note = [(str(percent), "%")], "printed"
+            parts, note = [(str(percent), "%")], tr("printed")
         else:
             minutes = max(1, int(left) // 60)
             hours, rest = divmod(minutes, 60)
@@ -2544,7 +2632,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 parts = [(str(hours), "h")]
             else:
                 parts = [(str(hours), "h"), ("%02d" % rest, "m")]
-            note = "left, " + self._end_text(left).replace("Ends", "ends")
+            note = tr("left, ends %s") % self._end_text(left)
         self._big_parts(parts, y)
         self._label("note", 12, y + 74, self.W - 24, note, "text", GREY,
                     align="center")
@@ -2552,8 +2640,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         layer = self._layer_text()
         if left is not None:
             self._label("percent", 24, y + 128, 60, "%d%%" % percent, "small", GREY)
-        self._label("layer", self.W // 2 - 20, y + 128, self.W // 2 - 4,
-                    layer and "Layer " + layer, "small", GREY, align="right")
+        self._label("layer", 68, y + 128, self.W - 92,
+                    layer and tr("Layer %s") % layer, "small", GREY, align="right")
 
     def _big_parts(self, parts, y):
         """Large digits, each group with a unit; only what changed is drawn."""
@@ -2788,9 +2876,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             rows.append(Row("z", "zoff", more=True, action=self._ask_probe))
         rows.append(Row("fan", "fantest", action=self._test_fan))
         if "PID_CALIBRATE" in known:
-            rows += [Row("nozzle", text="Tune nozzle heater", more=True,
+            rows += [Row("nozzle", text=tr("Tune nozzle heater"), more=True,
                          action=lambda: self._ask_pid("extruder", 200)),
-                     Row("bed", text="Tune bed heater", more=True,
+                     Row("bed", text=tr("Tune bed heater"), more=True,
                          action=lambda: self._ask_pid("heater_bed", 60))]
         screen = Screen("menu", "calib", "mesh", rows)
         screen.sel = sel
@@ -2798,7 +2886,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _ask_start(self, title, line, start):
         if self._job_active():
-            self.show_popup("Not possible during a print.")
+            self.show_popup(tr("Not possible during a print."))
             return
         self.show(Screen("menu", title, "info", [
             Row("back", "back", action=self._menu_calibration),
@@ -2808,10 +2896,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def start():
             self.probing = True
             self.show(Screen("menu", "wait", "z", lines=[
-                "Z offset", "The printer homes and touches the bed."]))
+                tr("Z offset"), tr("The printer homes and touches the bed.")]))
             self._run("G28\nPROBE_CALIBRATE")
-        self._ask_start("probe", "Lay a sheet of paper on the bed. You lower the "
-                        "nozzle until the paper only just moves.", start)
+        self._ask_start("probe", tr("Lay a sheet of paper on the bed. You lower the "
+                        "nozzle until the paper only just moves."), start)
 
     def _ask_pid(self, heater, target):
         name = "nozzle" if heater == "extruder" else "bed"
@@ -2823,7 +2911,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 heat = self._heaters()[name][0]
                 # Klipper takes the values from the last of 12 turning points
                 peaks = len(getattr(self._heater_control(heater), "peaks", ()))
-                screen.lines = ["Heating and cooling at %d\u00b0" % target, "Now %d\u00b0" % heat]
+                screen.lines = [tr("Heating and cooling at %d\u00b0") % target, tr("Now %d\u00b0") % heat]
                 screen.part = max(screen.part, .2 * min(1., heat / float(target))
                                   if not peaks else .2 + .8 * min(12, peaks) / 12.)
 
@@ -2831,7 +2919,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 if self.screen is not screen:
                     return
                 if self._status("configfile").get("save_config_pending"):
-                    self._ask_save(["Klipper restarts to save the new heater values."],
+                    self._ask_save([tr("Klipper restarts to save the new heater values.")],
                                    "SAVE_CONFIG", self._menu_calibration)
                 else:
                     self._menu_calibration()
@@ -2840,10 +2928,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.show(screen)
             self._run("PID_CALIBRATE HEATER=%s TARGET=%d\nTURN_OFF_HEATERS" % (
                 heater, target), done)
-        self._ask_start("pid", "The %s heats to %d\u00b0 several times. This takes %s "
-                        "minutes and cannot be stopped here." % (
-                            name, target, "about 5" if name == "nozzle" else
-                            "10 or more"), start)
+        self._ask_start("pid", (
+            tr("The nozzle heats to %d\u00b0 several times. This takes about 5 minutes and "
+            "cannot be stopped here.") if name == "nozzle" else
+            tr("The bed heats to %d\u00b0 several times. This takes 10 or more minutes and "
+            "cannot be stopped here.")) % target, start)
 
     def _heater_control(self, name):
         try:
@@ -2853,12 +2942,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _test_fan(self):
         if self._job_active():
-            self.show_popup("Not possible during a print.")
+            self.show_popup(tr("Not possible during a print."))
             return
         before = self._status("fan").get("speed") or 0.
         begun = self._now()
         screen = Screen("menu", "fantest", "fan", lines=[
-            "The fan at the nozzle runs at full speed."])
+            tr("The fan at the nozzle runs at full speed.")])
 
         def leave():
             self._run("M106 S%d" % round(before * 255))
@@ -2866,18 +2955,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
         def failed():
             leave()
-            self.show_popup("Check the cable of the fan and if something "
-                            "blocks its blades.")
+            self.show_popup(tr("Check the cable of the fan and if something "
+                            "blocks its blades."))
 
         def tick():
             screen.part = min(1., (self._now() - begun) / 4.)
             if screen.part < 1.:
                 return
             speed = self._status("fan").get("rpm")
-            screen.lines = ["Does it blow?" + (
-                " It reports %d turns per minute." % speed if speed else "")]
-            screen.rows = [Row("ok", text="Yes", action=leave),
-                           Row("back", text="No", action=failed)]
+            screen.lines = [tr("Does it blow?") + (
+                " " + tr("It reports %d turns per minute.") % speed if speed else "")]
+            screen.rows = [Row("ok", text=tr("Yes"), action=leave),
+                           Row("back", text=tr("No"), action=failed)]
             screen.tick = None
         screen.part, screen.tick = 0., tick
         self.show(screen)
@@ -2912,15 +3001,23 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _setting_name(self, key, choices):
         now = self.settings[key]
-        return dict(choices).get(now, "%d s" % now if key == "dim" else "")
+        return tr(dict(choices).get(now, "%d s" % now if key == "dim" else ""))
 
-    def _menu_screen(self):
+    def _next_language(self, choices):
+        self._next_setting("language", choices)
+        set_language(self.settings["language"])
+        self._menu_screen(self.screen.sel)
+
+    def _menu_screen(self, sel=0):
         rows = [Row("back", "back", action=self._menu_settings)]
         for key, name, choices in CHOICES:
-            rows.append(Row("info", text=name,
+            rows.append(Row("info", text=tr(name),
                             note=lambda k=key, c=choices: self._setting_name(k, c),
-                            action=lambda k=key, c=choices: self._next_setting(k, c)))
-        self.show(Screen("menu", "screen", "settings", rows))
+                            action=lambda k=key, c=choices: self._next_setting(k, c)
+                            if k != "language" else self._next_language(c)))
+        screen = Screen("menu", "screen", "settings", rows)
+        screen.sel = sel
+        self.show(screen)
 
     def _menu_heat(self):
         self.show(Screen("menu", "heat", "nozzle", [
@@ -2943,7 +3040,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.screen.title == "wait":
                 self.show(origin)
         self.homing = True
-        self.show(Screen("menu", "wait", "home", lines=["Homing", "All axes move to their end."]))
+        self.show(Screen("menu", "wait", "home", lines=[tr("Homing"), tr("All axes move to their end.")]))
         self._run("G28", done)
 
     def _axis_value(self, axis):
@@ -2952,7 +3049,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
         def apply(v):
             if not self._homed():
-                self.show_popup("Home the printer first (Auto home).")
+                self.show_popup(tr("Home the printer first (Auto home)."))
                 return
             self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nG90\nG1 %s%.2f F%d\n"
                       "RESTORE_GCODE_STATE NAME=_e3v3se_ui"
@@ -2967,7 +3064,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not v:
             return
         if not self._status("extruder").get("can_extrude"):
-            self.show_popup("Nozzle is too cold. Preheat it first.")
+            self.show_popup(tr("Nozzle is too cold. Preheat it first."))
             return
         self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nM83\nG1 E%d F300\n"
                   "RESTORE_GCODE_STATE NAME=_e3v3se_ui" % v)
@@ -2989,8 +3086,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                             action=lambda m=macro: self._run(m["gcode"])))
         self.show(Screen("menu", "macros", "macro", rows))
         if not self.custom_macros:
-            self.screen.lines = ["No macros yet. Add sections named "
-                                 "[e3v3se_display MACRO1] to printer.cfg."]
+            self.screen.lines = [tr("No macros yet. Add sections named "
+                                 "[e3v3se_display MACRO1] to printer.cfg.")]
 
     def _menu_settings(self):
         self.show(Screen("menu", "settings", "settings", [
@@ -3015,10 +3112,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """Live values, also those of [temperature_sensor] sections."""
         def tick():
             facts = []
-            for step, name, source in (("nozzle", "Nozzle", "extruder"),
-                                       ("bed", "Bed", "heater_bed")):
+            for step, name, source in (("nozzle", tr("Nozzle"), "extruder"),
+                                       ("bed", tr("Bed"), "heater_bed")):
                 power = self._status(source).get("power") or 0.
-                facts.append((name, "%d\u00b0, %d%% power" % (
+                facts.append((name, tr("%d\u00b0, %d%% power") % (
                     self._heaters()[step][0], round(100 * power))))
             for name, sensor in self.printer.lookup_objects("temperature_sensor"):
                 value = sensor.get_status(self._now()).get("temperature")
@@ -3027,7 +3124,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                   .capitalize().replace(" pi", " Pi")[:16], "%d\u00b0" % value))
             load = self._status("system_stats").get("sysload")
             if load is not None:
-                facts.append(("Pi load", "%.2f" % load))
+                facts.append((tr("Pi load"), "%.2f" % load))
             screen.facts = facts
         screen = self._info_page("sensors", [])
         screen.tick = tick
@@ -3035,16 +3132,16 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _ask_restart(self):
         if self._job_active():
-            self.show_popup("Not possible during a print.")
+            self.show_popup(tr("Not possible during a print."))
             return
 
         def restart():
-            self.show(Screen("menu", "wait", "info", lines=["Restarting", "Klipper is back in a moment."]))
+            self.show(Screen("menu", "wait", "info", lines=[tr("Restarting"), tr("Klipper is back in a moment.")]))
             self._run("FIRMWARE_RESTART")
         self.show(Screen("menu", "restart", "stop", [
             Row("back", "back", action=self._menu_settings),
-            Row("stop", text="Restart", action=restart)],
-            ["Changes that are not saved, like the Z offset, are lost."]))
+            Row("stop", text=tr("Restart"), action=restart)],
+            [tr("Changes that are not saved, like the Z offset, are lost.")]))
 
     def _info_page(self, title, facts, lines=()):
         """Names and values, or a line of text while there are none."""
@@ -3067,13 +3164,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _measure_bed(self):
         waiting = Screen("menu", "wait", "mesh", lines=[
-            "Leveling the bed", "This takes a few minutes."])
+            tr("Leveling the bed"), tr("This takes a few minutes.")])
         self.show(waiting)
 
         def done():
             if self.screen is waiting:
                 if self._status("configfile").get("save_config_pending"):
-                    self._ask_save(["Klipper restarts to save the new bed mesh."],
+                    self._ask_save([tr("Klipper restarts to save the new bed mesh.")],
                                    "SAVE_CONFIG", self._show_mesh)
                 else:
                     self._show_mesh()
@@ -3081,19 +3178,19 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._run(home + "BED_MESH_CALIBRATE", done)
 
     def _show_stats(self):
-        screen = self._info_page("stats", [], ["Asking Moonraker"])
+        screen = self._info_page("stats", [], [tr("Asking Moonraker")])
 
         def done(totals):
             if self.screen is not screen:
                 return
             if not totals:
-                self._info_page("stats", [], ["No statistics available."])
+                self._info_page("stats", [], [tr("No statistics available.")])
                 return
             self._info_page("stats", [
-                ("Prints", "%d" % totals.get("total_jobs", 0)),
-                ("Print time", "%.1f h" % (totals.get("total_print_time", 0) / 3600.)),
-                ("Longest print", "%.1f h" % (totals.get("longest_print", 0) / 3600.)),
-                ("Filament", "%.1f m" % (
+                (tr("Prints"), "%d" % totals.get("total_jobs", 0)),
+                (tr("Print time"), "%.1f h" % (totals.get("total_print_time", 0) / 3600.)),
+                (tr("Longest print"), "%.1f h" % (totals.get("longest_print", 0) / 3600.)),
+                (tr("Filament"), "%.1f m" % (
                     totals.get("total_filament_used", 0) / 1000.))])
         self._background(lambda: self._fetch(
             "/server/history/totals")["job_totals"], done)
@@ -3104,8 +3201,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         address, wifi = network_info()
         self._info_page("system", [
             ("Tile UI", VERSION),
-            ("Bed", self.pd.MACHINE_SIZE), ("Klipper", version),
-            ("Name", socket.gethostname()), ("Address", address),
+            (tr("Bed"), self.pd.MACHINE_SIZE), ("Klipper", version),
+            (tr("Name"), socket.gethostname()), (tr("Address"), address),
             ("Wi-Fi", wifi)])
 
     # ---- filament ----
@@ -3191,7 +3288,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                       done)
 
         def heating():
-            screen.lines = ["Heating the nozzle", "%d\u00b0 of %d\u00b0" % (
+            screen.lines = [tr("Heating the nozzle"), tr("%d\u00b0 of %d\u00b0") % (
                 hot["celsius"], goal)]
             screen.part = max(screen.part, warm * max(0., min(1., (
                 hot["celsius"] - cold) / max(1., goal - cold))))
@@ -3200,33 +3297,33 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 (insert if mode == "load" else unload)()
 
         def unload():
-            move("Unloading the filament", [(10., 300), (-self.unload_length - 10., 1500)],
+            move(tr("Unloading the filament"), [(10., 300), (-self.unload_length - 10., 1500)],
                  warm, out, insert if mode == "change" else pulled)
 
         def pulled():
-            step(["Pull the filament out."], [
+            step([tr("Pull the filament out.")], [
                 Row("load", "load", action=lambda: self._filament_flow("load", back)),
                 Row("ok", "done", action=finish)])
 
         def insert():
-            step(["Pull the old filament out and push the new one in until it stops."
+            step([tr("Pull the old filament out and push the new one in until it stops.")
                   if mode == "change" else
-                  "Push the filament in until it stops, then continue."], [
+                  tr("Push the filament in until it stops, then continue.")], [
                 Row("load", "continue", action=load), Row("back", "cancel", action=cancel)])
 
         def load():
-            move("Loading the filament", [(self.load_length, 300)], warm + out, into,
+            move(tr("Loading the filament"), [(self.load_length, 300)], warm + out, into,
                  loaded)
 
         def more():
-            move("Loading the filament", [(20., 300)], .8, .2, loaded)
+            move(tr("Loading the filament"), [(20., 300)], .8, .2, loaded)
 
         def loaded():
-            step(["Is the new color coming out clean?"], [
+            step([tr("Is the new color coming out clean?")], [
                 Row("ok", "done", action=finish), Row("load", "more", action=more)])
 
         screen.part = 0.
-        step(["Heating the nozzle"], [Row("back", "cancel", action=cancel)], heating)
+        step([tr("Heating the nozzle")], [Row("back", "cancel", action=cancel)], heating)
         if temp is not None:
             self.filament_heat = True
             self._run("M104 S%d" % temp)
@@ -3237,7 +3334,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _menu_spools(self, back):
         screen = Screen("menu", "spool", "spool", [
-            Row("back", "back", action=back)], ["Asking Spoolman"])
+            Row("back", "back", action=back)], [tr("Asking Spoolman")])
         self.show(screen)
 
         def choose(spool_id):
@@ -3253,7 +3350,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             if self.screen is not screen:
                 return
             if not spools:
-                screen.lines = ["No spools found."]
+                screen.lines = [tr("No spools found.")]
                 self.show(screen)
                 return
             active = self.spool["id"] if self.spool else None
@@ -3267,7 +3364,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 color = parse_color(filament.get("color_hex"))
                 rows.append(Row(
                     "spool", text=name,
-                    note="In use" if spool["id"] == active else "" if left is None else "%d g" % left,
+                    note=tr("In use") if spool["id"] == active else "" if left is None else "%d g" % left,
                     swatch=None if color is None else rgb(*color), action=lambda n=spool["id"]: choose(n)))
             self.show(Screen("menu", "spool", "spool", rows))
         self._background(lambda: self._fetch("/server/spoolman/proxy", {
@@ -3280,7 +3377,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
         def save():
             self.show(Screen("menu", "wait", "save", lines=[
-                "Saving", "Klipper restarts now."]))
+                tr("Saving"), tr("Klipper restarts now.")]))
             self._run(script)
         self.show(Screen("menu", "save", "save", [
             Row("back", "later", action=back),
@@ -3290,21 +3387,21 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         offset = self._status("gcode_move")["homing_origin"][2]
         if self._job_active():
             self.save_z = offset
-            self.show_popup("You will be asked to save the Z offset when the "
-                            "print is finished.")
+            self.show_popup(tr("You will be asked to save the Z offset when the "
+                            "print is finished."))
         else:
             self._ask_save_z(offset)
 
     def _ask_save_z(self, offset):
         if abs(offset) < 0.0005:
-            self.show_popup("Nothing to save: the Z offset is not changed.")
+            self.show_popup(tr("Nothing to save: the Z offset is not changed."))
             return
         commands = self.gcode.ready_gcode_handlers
         apply = "Z_OFFSET_APPLY_PROBE"
         if apply not in commands and "Z_OFFSET_APPLY_ENDSTOP" in commands:
             apply = "Z_OFFSET_APPLY_ENDSTOP"
-        self._ask_save(["The Z offset changes by %+.3f mm." % offset,
-                        "Klipper restarts to save it."],
+        self._ask_save([tr("The Z offset changes by %+.3f mm.") % offset,
+                        tr("Klipper restarts to save it.")],
                        "SET_GCODE_OFFSET Z=%.3f\n%s\nSAVE_CONFIG" % (offset, apply),
                        self.Goto_MainMenu)
 
@@ -3339,11 +3436,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """Choose a layer of the running print."""
         path, movie = self.pd.file_name, self.movie[1]
         if self.movie[0] != path or not movie:
-            self.show_popup("The layers of this file are not available.")
+            self.show_popup(tr("The layers of this file are not available."))
             return
         now = self._layer(movie)
         if now + 2 >= len(movie.layers):
-            self.show_popup("The print is almost finished.")
+            self.show_popup(tr("The print is almost finished."))
             return
         screen = Screen("pick", "tune", "print")
         screen.path, screen.first = path, now + 1
@@ -3363,10 +3460,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             resume(None)
         rows = [Row("back", "back", action=lambda: resume(layer))]
         if layer > 0:
-            rows.append(Row("print", text="Remove this pause" if planned else
-                            "Pause before layer %d" % (layer + 1), action=toggle))
+            rows.append(Row("print", text=tr("Remove this pause") if planned else
+                            tr("Pause before layer %d") % (layer + 1), action=toggle))
         rows.append(Row("ok", "done", action=lambda: resume(None)))
-        self.show(Screen("menu", "Layer %d" % (layer + 1), "print", rows))
+        self.show(Screen("menu", tr("Layer %d") % (layer + 1), "print", rows))
 
     # ---- skipping parts ----
 
@@ -3397,7 +3494,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.show(Screen("menu", "gone", "skip", [
             Row("back", "back", action=self._menu_skip),
             Row("gone", "gone", action=skip)],
-            ["Stop printing \"%s\"? This cannot be undone." % part_name(part)]))
+            [tr("Stop printing \"%s\"? This cannot be undone.") % part_name(part)]))
 
     def _menu_tune(self):
         def factor(name, command):
@@ -3418,12 +3515,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("save", "savez", action=self._save_z),
             Row("flow", "flow", value=factor("extrude_factor", "M221 S%d"))]
         if "pressure_advance" in self._status("extruder"):
-            rows.append(Row("e", text="Pressure adv.", value=Value(
+            rows.append(Row("e", text=tr("Pressure adv."), value=Value(
                 lambda: self._status("extruder")["pressure_advance"],
                 lambda v: self._run("SET_PRESSURE_ADVANCE ADVANCE=%.3f" % v),
                 .001, .01, 0., 1., "%.3f")))
         if self.movie[1] and self.movie[0] == self.pd.file_name:
-            rows.append(Row("print", text="Pause at a layer", more=True,
+            rows.append(Row("print", text=tr("Pause at a layer"), more=True,
                             action=self._pick_layer))
         self.show(Screen("menu", "tune", "tune", rows))
 
@@ -3474,7 +3571,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         screen = Screen("menu", "files", "folder", rows)
         screen.card = bool(files)
         if not files:
-            screen.lines = ["No files found."]
+            screen.lines = [tr("No files found.")]
         places = [n for n, row in enumerate(rows) if current is not None
                   and current in (row.path, row.text if row.more else None)]
         screen.sel = places[0] if places else min(1, len(rows) - 1)
@@ -3495,11 +3592,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     "change", again, origin=again)),
                 Row("print", "print", action=begin),
                 Row("back", "back", action=again)], [
-                    "The file is for %s, the spool is %s." % (
+                    tr("The file is for %s, the spool is %s.") % (
                         screen.info["type"], " ".join(t for t in (
                             self.spool["material"], self.spool["name"]) if t))]))
         screen = Screen("start", "start", "print", [
-            Row("print", text="Print", action=start), Row("print", text="Layers"),
+            Row("print", text=tr("Print"), action=start), Row("print", text=tr("Layers")),
             Row("back", "back", action=lambda: self._menu_files(self.subdir, path))])
         self._movie(path)
         screen.path, screen.info = path, self._file_info(path)
@@ -3550,11 +3647,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_stop(self):
         def stop():
             self._run("CANCEL_PRINT")
-            self.show(Screen("menu", "wait", "stop", lines=["Stopping", "The printer finishes its last moves."]))
+            self.show(Screen("menu", "wait", "stop", lines=[tr("Stopping"), tr("The printer finishes its last moves.")]))
         self.show(Screen("menu", "stop", "stop", [
             Row("back", "keep", action=self.Goto_MainMenu),
             Row("stop", "stop", action=stop)],
-            ["This cannot be undone."]))
+            [tr("This cannot be undone.")]))
 
     def show_popup(self, message=""):
         if not message:
@@ -3570,7 +3667,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 previous.edit = None
                 self.show(previous)
         screen = Screen("menu", "message", "info", [Row("ok", "ok", action=close)],
-                        ascii_text(message).split("\n"))
+                        str(message).split("\n"))
         screen.previous = previous
         self._wake()
         self.show(screen)
@@ -4002,7 +4099,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             elif status == "error":
                 self.Goto_MainMenu()
                 self.show_popup(self._status("print_stats").get("message")
-                                or "Print failed.")
+                                or tr("Print failed."))
             elif status in ("cancelled", "standby"):
                 self.Goto_MainMenu()
         if status not in ("printing", "paused"):
@@ -4019,7 +4116,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif self.probing == "begun":
             self.probing = False
             if self._status("configfile").get("save_config_pending"):
-                self._ask_save(["Klipper restarts to save the new Z offset."],
+                self._ask_save([tr("Klipper restarts to save the new Z offset.")],
                                "SAVE_CONFIG", self.Goto_MainMenu)
         close, s = self.settings["close"], self.screen
         if (close and s.kind == "menu" and s.edit is None and s.tick is None

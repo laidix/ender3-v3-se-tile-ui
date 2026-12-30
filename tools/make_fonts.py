@@ -23,6 +23,11 @@ FONTS = {
 ZOOM = 8
 # Signs in the place of characters that the UI does not need: ` and ^
 SIGNS = {96: "\u00b0", 94: "\u203a"}
+# Letters for other languages in the place of signs that are hardly ever needed.
+# The same list is in src/e3v3se_ui.template.py
+SIGNS.update((ord(sign), letter) for letter, sign in zip(
+    "\u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df\u00e0\u00e8\u00e9\u00ec\u00f2\u00f9",
+    "{|}~\\$@<>=&*;"))
 
 
 def render(face, char, height, baseline):

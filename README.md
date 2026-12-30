@@ -32,6 +32,7 @@ These pictures come from the simulator in `tests/`.
   from the last print (kept in `~/.cache/e3v3se_ui.json`)
 - Skip a single part, print the same file again
 - File list with previews
+- English, German, Dutch and Italian. [Add your own language](docs/languages.md)
 
 **Filament**
 
@@ -141,6 +142,7 @@ All are optional and go into `[e3v3se_ui]`.
 | `fast_drawing` | `True` | Uses our own command in the display file. `False` if the model stays invisible with an older file |
 | `dim_after` | `300` | Seconds until the screen dims, `0` for never |
 | `screensaver` | `True` | Show a clock when idle |
+| `ui_language` | `en` | `de`, `nl` or `it`. Can also be set on the screen: *Settings*, *Screen*, *Language* |
 | `moonraker_url` | `http://127.0.0.1:7125` | For Spoolman and statistics |
 
 ## More
