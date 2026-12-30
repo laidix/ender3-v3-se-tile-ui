@@ -5,7 +5,7 @@
 import array, base64, bisect, collections, datetime, json, logging, os, random, re
 import socket, struct, subprocess, sys, tempfile, threading, time
 import unicodedata, urllib.request, zlib
-from . import e3v3se_display
+from . import e3v3se_display, serial_bridge
 from .TJC3224 import TJC3224_LCD
 
 IMAGES = {
@@ -1217,6 +1217,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._read_settings()
         self.probing = False
         self.lcd = PacedLCD(self.serial_bridge, self.reactor, self._flush)
+        self.serial_bridge.register_callback(self._display_answer)
+        # The mainboard passes the answers of the display on every 5 ms, not 200
+        serial_bridge.QUERY_TIME = .005
         self.lcd.screen_width, self.lcd.screen_height = self.W, self.H
         self.lcd.fast = config.getboolean("fast_drawing", True)
         self.screen = Screen("home", "main", "home")
@@ -1229,6 +1232,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.z_busy = False
         self.homing = False
         self.started = self.shown_once = False
+        self.answer = None  # what the display says, only while it is measured
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
         self.movie = (None, None)
@@ -1250,6 +1254,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                             lambda move: self._tap())
         self.gcode.register_command("SCREEN_COMMAND_TEST", self.cmd_COMMAND_TEST,
                                     desc="Try rarely used display commands")
+        self.gcode.register_command("SCREEN_TIMING", self.cmd_TIMING,
+                                    desc="Let the display measure its own speed")
         self.gcode.register_command("SCREEN_SPEED_TEST", self.cmd_SPEED_TEST,
                                     desc="Compare the fast fill with the normal one")
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
@@ -3427,6 +3433,76 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._print_text(x + 3, y + 2, "%", "title", GREY)
         self.lcd.draw_rectangle(1, ORANGE, x, y, x + 1, y + 47)
         self._print_text(130, y + 14, "Click: back", "small", GREY)
+
+    def _display_answer(self, data):
+        if self.answer is not None:
+            self.answer += bytes(data)
+
+    def cmd_TIMING(self, gcmd):
+        """Draw things and ask the display after each one when it is done."""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        self._wake()
+        self.show(Screen("speed", "wait", "info"))
+        self.lcd.dirty = False
+        tail, end = bytes(self.lcd.data_frame_tail), struct.pack(">BB", 0xAA, 0)
+        letters = "Case_PLA_1h27m_butterfly"
+
+        def text(font, words=letters):
+            return struct.pack(">BBHHBBBHH", 0xAA, 0x98, 8, 60, 0, 0x40, font,
+                               WHITE, BLACK) + words.encode()
+
+        def fill(w, h):
+            return struct.pack(">BB4H", 0xAA, 0x5B, 4, 50, 3 + w, 49 + h)
+        x, y = 20, 60
+        cases = [
+            ("nothing", b""), ("text, small plain letters", text(0)),
+            ("text, old smooth letters", text(1)), ("text, small", text(2)),
+            ("text, menu", text(3)), ("text, menu, 6 letters", text(3, letters[:6])),
+            ("text, large, 6 letters", text(4, letters[:6])),
+            ("text, 2 huge digits", text(5, "88")),
+            ("area 200 x 32", fill(200, 32)), ("area 200 x 150", fill(200, 150)),
+            ("12 small areas", struct.pack(">BBH", 0xAA, 0x09, ORANGE) + b"".join(
+                bytes((x + 9 * n, y, 4, 4)) for n in range(12)))]
+        for name in ("tile_print", "tile_info"):
+            if name in IMAGES:
+                lib, pic = IMAGES[name]
+                cases.append(("picture " + name[5:], struct.pack(
+                    ">BBHHBBH", 0xAA, 0x97, x, y, lib, 1, pic)))
+        pause, base, lines = self.reactor.pause, 0., []
+        self.answer = b""
+        try:
+            while self.lcd.running:
+                pause(self._now() + .05)
+            pause(self._now() + .5)
+            for name, frame in cases:
+                times = []
+                for n in range(12):
+                    pause(self._now() + .06 + random.random() * .03)
+                    self.answer, begun = b"", self._now()
+                    if frame:
+                        self.serial_bridge.write(frame + tail)
+                    self.serial_bridge.write(end + tail)
+                    while b"OK" not in self.answer and self._now() < begun + 1.:
+                        pause(self._now() + .001)
+                    if b"OK" in self.answer:
+                        times.append(self._now() - begun)
+                if len(times) < 6:
+                    lines.append("%s: no answer (%d of 12)" % (name, len(times)))
+                    if not frame:
+                        break
+                    continue
+                mean = sum(times) / len(times)
+                if not frame:
+                    base = mean
+                    lines.append("answer after %.1f ms" % (mean * 1000.))
+                else:
+                    lines.append("%s: %.1f ms" % (name, max(0., (
+                        mean - base - (len(frame) + 4) / 11520.) * 1000.)))
+        finally:
+            self.answer = None
+            self.Goto_MainMenu()
+        gcmd.respond_info("Speed of the display\n" + "\n".join(lines))
 
     def cmd_SPEED_TEST(self, gcmd):
         """Fill an area with 3000 small squares, first normally, then fast."""

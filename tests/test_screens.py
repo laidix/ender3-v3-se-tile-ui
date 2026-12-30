@@ -5,7 +5,7 @@ built firmware. Environment: TJC_TOOLS, KLIPPER (checkout of the display fork),
 ACCENT (orange or green). Run tools/build.py with a stock file first.
 Screenshots end up in build/screens-<accent>/.
 """
-import threading,http.server,json,sys,os,heapq,struct,subprocess,shutil,time as T
+import math,threading,http.server,json,sys,os,heapq,struct,subprocess,shutil,time as T
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));os.chdir(ROOT)
 R=os.environ['TJC_TOOLS'];K=os.environ['KLIPPER']+'/klippy'
 [shutil.copy('klipper/'+n,K+'/extras/') for n in('e3v3se_ui.py','e3v3se_layers.py')];sys.path[:0]=[K,R]
@@ -32,7 +32,10 @@ def needs(f):
 WAIT=[];DONE=[0.];FULL=[0]
 def overflow(f):
     while WAIT and WAIT[0][0]<=RE.t:WAIT.pop(0)
-    start=max(DONE[0],RE.t+(len(f)+4)/11520);DONE[0]=start+needs(f);WAIT.append((start,len(f)+4));FULL[0]=max(FULL[0],sum(n for _,n in WAIT));assert FULL[0]<=120,'memory of the display is full'
+    start=max(DONE[0],RE.t+(len(f)+4)/11520);DONE[0]=start+needs(f)
+    if f[1]==0:
+        h=RE.register_timer(None,math.ceil((DONE[0]+.0016)/.005)*.005);h[1]=lambda t:[c(b'\xaa\x00OK_V1.5') for c in Br.calls] and 9e15 or 9e15
+    WAIT.append((start,len(f)+4));FULL[0]=max(FULL[0],sum(n for _,n in WAIT));assert FULL[0]<=120,'memory of the display is full'
 class Panel:
     def __init__(s):s.i=Image.new('RGB',(W,H),(90,0,90));s.d=ImageDraw.Draw(s.i);s.b=b'';s.n=0
     def feed(s,b):
@@ -63,7 +66,7 @@ class Panel:
                 for k,v in enumerate(tjc_fonts.unpack(g[3])[:g[1]*font.height]):s.i.putpixel((x+k%g[1],y+k//g[1]),tuple((q*(8-v)+p*v)//8 for p,q in zip(a,b if see else s.i.getpixel((x+k%g[1],y+k//g[1])))))
                 x+=g[1]
         elif o in(0x5F,):pass
-        else: raise Exception(hex(o))
+        elif o: raise Exception(hex(o))
 P=Panel()
 class HS(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a):pass
@@ -84,6 +87,7 @@ class Reactor:
     NOW=0.;NEVER=9e15
     def __init__(s):s.t=9000.;s.tm=[]
     def monotonic(s):return s.t
+    def pause(s,t):s.run(max(1e-4,t-s.t))
     def register_timer(s,cb,w=9e15):h=[w,cb];s.tm.append(h);return h
     def update_timer(s,h,w):h[0]=w
     def register_callback(s,cb,w=0.):
@@ -156,7 +160,8 @@ sd.gcode=ob['gcode'];sd.gcode.error=Err
 import extras.e3v3se_display as ED
 class Br:
     def __init__(s,c):s.level=0.;s.t=0.;s.peak=0
-    def register_callback(s,c):pass
+    calls=[]
+    def register_callback(s,c):s.calls.append(c)
     def write(s,b):
         s.level=max(0,s.level-(RE.t-s.t)*11520);s.t=RE.t;s.level+=len(b);s.peak=max(s.peak,s.level);assert len(b)<=57;assert s.level<=192;P.feed(b)
 ED.E3V3SEPrinterSerialBridge=Br;ED.E3V3SEMenuKeys=lambda *a:None
@@ -431,6 +436,10 @@ for how in('art','queue'):
 # only for the upright layout: rarely used commands, fast fill by the program itself
 if not WIDE:
     ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
+# the display measures itself: the result is what the fake one needs
+said=[];gc=G();gc.respond_info=said.append;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
+want=8e-3*FONTS[3].height*sum(FONTS[3].glyphs[ord(c)-32][1] for c in 'Case_PLA_1h27m_butterfly');assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-6)<2 and len(times)==12 and ui.answer is None and ui.screen.kind=='home',(times,want)
+rep=Br.calls[:];Br.calls.clear();ui.cmd_TIMING(gc);assert 'no answer' in said[-1];Br.calls+=rep;RE.run(1)
 ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
 if not WIDE:
     pass
