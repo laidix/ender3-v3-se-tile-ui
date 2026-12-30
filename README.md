@@ -37,6 +37,7 @@ These pictures come from the simulator in `tests/`.
 **Filament**
 
 - Change filament on one screen, with one progress bar for all steps
+- Load, unload and purge
 - Spoolman: choose the spool, see what is left, model in the spool's color
 - A question before the print if the spool is another material than the file needs
 
@@ -49,7 +50,8 @@ These pictures come from the simulator in `tests/`.
 **Screen**
 
 - Upright or sideways, orange or green
-- Clock when idle; order of the files, dimming and animations can be set on the screen
+- Start-up picture with the version, the time left in large digits while printing
+- Clock when idle; order of the files, dimming, language and animations can be set on the screen
 
 ## You need
 

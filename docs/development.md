@@ -24,7 +24,7 @@ python3 tools/build.py stock.tft orange    # module and display file
 
 The second form needs Python 3 with `pip install cairocffi pillow numpy`, the
 [Inter](https://rsms.me/inter/) font (set `INTER` to the folder with its `.otf` files if
-it is not found) and the `menu-program` branch of the
+it is not in `/usr/share/fonts/opentype/inter`, for example on Fedora) and the `menu-program` branch of the
 [TJC tools](https://github.com/laidix/TJC-firmware-reverse-engineering/tree/menu-program),
 with `TJC_TOOLS` set to its folder. Add `sideways` as a third word for that layout.
 
@@ -40,7 +40,9 @@ with `TJC_TOOLS` set to its folder. Add `sideways` as a third word for that layo
 
 ## Simulator
 
-You need the Klipper fork, the TJC tools and a display file built before:
+You need the Klipper fork, the TJC tools and a display file built before. The
+fork needs its own Python packages: `pip install pyserial cffi greenlet jinja2`.
+A virtual environment keeps them apart from the system.
 
 ```
 export TJC_TOOLS=/path/to/TJC-firmware-reverse-engineering
