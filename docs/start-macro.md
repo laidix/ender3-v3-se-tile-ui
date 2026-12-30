@@ -13,7 +13,7 @@ that is called there, including macros inside macros. The names do not matter.
 | `M140`, `M190`, `BED_TEMP=60` | Bed | the final temperature is reached |
 | `M104`, `M109`, `EXTRUDER_TEMP=200` | Nozzle | the final temperature is reached |
 | `G28` | Homing | `G28` has finished and Z is homed |
-| `BED_MESH_CALIBRATE` | Leveling | the new mesh is active |
+| `BED_MESH_CALIBRATE` | Leveling | the command has finished and the new mesh is active |
 | `BED_MESH_PROFILE` | Mesh | another mesh has been loaded |
 
 A parameter counts as the bed temperature if its name contains `BED`, and as the

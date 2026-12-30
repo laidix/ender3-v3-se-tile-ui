@@ -99,7 +99,7 @@ def g28(c):
     seen.append(dict(c.get_command_parameters()));which=[a for a in 'XYZ' if c.get(a,None) is not None] or 'XYZ'
     if 'FAIL' in axes:raise g.error('no trigger')
     axes[0]+=''.join(which).lower()
-g.register_command('G28',g28);ui=U.E3v3seUI.__new__(U.E3v3seUI);ui.gcode=g;ui.home_command=None;ui.homed_at=[];ui.start=None;ui._now=lambda:1.;ui._homed=lambda a:a in axes[0]
+g.register_command('G28',g28);ui=U.E3v3seUI.__new__(U.E3v3seUI);ui.gcode=g;ui.home_command=ui.level_command=None;ui.homed_at=[];ui.start=None;ui._now=lambda:1.;ui._homed=lambda a:a in axes[0]
 ready=U.e3v3se_display.E3v3seDisplay.handle_ready;U.e3v3se_display.E3v3seDisplay.handle_ready=lambda s:None
 ui.handle_ready();ui.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
 g.is_printer_ready=True;g.gcode_handlers=g.ready_gcode_handlers;done=lambda:[f for _,f in ui.homed_at]
@@ -108,7 +108,29 @@ g._process_commands(['G28 Z0 ; probe'],need_ack=False);assert done()==[False,Fal
 axes[:]=['','FAIL']
 try:g._process_commands(['G28'],need_ack=False);raise AssertionError('error was swallowed')
 except gcode.CommandError as e:assert 'no trigger' in str(e)
-assert done()[-1] is False;print('homing OK')
+assert done()[-1] is False;# leveling is noticed at once, also without an old mesh (after a restart)
+mesh=[None];during=[]
+def level(gcmd):
+    during.append((dict(gcmd._params),'mesh' in ui.start.active,'mesh' in ui.start.done))
+    if fail[0]:raise g.error('probe failed')
+    mesh[0]='new'
+fail=[False];g.register_command('BED_MESH_CALIBRATE',level);ui._mesh=lambda:(mesh[0],25);ui.refresh=lambda:None;ui.level_command=None;ui.home_command=g28
+class Stop(Exception):pass
+def ready(s):raise Stop
+import extras.e3v3se_display as ED;keep=ED.E3v3seDisplay.handle_ready;ED.E3v3seDisplay.handle_ready=ready
+try:ui.handle_ready()
+except Stop:pass
+ED.E3v3seDisplay.handle_ready=keep
+for steps in(['homing','mesh'],['homing']):
+    mesh[0]=None;during.clear();ui.start=U.PrintStart(0.,list(steps),{'bed':60.},{'bed':25.,'nozzle':25.},None,{})
+    g._process_commands(['BED_MESH_CALIBRATE PROFILE=default ADAPTIVE=1'],need_ack=False)
+    assert during==[({'PROFILE':'default','ADAPTIVE':'1'},True,False)] and 'mesh' in ui.start.done,(during,ui.start.done)
+    ui.start.update(2.,{'bed':(40,60),'nozzle':(30,0)},'new',25)
+fail[0]=True;mesh[0]=None;ui.start=U.PrintStart(0.,['mesh'],{},{'bed':25.,'nozzle':25.},None,{})
+try:g._process_commands(['BED_MESH_CALIBRATE'],need_ack=False);raise AssertionError('error was swallowed')
+except g.error:pass
+assert 'mesh' in ui.start.active and 'mesh' not in ui.start.done
+print('homing and leveling OK')
 
 class Cf:
     def __init__(s,**v):s.v=v

@@ -1053,6 +1053,13 @@ class PrintStart:
         if finished:
             self.done.setdefault("homing", now)
 
+    def leveling(self, now, finished):
+        if "mesh" not in self.steps:
+            self.steps.append("mesh")
+        self.active.setdefault("mesh", now)
+        if finished:
+            self.done.setdefault("mesh", now)
+
     def tap(self):
         if "mesh" in self.active and "mesh" not in self.done:
             self.taps += 1
@@ -1226,7 +1233,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
         self.start = None
         self.homed_at = []
-        self.home_command = None
+        self.home_command = self.level_command = None
         self.printer.register_event_handler("homing:homing_move_end",
                                             lambda move: self._tap())
         self.gcode.register_command("SCREEN_COMMAND_TEST", self.cmd_COMMAND_TEST,
@@ -2404,7 +2411,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             steady = swing.get(name)
             note = "" if not goal else ("+/-%.1f\u00b0" % steady if steady is not None
                                         else tr("to %d\u00b0") % goal)
-            color = ORANGE if goal and (steady is None or steady > 2.) else GREY
+            color = ORANGE if goal and (abs(value - goal) > 2 if steady is None
+                                       else steady > 2.) else GREY
             if wide:
                 self._label(("row", name, "note"), x + 84, y0 + 27, size - 92, note,
                             "small", color, PANEL, "right")
@@ -2592,6 +2600,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             for n, value in enumerate((100, 200) if back != BLACK else ()):
                 self.drawn.pop(("mark", n), None)
                 self.lcd.draw_rectangle(1, back, x0 - 34, y0, x0 - 1, last)
+            if back != BLACK:
+                self.lcd.art.append((TRACK, (left, last, left + 2 * columns - 1, last)))
             for n, value in enumerate(marks):
                 self._label(("mark", n), x0 - 34, y_of(value) - 9, 30, "%d\u00b0" % value,
                             "small", GREY, back)
@@ -2614,7 +2624,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                              for y in [last] + [y_of(v) for v in marks])
             layers[2].append((GREY, (x, spans[1][0], x + 1, spans[1][1])))
             layers[3].append((ORANGE, (x, spans[0][0], x + 1, spans[0][1])))
-        if not self.lcd.art or len(self.lcd.art) <= len(marks):
+        if not self.lcd.art or len(self.lcd.art) <= len(marks) + 1:
             for layer in layers:
                 self.lcd.art.extend(layer)
         else:
@@ -2756,12 +2766,31 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.home_command = self.gcode.register_command("G28", None)
             if self.home_command is not None:
                 self.gcode.register_command("G28", self._cmd_home)
+        # Without an old mesh, for example after a restart, nothing else shows
+        # that the leveling has begun
+        if self.level_command is None:
+            self.level_command = self.gcode.register_command("BED_MESH_CALIBRATE", None)
+            if self.level_command is not None:
+                self.gcode.register_command("BED_MESH_CALIBRATE", self._cmd_level)
         super().handle_ready()
 
     def _cmd_home(self, gcmd):
         self._note_homing(False)
         self.home_command(gcmd)
         self._note_homing(True)
+
+    def _cmd_level(self, gcmd):
+        self._note_leveling(False)
+        self.level_command(gcmd)
+        self._note_leveling(True)
+
+    def _note_leveling(self, finished):
+        try:
+            if self.start is not None and not (finished and self._mesh()[0] is None):
+                self.start.leveling(self._now(), finished)
+                self.refresh()
+        except Exception:
+            logging.exception("e3v3se_ui: could not follow the leveling")
 
     def _note_homing(self, finished):
         try:
