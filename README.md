@@ -31,6 +31,7 @@ These pictures come from the simulator in `tests/`.
 - Heating, homing and leveling before the first line, with a percentage that learns
   from the last print (kept in `~/.cache/e3v3se_ui.json`)
 - Skip a single part, print the same file again
+- File list with previews
 
 **Filament**
 

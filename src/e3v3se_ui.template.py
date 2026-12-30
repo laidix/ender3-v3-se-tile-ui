@@ -137,6 +137,8 @@ def long_time(seconds):
 
 
 THUMB = 114
+SMALL_THUMB = 96  # beside the list of files
+PREVIEW_WAIT = .3  # the knob has to rest that long before a preview is drawn
 LOADING_WAIT = .8
 SETTLE_TIME = 1.5
 PAGES = 2  # the model; temperatures and details
@@ -382,7 +384,7 @@ def read_png(data):
     return width, height, bpp, rows
 
 
-def load_thumbnail(path):
+def load_thumbnail(path, size=THUMB, levels=7):
     """PNG preview of a G-code file cropped and scaled."""
     with open(path, "rb") as f:
         text = f.read(1024 * 1024).decode("latin-1")
@@ -392,7 +394,7 @@ def load_thumbnail(path):
         found.append((min(int(match.group(1)), int(match.group(2))),
                       match.group(3)))
     found.sort(key=lambda t: t[0])
-    big = [t for t in found if t[0] >= THUMB]
+    big = [t for t in found if t[0] >= size]
     if not found:
         return None
     body = (big[0] if big else found[-1])[1]
@@ -409,10 +411,10 @@ def load_thumbnail(path):
         return None
     x0, x1, y0, y1 = xs[0], xs[-1] + 1, ys[0], ys[-1] + 1
     box = (x0, x1, y0, y1)
-    return scale_image(rows, bpp, box, THUMB)
+    return scale_image(rows, bpp, box, size, levels)
 
 
-def scale_image(rows, bpp, box, size):
+def scale_image(rows, bpp, box, size, levels):
     x0, x1, y0, y1 = box
     scale = max(x1 - x0, y1 - y0) / float(size)
     out_w = max(1, int((x1 - x0) / scale))
@@ -437,29 +439,28 @@ def scale_image(rows, bpp, box, size):
             line.append(tuple(t // count for t in total)
                         if count * 2 >= area else None)
         out.append(line)
-    return Thumbnail(out_w, out_h, out)
+    return Thumbnail(out_w, out_h, out, levels)
 
 
 class Thumbnail:
-    LEVELS = 7
-
-    def __init__(self, width, height, pixels):
+    def __init__(self, width, height, pixels, levels):
+        self.levels = levels
         self.width, self.height, self.pixels = width, height, pixels
         light = sorted(sum(p) for row in pixels for p in row if p)
         low, high = light[len(light) // 50], light[-1 - len(light) // 50]
         span = max(1, high - low)
         self.shade = [[None if p is None else max(0, min(
-            self.LEVELS - 1, (sum(p) - low) * self.LEVELS // span))
+            self.levels - 1, (sum(p) - low) * self.levels // span))
             for p in row] for row in pixels]
 
     def _tint(self, level, base):
-        k = 0.35 + 0.65 * level / (self.LEVELS - 1)
+        k = 0.35 + 0.65 * level / (self.levels - 1)
         return rgb(*[int(c * k) for c in base])
 
     def progress(self, top, bottom, line, base):
         """Rectangles for some rows; rows from `line` down are printed."""
-        grey = [self._tint(n, (190, 196, 204)) for n in range(self.LEVELS)]
-        done = [self._tint(n, base) for n in range(self.LEVELS)]
+        grey = [self._tint(n, (190, 196, 204)) for n in range(self.levels)]
+        done = [self._tint(n, base) for n in range(self.levels)]
         return find_rects([[None if v is None else (done if y >= line else grey)[v]
                              for v in self.shade[y]]
                             for y in range(top, bottom)], top)
@@ -728,6 +729,7 @@ class Row:
         self.icon, self.label, self.text = icon, label, text
         self.action, self.value, self.note = action, value, note
         self.more, self.swatch = more, swatch
+        self.path = self.stamp = self.count = None  # rows of the file list
 
 
 class Screen:
@@ -741,6 +743,8 @@ class Screen:
         self.tick = None
         self.scrub = None
         self.page = 0
+        self.card = self.asked = False
+        self.moved = 0.
         self.facts = self.part = self.previous = None
         self.shown = None  # how far the bar is drawn, on its way to `part`
 
@@ -1035,6 +1039,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     STAGE_H, NUMBER_Y, SIDE_X, NAME_Y, ASK_Y = 230, 10, 106, 228, 56
     PLOT, MESH = (8, 42, 224, 122), (16, 40, 24, 192)  # x, y, ...
     SAVER_Y = 108
+    # The card of the file list, and the rows beside or below it
+    CARD, CARD_ROWS = (6, 38, 228, 110), (6, 152, 5)
 
     def __init__(self, config):
         super().__init__(config)
@@ -1089,6 +1095,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.answers = []
         self.thumbs = collections.OrderedDict()
         self.thumb_jobs = set()
+        self.briefs = collections.OrderedDict()
+        self.brief_job = None
+        self.last_print = None
+        self.last_due, self.last_busy = 0., False
         self.movie = (None, None)
         self.clocks = collections.OrderedDict()
         self.movie_job = self.movie_part = None
@@ -1248,6 +1258,22 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.spool_due = self._now() + (600 if result is None else 30)
             self.refresh()
         self._background(work, done)
+
+    def _poll_last(self):
+        """Ask Moonraker once what was printed last."""
+        if self.last_print or self.last_busy or self._now() < self.last_due:
+            return
+        self.last_busy = True
+
+        def done(jobs):
+            self.last_busy, self.last_due = False, self._now() + 60
+            if jobs is not None:
+                self.last_due = float("inf")
+                if jobs and not self.last_print:
+                    self.last_print = jobs[0].get("filename")
+                    self.refresh()
+        self._background(lambda: self._fetch(
+            "/server/history/list?limit=1&order=desc")["jobs"], done)
 
     def _spool_left(self):
         if not self.spool or self.spool["left"] is None:
@@ -1467,7 +1493,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return message
         if name == "print":
             busy = self.pd.nozzleIsHeating() or self.pd.bedIsHeating()
-            return "Heating" if busy else "Ready"
+            return ("Heating" if busy else "Last: " + self._job_name(self.last_print)
+                    if self.last_print else "Ready")
         if name == "filament" and self.spool:
             left = self._spool_left()
             return ", ".join(t for t in (" ".join(t for t in (
@@ -1530,8 +1557,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _row_text(self, row):
         return LABELS.get(row.label, row.label) if row.label else row.text
 
+    def _row_area(self, s):
+        """Left edge, first line and number of the rows of a list."""
+        return self.CARD_ROWS if s.card else (6, ROW_Y, self.ROWS)
+
     def _draw_rows(self, s):
-        visible = self.ROWS
+        left, first, visible = self._row_area(s)
+        if s.card:
+            self._draw_preview(s)
         # Long names take the display 50 ms each, so turn a page at the edge
         # instead of moving all rows with every step. One old row stays.
         if s.sel < s.top:
@@ -1542,8 +1575,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         turned = self.drawn.get("page", s.top) != s.top
         self.drawn["page"] = s.top
         if turned:
-            self._fill(BLACK, [(6, ROW_Y, self.W - 7, min(
-                self.H, ROW_Y + ROW_H * visible) - 1)])
+            self._fill(BLACK, [(left, first, self.W - 7, min(
+                self.H, first + ROW_H * visible) - 1)])
             self.drawn.pop("frame", None)
         for slot in range(visible):
             old = self.drawn.get(("row", slot))
@@ -1551,10 +1584,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 for key in ("row", "text", "value"):
                     self.drawn.pop((key, slot), None)
                 if not turned:
-                    y = ROW_Y + ROW_H * slot
-                    self._fill(BLACK, [(6, y, self.W - 7, y + 31)])
+                    y = first + ROW_H * slot
+                    self._fill(BLACK, [(left, y, self.W - 7, y + 31)])
         # Only the frame moves with the knob, it does not touch any text
-        frame = None if s.edit is not None else ROW_Y + ROW_H * (s.sel - s.top)
+        frame = None if s.edit is not None else first + ROW_H * (s.sel - s.top)
         frame = frame and (frame, frame)
         old = self.drawn.get("frame")
         if old != frame:
@@ -1571,10 +1604,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.drawn["frame"] = frame
         for slot in range(visible):
             index = s.top + slot
-            y = ROW_Y + ROW_H * slot
+            y = first + ROW_H * slot
             if index >= len(s.rows):
                 if self.drawn.pop(("row", slot), None):
-                    self.lcd.draw_rectangle(1, BLACK, 6, y, self.W - 7, y + 31)
+                    self.lcd.draw_rectangle(1, BLACK, left, y, self.W - 7, y + 31)
                 continue
             row = s.rows[index]
             on = index == s.sel
@@ -1584,11 +1617,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if len(s.rows) > visible:
             def scrollbar():
                 size = ROW_H * visible - 1
-                a = ROW_Y + size * s.top // len(s.rows)
-                b = ROW_Y + size * (s.top + visible) // len(s.rows)
+                a = first + size * s.top // len(s.rows)
+                b = first + size * (s.top + visible) // len(s.rows)
                 x = self.W - 4
-                for color, y0, y1 in ((BLACK, ROW_Y, a - 1), (LINE, a, b),
-                                      (BLACK, b + 1, ROW_Y + size)):
+                for color, y0, y1 in ((BLACK, first, a - 1), (LINE, a, b),
+                                      (BLACK, b + 1, first + size)):
                     if y0 <= y1:
                         self.lcd.draw_rectangle(1, color, x, y0, x + 1, y1)
             self._put("scroll", s.top, scrollbar)
@@ -1603,7 +1636,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _frame_rest(self, old, new):
         """What is left of an old frame after the new one has been drawn."""
-        a, b, rest = 6, self.W - 7, []
+        a, b, rest = self._row_area(self.screen)[0], self.W - 7, []
         (top, bottom), (y, end) = (old[0], old[1] + 31), (new[0], new[1] + 31)
         if top > end or bottom < y:
             return self._frame(*old)
@@ -1626,7 +1659,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _frame(self, y, last):
         """The parts of a frame with round corners around the rows from y to last."""
-        a, b, end = 6, self.W - 7, last + 31
+        a, b, end = self._row_area(self.screen)[0], self.W - 7, last + 31
         return [(a + 3, y, b - 3, y), (a + 1, y + 1, b - 1, y + 1),
                 (a + 1, y + 2, b - 1, y + 2), (a, y + 3, a + 2, end - 3),
                 (b - 2, y + 3, b, end - 3), (a + 1, end - 2, b - 1, end - 2),
@@ -1634,7 +1667,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _draw_row(self, slot, y, index, row, on, editing, value):
         text = self._row_text(row)
-        x = 18 if row.swatch is None else 40
+        left = self._row_area(self.screen)[0]
+        x = left + (12 if row.swatch is None else 34)
         right = self.W - 18
         size = text_width(value, "text") if value else 0
         room = right - x - (size + 10 if value else 0)
@@ -1644,7 +1678,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if old != look:
             swatch = old is not None and (old[1], row.swatch) != (None, None)
             if editing:
-                self._box(6, y, self.W - 12, 32, back)
+                self._box(left, y, self.W - 6 - left, 32, back)
             elif swatch:
                 self.lcd.draw_rectangle(1, BLACK, 18, y + 5, self.W - 18, y + 26)
             if row.swatch is not None:
@@ -1666,6 +1700,85 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if value:
             self._label(("value", slot), right - max(size, 40), y + 5, max(size, 40),
                         value, "text", color if editing else GREY, back, "right")
+
+    # ---- the card of the file list ----
+
+    def _brief(self, row):
+        """Small preview and facts of a file; None while they are read."""
+        key = row.path, row.stamp
+        if key in self.briefs:
+            return self.briefs[key]
+        if self.brief_job is None:
+            self.brief_job = key
+            root = self.printer.lookup_object("virtual_sdcard").sdcard_dirname
+
+            def read():
+                info = self._file_info(row.path)
+                try:
+                    return load_thumbnail(os.path.join(root, row.path),
+                                          SMALL_THUMB, 3), info
+                except Exception:
+                    return None, info
+
+            def done(result):
+                self.brief_job = None
+                self.briefs[key] = result or (None, {})
+                while len(self.briefs) > 40:
+                    self.briefs.popitem(last=False)
+                self.refresh()
+            self._background(read, done)
+        return None
+
+    def _draw_preview(self, s):
+        """What is selected, as soon as the knob rests."""
+        x, y, w, h = self.CARD
+        row = s.rows[s.sel]
+        what = (s.sel, row.path)
+        if self.drawn.get("shows") != what:
+            fresh = "shows" not in self.drawn
+            if fresh or self.drawn["pictured"]:
+                self.lcd.art.clear()
+                self._box(x, y, w, h, PANEL)
+                for key in ("fact", "note"):
+                    self.drawn.pop(key, None)
+            self.drawn.update(shows=what, pictured=False)
+            s.moved = 0. if fresh else self._now()
+            if not fresh:
+                self._again(PREVIEW_WAIT + .01)
+        if self.drawn["pictured"] or self._now() - s.moved < PREVIEW_WAIT:
+            return
+        wide = self.W > 240
+        # The middle of the picture, and the lines of text
+        cx, cy = (x + w // 2, y + 64) if wide else (x + 57, y + h // 2)
+        tx, ty, tw = (x + 6, y + 132, w - 12) if wide else (x + 118, y + 34, w - 126)
+        align = "center" if wide else "left"
+        if row.path is None:
+            title, note = "%d file%s" % (row.count, "" if row.count == 1 else "s"), ""
+            if row.more:
+                self._fill(rgb(*[GLASS[1]] * 3), [
+                    (cx - 32, cy - 24, cx - 6, cy - 16), (cx - 32, cy - 16, cx + 31, cy + 23)])
+                self._fill(rgb(*[GLASS[2]] * 3), [(cx - 32, cy - 10, cx + 31, cy + 23)])
+        else:
+            brief = self._brief(row)
+            if brief is None:
+                return
+            thumb, info = brief
+            title = long_time(info["seconds"]) if info.get("seconds") else ""
+            grams = info.get("grams", 0)
+            note = " ".join(t for t in ("%d g" % round(grams) if grams >= .5 else "",
+                                        info.get("type", "")) if t)
+            if thumb:
+                a, b = cx - thumb.width // 2, cy - thumb.height // 2
+                self.lcd.art.extend(by_color(
+                    (color, (a + x0, b + y0, a + x1, b + y1)) for color, (x0, y0, x1, y1)
+                    in thumb.progress(0, thumb.height, 0, self._model_base())))
+            else:
+                self._label("empty", cx - 52, cy - 8, 104, "No preview", "small", GREY,
+                            PANEL, "center")
+                self.drawn.pop("empty")
+        self._label("fact", tx, ty, tw, title, "text", WHITE, PANEL, align)
+        self._label("note", tx, ty + 24, tw, note, "small", GREY, PANEL, align)
+        self.drawn["pictured"] = True
 
     # ---- the model ----
 
@@ -2030,12 +2143,39 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._side("Starting", [(self._job_name(s.path), GREY)])
 
     def _draw_done(self, s):
+        """First the result, a click brings the buttons."""
         self._draw_stage(s.path, False)
         stats = self._status("print_stats")
         used = (stats.get("filament_used") or 0.) / 1000.
-        self._two_lines("Print done", long_time(stats.get("print_duration", 0.))
-                        + (", %.1f m used" % used if used >= .1 else ""))
-        self._buttons(("Print again", "Close"), s.sel)
+        took = long_time(stats.get("print_duration", 0.))
+        used = "%.1f m" % used if used >= .1 else ""
+        if s.asked:
+            self._two_lines("Print done", took + (", %s used" % used if used else ""))
+            self._buttons(("Print again", "Close"), s.sel)
+            return
+        x, y = 12, self.STAGE_H + self.NUMBER_Y
+
+        def check():
+            self._box(x, y, 48, 48, ORANGE)
+            self._fill(BLACK, [(x + 11 + n, y + 21 + n, x + 12 + n, y + 27 + n)
+                               for n in range(0, 9, 2)]
+                       + [(x + 21 + n, y + 29 - n, x + 22 + n, y + 35 - n)
+                          for n in range(0, 16, 2)])
+        self._put("check", 1, check)
+        self._label("ask", x + 60, y + 7, 90, "Done", "large")
+        movie = self._movie(s.path)
+        layers = "%d layers" % len(movie.layers) if movie else ""
+        if self.W > 240:
+            self._label("side", 160, y - 1, self.W - 172, took, "title", align="right")
+            for n, text in enumerate((", ".join(t for t in (used, layers) if t),
+                                      self._job_name(s.path))):
+                self._label(("side", n), 160, y + 25 + 20 * n, self.W - 172, text,
+                            "small", GREY, align="right")
+        else:
+            self._label("side", 150, y + 5, self.W - 162, took, "small", align="right")
+            self._label(("side", 0), 150, y + 25, self.W - 162, used, "small", GREY,
+                        align="right")
+            self._corners(self._job_name(s.path), layers)
 
     def _draw_start(self, s):
         movie = self.movie[1] if self.movie[0] == s.path else None
@@ -3114,27 +3254,31 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                             action=self._pick_layer))
         self.show(Screen("menu", "tune", "tune", rows))
 
-    def _menu_files(self, subdir=""):
+    def _menu_files(self, subdir="", current=None):
+        """`current`: the file or folder to start with, else the newest one."""
         self.subdir = subdir
         card = self.printer.lookup_object("virtual_sdcard", None)
         files = [f[0] for f in card.get_file_list(True)] if card else []
-        folders, names = set(), []
+        folders, names = collections.Counter(), []
         for path in files:
             if path.startswith(subdir):
                 name, sep, rest = path[len(subdir):].partition("/")
                 if sep:
-                    folders.add(name)
+                    folders[name] += 1
                 else:
                     names.append(name)
         if subdir:
             parent = subdir.rstrip("/").rpartition("/")[0]
             parent = parent + "/" if parent else ""
-            rows = [Row("back", "back", action=lambda: self._menu_files(parent))]
+            rows = [Row("back", "back", action=lambda: self._menu_files(
+                parent, subdir.rstrip("/").rpartition("/")[2]))]
         else:
             rows = [self._back(0)]
+        rows[0].count = sum(folders.values()) + len(names)
         for name in sorted(folders, key=str.lower):
             rows.append(Row("folder", text=name, more=True,
                             action=lambda n=name: self._menu_files(subdir + n + "/")))
+            rows[-1].count = folders[name]
         root = card.sdcard_dirname if card else ""
 
         def age(name):
@@ -3143,13 +3287,26 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             except OSError:
                 return 0
         by_name = self.settings["sort"] == "name"
-        for name in sorted(names, key=lambda n: (
-                0 if by_name else age(n), n.lower())):
-            rows.append(Row("print", text=os.path.splitext(name)[0],
-                            action=lambda n=name: self._menu_start(subdir + n)))
-        self.show(Screen("menu", "files", "folder", rows))
+
+        def file_row(path):
+            row = Row("print", text=self._job_name(path),
+                      action=lambda: self._menu_start(path))
+            row.path, row.stamp = path, age(path[len(subdir):])
+            return row
+        rows += [file_row(subdir + name) for name in sorted(names, key=lambda n: (
+            0 if by_name else age(n), n.lower()))]
+        if not subdir and self.last_print in files:
+            # What was printed last comes first, wherever it is
+            rows = [row for row in rows if row.path != self.last_print]
+            rows.insert(1, file_row(self.last_print))
+        screen = Screen("menu", "files", "folder", rows)
+        screen.card = bool(files)
         if not files:
-            self.screen.lines = ["No files found."]
+            screen.lines = ["No files found."]
+        places = [n for n, row in enumerate(rows) if current is not None
+                  and current in (row.path, row.text if row.more else None)]
+        screen.sel = places[0] if places else min(1, len(rows) - 1)
+        self.show(screen)
 
     def _menu_start(self, path):
         def begin():
@@ -3171,7 +3328,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                             self.spool["material"], self.spool["name"]) if t))]))
         screen = Screen("start", "start", "print", [
             Row("print", text="Print", action=start), Row("print", text="Layers"),
-            Row("back", "back", action=lambda: self._menu_files(self.subdir))])
+            Row("back", "back", action=lambda: self._menu_files(self.subdir, path))])
         self._movie(path)
         screen.path, screen.info = path, self._file_info(path)
         self.show(screen)
@@ -3539,6 +3696,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return
         if s.kind == "graph":
             return
+        if s.kind == "done" and not s.asked:
+            self._click()
+            return
         if s.scrub is not None:
             last = len(self.movie[1].layers) - 1
             low = s.first if s.kind == "pick" else 0
@@ -3566,7 +3726,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif s.kind == "view":
             self._switch("print")
         elif s.kind == "done":
-            if s.sel == 0:
+            if not s.asked:
+                s.asked = True
+                self._clear_block()
+            elif s.sel == 0:
                 self._menu_start(s.path)
             else:
                 self.Goto_MainMenu()
@@ -3656,6 +3819,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.gate.targets = {}
             if status == "printing" and last != "paused":
                 self.progress = 0
+                self.last_print = self.pd.file_name or self.last_print
                 self._begin_start()
                 self.Goto_MainMenu()
             elif status == "paused" and self.screen.kind in ("view", "timeleft"):
@@ -3692,6 +3856,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self._now() - self.last_input > CONTROLS_TIMEOUT):
             self._switch("view")
         self._poll_spool()
+        self._poll_last()
         self.ticks += 1
         self.marquee += 1
         if self.ticks % 4 == 1:
@@ -3741,6 +3906,7 @@ class WideUI(E3v3seUI):
     STAGE_H, NUMBER_Y, SIDE_X, NAME_Y, ASK_Y = 160, 12, 124, 164, 24
     PLOT, MESH = (48, 40, 224, 84), (2, 38, 218, 60)
     SAVER_Y = 66
+    CARD, CARD_ROWS = (6, 38, 118, 196), (128, ROW_Y, 6)
 
 
 LAYOUTS = {"upright": E3v3seUI, "sideways": WideUI}

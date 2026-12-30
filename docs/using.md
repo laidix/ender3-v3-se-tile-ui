@@ -4,7 +4,11 @@ Turn the knob to choose, click to confirm. In a menu, the first row goes back.
 
 ## Before a print
 
-Choose a file under **Print**. The start screen shows the model, the time and
+Under **Print**, the file that was printed last comes first. When the knob rests on a file,
+its preview, time and filament appear. The preview is the picture from the slicer, so it
+needs thumbnails in PNG, best with 96 pixels or more.
+
+Choose a file with a click. The start screen shows the model, the time and
 filament from the slicer, and what is left on the spool.
 
 Click **Layers** to scroll through the layers with the knob. Click again on a layer

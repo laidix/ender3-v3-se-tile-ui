@@ -74,6 +74,7 @@ class HS(http.server.BaseHTTPRequestHandler):
         b=json.dumps({'result':o}).encode();s.send_response(200);s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
     def do_GET(s):
         if s.path=='/server/history/totals':return s.out({'job_totals':{'total_jobs':128,'total_time':9e5,'total_print_time':734400.,'total_filament_used':912345.,'longest_job':9e4,'longest_print':61200.}})
+        if s.path.startswith('/server/history/list?'):return s.out({'count':1,'jobs':[{'filename':'parts/gear.gcode','status':'completed'}]})
         assert s.path=='/server/spoolman/status';s.out({'spoolman_connected':True,'pending_reports':[],'spool_id':SID[0]})
     def do_POST(s):
         q=json.loads(s.rfile.read(int(s.headers['Content-Length'])))
@@ -200,7 +201,7 @@ def film(name,seconds,each=.03):
         for k,i in enumerate(out):i.save(f'/tmp/film/{name}-{"wide" if WIDE else "up"}-{k:03d}.png')
     return out
 def rest():
-    while ui.lcd.running or ui.screen.shown!=ui.screen.part and ui.screen.shown is not None or len(set(ui.drawn.get('frame') or [0]))>1:RE.run(.05)
+    while ui.lcd.running or ui.drawn.get('pictured') is False or ui.screen.shown!=ui.screen.part and ui.screen.shown is not None or len(set(ui.drawn.get('frame') or [0]))>1:RE.run(.05)
     return P.i.copy()
 def same(what=''):
     """What was changed step by step looks like the same screen drawn at once."""
@@ -212,6 +213,14 @@ def key(*ks,w=.4):
     for k in ks:ui.key_event(k,RE.t);RE.run(w)
 D='down';CL='click'
 def top():return ui.screen.title
+def go(*labels):
+    for l in labels:
+        rows=ui.screen.rows;n=[(x.label or x.text) for x in rows].index(l)
+        while ui.screen.sel<n:key(D,w=.1)
+        while ui.screen.sel>n:key('up',w=.1)
+        RE.run(.4);key(CL)
+def pick(name):
+    n=[r.text for r in ui.screen.rows].index(name);key(*[D if n>ui.screen.sel else 'up']*abs(n-ui.screen.sel),w=.1);RE.run(.5);key(CL)
 tb={}
 # the start-up picture turns into the main screen, no tile goes black in between
 P.i=Image.open(IM[0]).convert('RGB');P.d=ImageDraw.Draw(P.i);assert P.i.size==(W,H);snap('Start-up')
@@ -222,16 +231,18 @@ for name,x,y in U.TILES[ui.LAYOUT]:
 F=[i for i,j in zip(F[1:],F) if i.tobytes()!=j.tobytes()]
 if os.environ.get('FILM'):os.makedirs('/tmp/film',exist_ok=True);[i.save(f'/tmp/film/boot-{"wide" if WIDE else "up"}-{k:03d}.png') for k,i in enumerate(F)]
 RE.run(5);assert ui.screen.kind=='home' and not ui.is_dimmed,(ui.screen.kind,'right after the start');snap('Home');same('start')
-key(CL);snap('Files');same('files');assert top()=='files'
-key(*[D]*10);snap('Files scrolled');key(*['up']*12);key(D,CL);snap('Subfolder');key(CL);assert ui.subdir==''
-names=[r.text for r in ui.screen.rows];key(*[D]*names.index('bracket_v2_PLA_2h22m'));key(CL);snap('Start print')
-key(D,D,CL);key(CL);assert top()=='main'
-def go(*labels):
-    for l in labels:
-        rows=ui.screen.rows;n=[(x.label or x.text) for x in rows].index(l)
-        while ui.screen.sel<n:key(D,w=.1)
-        while ui.screen.sel>n:key('up',w=.1)
-        RE.run(.4);key(CL)
+assert ui.last_print=='parts/gear.gcode' and ui.drawn['note'][0]=='Last: gear',ui.drawn['note']
+key(CL);rest();snap('Files');same('files');assert top()=='files' and [r.path for r in ui.screen.rows].index('parts/gear.gcode')==ui.screen.sel==1 and ui.drawn['fact'][0]=='2 h 22 min',ui.drawn['fact']
+# the preview waits for the knob, and one that is not finished makes room at once
+names=[r.text for r in ui.screen.rows];key(*['up','up']);assert ui.drawn['fact'][0]=='%d files'%ui.screen.rows[0].count;snap('Files: back')
+for k in(1,2,3,4):
+    n=names.index('thumb%d'%k);ui.screen.sel=n;ui._turn(0,False);RE.run(.2);assert not ui.lcd.art and not ui.drawn['pictured'];t0=RE.t;rest();print('preview %d after %.2fs'%(k,RE.t-t0+.2));snap('Files: thumb%d'%k);same('preview')
+    ui.briefs.clear();same('preview, read again')
+ui.screen.sel=names.index('thumb3');ui._turn(0,False);RE.run(.2);ui._turn(-1,False);RE.run(.45);assert ui.lcd.art;key(D);same('preview, broken off')
+key(*['up']*20,w=.05);key(D)
+key(*[D]*9);snap('Files scrolled');pick('parts');assert ui.subdir=='parts/' and ui.screen.sel==1;rest();snap('Subfolder');key('up',CL);assert ui.subdir=='' and ui.screen.rows[ui.screen.sel].text=='parts';rest();snap('Files: folder')
+pick('bracket_v2_PLA');snap('Start print')
+key(D,D,CL);assert ui.screen.rows[ui.screen.sel].text=='bracket_v2_PLA';go('back');assert top()=='main'
 def home(n):
     ui.Goto_MainMenu();RE.run(.5);assert ui.screen.kind=='home',ui.screen.kind;key(*[D]*n,w=.1);key(CL)
 key(D);snap('Home: preheat');key(D);snap('Home: filament');key('up','up')
@@ -251,13 +262,13 @@ RE.run(2);sd.s['progress']=.42;ps.s['print_duration']=58*60.;RE.run(2);assert ui
 key('up',CL,D);snap('Tune');key(CL,*[D]*5);key(CL);assert log[-1]=='M220 S105'
 key('up',CL);key(CL);RE.run(1.5);snap('Paused');key(CL);RE.run(1.5);assert ps.s['state']=='printing'
 key(D,CL);snap('Stop print');key(CL);assert top()=='printing'
-sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(3.5);snap('Print done');assert ui.screen.sel==1;key(CL);assert ui.screen.kind=='home'
+sd.s['progress']=1.;RE.run(2);sd.s['file_size']=0;ps.s['state']='complete';RE.run(3.5);rest();snap('Print done');same('done');assert ui.screen.sel==1;key(CL);assert ui.screen.kind=='done';same('done, buttons');key(CL);assert ui.screen.kind=='home'
 ps.s['state']='printing';RE.run(2);key(CL,D,CL,D,CL);RE.run(2);assert ps.s['state']=='cancelled' and top()=='main'
 mp.status={'is_active':True,'z_position':5.};RE.run(2);key(D);assert log[-1]=='TESTZ Z=-1.0';key(CL);snap('Z calibration');key('long_click');mp.status={'is_active':False};RE.run(2)
 assert log.count('ACCEPT')==1
-key(CL);ns=[r.text for r in ui.screen.rows];key(*[D]*ns.index('thumb3'));key(CL);t0=RE.t
+key(CL);pick('thumb3');t0=RE.t
 while ui.lcd.running:RE.run(.05)
-print('start screen draw %.1fs'%(RE.t-t0));snap('Start + model');LEFT[0]=1.;RE.run(35);snap('Low spool');LEFT[0]=640.;key(D,D);snap('Back selected');same();key(CL);assert top()=='files';ns=[r.text for r in ui.screen.rows];key(*[D]*ns.index('benchy_0.2mm_PLA'));key(CL);RE.run(2);snap('Start, no thumbnail');key(D,D,CL);RE.run(35)
+print('start screen draw %.1fs'%(RE.t-t0));snap('Start + model');LEFT[0]=1.;RE.run(35);snap('Low spool');LEFT[0]=640.;key(D,D);snap('Back selected');same();key(CL);assert top()=='files';pick('benchy_0.2mm_PLA');RE.run(2);snap('Start, no thumbnail');key(D,D,CL);RE.run(35)
 def job(f,p):
     ps.s.update(state='printing',filename=f+'.gcode',print_duration=p*7200.);sd.s.update(file_size=os.path.getsize('/tmp/e3v3se-ui-test/'+f+'.gcode'),file_position=int(p*os.path.getsize('/tmp/e3v3se-ui-test/'+f+'.gcode')),progress=p);t0=RE.t;RE.run(1.2)
     while ui.lcd.running:RE.run(.05)
@@ -289,7 +300,7 @@ ps.s['state']='cancelled';RE.run(3)
 G.get_int=lambda s,k,d,minval=0,maxval=0:d
 G.error=Err
 if not WIDE:ui.cmd_ROTATE_TEST(G());RE.run(1);assert P.rot==1;snap('Rotate test');key(CL);RE.run(1);assert P.rot==0 and top()=='main'
-job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert ui.screen.kind=='done' and ui.screen.sel==1;snap('Done');same();key('up');snap('Print again');key(CL);assert ui.screen.kind=='start' and ui.screen.path=='thumb3.gcode';key(D,D,CL);key('up','up',CL)
+job('thumb3',1.);sd.s['file_size']=0;ps.s['state']='complete';RE.run(8);assert ui.screen.kind=='done' and ui.screen.sel==1;snap('Done');same();key('up');rest();snap('Done, buttons');same();key('up');snap('Print again');key(CL);assert ui.screen.kind=='start' and ui.screen.path=='thumb3.gcode';key(D,D,CL);go('back')
 ps.s['state']='standby';RE.run(2);ui.movie=('thumb2.gcode',False);job('thumb2',.3);job('thumb2',.6);snap('Thumb fallback');key(CL);RE.run(1);snap('Fallback, click');ps.s['state']='cancelled';RE.run(2);ui.movie=('thumb2.gcode',False);ui._menu_start('thumb2.gcode');RE.run(8);snap('Fallback, start');ui.Goto_MainMenu();RE.run(1)
 
 # ---- new features ----
@@ -357,7 +368,7 @@ go('zoff');snap('Z offset: paper');go('start');assert log[-1]=='G28\nPROBE_CALIB
 # settings of the screen are kept
 home(4);go('screen');RE.run(1);snap('Screen settings');assert [x.text for x in ui.screen.rows][-1]=='Animations';key(D,CL);assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
 key(D,CL);assert ui.settings['close']==30;RE.run(25);assert top()=='screen';RE.run(10);assert ui.screen.kind=='home'
-ui._menu_files();names=[x.text for x in ui.screen.rows if not x.more][1:];assert names==sorted(names,key=str.lower),names
+ui._menu_files();names=[x.text for x in ui.screen.rows if not x.more][2:];assert names==sorted(names,key=str.lower),names
 ui.changed={};ui.settings.update(sort='time',close=0);ui._read_settings();assert ui.settings['sort']=='name' and ui.settings['close']==30;ui.settings.update(sort='time',close=0);ui.Goto_MainMenu();RE.run(1)
 ex.s.update(temperature=24.,target=0.);SID[0]=3;ui.spool_due=0;RE.run(3)
 # blue spool, layers on the start screen
@@ -376,7 +387,7 @@ go('back')
 key(CL);RE.run(1.5);assert ps.s['state']=='paused';key('up',CL);assert 'filament' in [x.label for x in ui.screen.rows];snap('Tune when paused');go('filament');assert top()=='filament';go('back');assert top()=='tune';go('back')
 assert ui.screen.kind=='print';RE.run(400);assert ui.is_dimmed and ui.screen.kind=='print';key(D);assert not ui.is_dimmed;key(CL) if ui.screen.sel==1 else key('up',CL)
 RE.run(400);assert ps.s['state']=='printing' and not ui.is_dimmed,'must stay bright while printing'
-ps.s['state']='complete';RE.run(3.5);assert ui.screen.kind=='done';key(CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
+ps.s['state']='complete';RE.run(3.5);assert ui.screen.kind=='done';key(CL,CL);assert top()=='save',top();snap('Save Z after print');go('later');assert ui.screen.kind=='home'
 ps.s['state']='standby';RE.run(2)
 # slicer estimate at 0%
 shutil.copy('/tmp/e3v3se-ui-test/thumb3.gcode','/tmp/e3v3se-ui-test/t0.gcode');ps.s.update(state='printing',filename='t0.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);assert U.long_time(ui._seconds_left(0.))=='47 min',ui._seconds_left(0.);ps.s['state']='cancelled';RE.run(2)
@@ -407,7 +418,7 @@ def start(name=''):
     ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None;same();ps.s['state']='cancelled';RE.run(2);return seen
 # a long list turns the page at the edge, also with a knob that is faster than the display
-ps.s['state']='standby';RE.run(2);ui._menu_files();RE.run(1);same('files');n=len(ui.screen.rows);v=ui.ROWS;assert n>v+2
+ps.s['state']='standby';RE.run(2);ui._menu_files();RE.run(1);same('files');n=len(ui.screen.rows);FL,FY,v=ui.CARD_ROWS;assert n>v+2;key('up')
 key(*[D]*(v-1));assert ui.screen.top==0;t0=RE.t;ui.key_event(D,RE.t);RE.run(.01)
 while ui.lcd.running:RE.run(.005)
 assert not errs,errs;print('next page after %.2fs'%(RE.t-t0));assert ui.screen.top==min(v-1,n-v);snap('Next page');same('page')
@@ -416,11 +427,11 @@ for k in range(150):ui.key_event([D,D,D,'up'][k%4] if k%60<40 else 'up',RE.t);RE
 RE.run(1);same('fast')
 ui._menu_control();RE.run(1);sent=[];_c=P.cmd;P.cmd=lambda f:(sent.append((RE.t,f[0])),_c(f));t0=RE.t;ui.key_event(D,RE.t);RE.run(.5);P.cmd=_c
 print('selection moved after %.3fs with %d commands'%(sent[-1][0]-t0,len(sent)));assert 0x98 not in [c for _,c in sent],'no text for a click';same('frame');ui._menu_files();RE.run(1)
-key(D);same();ui.key_event(D,RE.t);F=film('frame',.4);texts=lambda i:[sum(max(v)>200 and v[2]>150 for v in i.crop((18,U.ROW_Y+U.ROW_H*k+5,W-18,U.ROW_Y+U.ROW_H*k+27)).getdata()) for k in range(v)]
-assert len({tuple(texts(i)) for i in F})==1,'the frame touches a text';high=[sum(c==c565(U.ORANGE) for c in i.crop((7,U.ROW_Y,8,H)).getdata()) for i in F];assert max(high)>high[-1]+25 and high.index(max(high))<4,high;assert min(sum(c==c565(U.ORANGE) for c in i.crop((6,U.ROW_Y,W-6,H)).getdata()) for i in F)>1200,'the frame is gone for a moment';same('stretch')
+key(D);same();ui.key_event(D,RE.t);F=film('frame',.4);texts=lambda i:[sum(max(v)>200 and v[2]>150 for v in i.crop((FL+12,FY+U.ROW_H*k+5,W-18,FY+U.ROW_H*k+27)).getdata()) for k in range(v)]
+assert len({tuple(texts(i)) for i in F})==1,'the frame touches a text';high=[sum(c==c565(U.ORANGE) for c in i.crop((FL+1,FY,FL+2,H)).getdata()) for i in F];assert max(high)>high[-1]+25 and high.index(max(high))<4,high;assert min(sum(c==c565(U.ORANGE) for c in i.crop((FL,FY,W-6,H)).getdata()) for i in F)>1200*(W-FL)//W,'the frame is gone for a moment';same('stretch')
 for k in range(60):ui.key_event([D,D,'up',D,'up','up'][k%6],RE.t);RE.run(.004+.017*(k%5))
 same('frame, fast')
-def bars():return sum(P.i.getpixel((7,U.ROW_Y+U.ROW_H*k+16))==c565(U.ORANGE) for k in range(v))
+def bars():return sum(P.i.getpixel((FL+1,FY+U.ROW_H*k+16))==c565(U.ORANGE) for k in range(v))
 for how in(D,'up'):
     for k in range(v+2):
         ui.key_event(how,RE.t);t0=RE.t

@@ -18,7 +18,11 @@ Needs the display file of this version. Nothing here is released yet.
 - While printing, a turn of the knob shows the temperature graph and live numbers
 - The time left in large digits when nobody has touched the knob for a while during a
   print. *Settings*, *Screen*, *Big time left* turns it off
-- Print again on the last screen of a print
+- The file list shows a preview, the time and the filament of the selected file as soon as
+  the knob rests. The last print comes first, and Back returns to the same file
+- The main screen shows the name of the last print, from the history of Moonraker
+- New last screen of a print: a check mark, the time, the filament and the layers. A click
+  brings Print again and Close
 - Accents in file names are left out instead of shown as question marks
 - An orange frame shows the selected row and moves without drawing any text again
 - Long lists turn a page at the edge instead of moving all rows with every step
