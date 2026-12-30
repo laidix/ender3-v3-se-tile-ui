@@ -2423,7 +2423,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         """Nozzle, bed, speed and fan. Heaters show their goal until they reach it."""
         self._mode("row", "tiles")
         heat = self._heaters()
-        goals = self.start.goals if self.start else {}
         x0, y0, _, _ = self.ROW
         speed = self._status("gcode_move").get("speed_factor", 1.)
         fan = self._status("fan").get("speed") or 0.
@@ -2431,7 +2430,6 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             goal = 0
             if name in heat:
                 value, goal = heat[name]
-                goal = max(goal, goals.get(name) or 0) if not self._printing_yet() else goal
                 text = "%d\u00b0" % value
                 goal = goal if value < goal - 2 else 0
             else:
@@ -2527,10 +2525,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     def _start_step(self):
         """What the printer is doing right now, in one word."""
-        start = self.start
+        start, heat = self.start, self._heaters()
         for step, name in (("homing", "Homing"), ("mesh", "Leveling"),
                            ("load", "Loading mesh"), ("nozzle", "Heating"),
                            ("bed", "Heating")):
+            if step in heat and heat[step][0] >= heat[step][1] - 2:
+                continue  # it only holds a temperature, or is off
             if start and step in start.active and step not in start.done:
                 return name
         return ""

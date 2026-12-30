@@ -459,18 +459,21 @@ ps.s['state']='cancelled';RE.run(2)
 U.LESSONS='/tmp/e3v3se-ui-test-lessons.json';shutil.rmtree(U.LESSONS,ignore_errors=True);os.path.exists(U.LESSONS) and os.unlink(U.LESSONS)
 ob['configfile'].s['config']={'gcode_macro START_PRINT':{'gcode':'M140 S60\nM104 S150\nG28\nBED_MESH_CALIBRATE\nM109 S{E}'}}
 open('/tmp/e3v3se-ui-test/begin.gcode','w').write(';TYPE:Custom\nSTART_PRINT BED_TEMP=60 EXTRUDER_TEMP=190\n'+open('tests/data/cube.gcode').read())
+def goals():
+    # only what Klipper heats to right now, never the end temperature from the file
+    return tuple((ui.drawn.get(('row',n,'goal')) or [None])[0] and re.search(r'\d+.?$',ui.drawn['row',n,'goal'][0].replace('`','\u00b0'))[0] for n in('nozzle','bed'))
 def start(name=''):
     MESH[0]='old';ex.s.update(temperature=30.,target=150.);bed.s.update(temperature=30.,target=60.);th.s['homed_axes']='xyz'
     ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(3);seen=[];
     def step(n,w):
         for _ in range(n):RE.run(1);seen.append(ui.start.percent)
         frame();snap(w+name);same(w)
-    ui._note_homing(False);ex.s['temperature']=150.;step(8,'Getting ready');assert not ui.start.done,ui.start.done
+    ui._note_homing(False);ex.s['temperature']=150.;step(8,'Getting ready');assert goals()==(None,'60\u00b0') and ui._start_step()=='Homing',(goals(),ui._start_step());assert not ui.start.done,ui.start.done
     th.s['homed_axes']='xy';ui._note_homing(True);RE.run(1);assert not ui.start.done;th.s['homed_axes']='xyz';ui._note_homing(True);bed.s['temperature']=50.;step(10,'Homed');assert set(ui.start.done)=={'homing'}
     bed.s['temperature']=60.;RE.run(2);MESH[0]=None;RE.run(2)
     for _ in range(12):EV['homing:homing_move_end'](None);RE.run(3);seen.append(ui.start.percent)
     step(1,'Leveling');assert set(ui.start.done)=={'homing','bed'}
-    MESH[0]='new';ex.s['target']=190.;step(5,'Leveled');assert 'nozzle' not in ui.start.done
+    MESH[0]='new';RE.run(2);assert goals()==(None,None) and ui._start_step()=='',(goals(),ui._start_step());ex.s['target']=190.;step(5,'Leveled');assert goals()==('190\u00b0',None) and ui._start_step()=='Heating',goals();assert 'nozzle' not in ui.start.done
     ex.s['temperature']=189.;step(4,'Ready');assert len(ui.start.done)==4 and seen==sorted(seen) and seen[-1]<=99,seen
     ps.s['print_duration']=2.;RE.run(3);frame();assert ui.start is None;same();ps.s['state']='cancelled';RE.run(2);return seen
 # a long list turns the page at the edge, also with a knob that is faster than the display

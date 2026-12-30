@@ -21,8 +21,9 @@ nozzle temperature if it contains `EXTRUDER`, `HOTEND`, `NOZZLE` or `TOOL`.
 Without parameters, the defaults of the macro are used.
 
 The goal is the temperature of the last `M109` or `M190` that runs, because the
-printer waits for it. So a nozzle that waits at 150 degrees during leveling shows
-`150/200` and is not done yet.
+printer waits for it. It only counts for the percentage. The tiles show what Klipper
+heats to right now: a nozzle that is kept at 150 degrees during leveling first says 150,
+and the final temperature when the macro asks for it.
 
 ## The screen shows another temperature than the slicer?
 

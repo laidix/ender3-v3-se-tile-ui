@@ -17,7 +17,9 @@ to plan a pause before it.
 ## While printing
 
 The model fills with color from the first to the last layer. The tiles show nozzle, bed,
-speed and fan. While a heater warms up, its tile also shows the goal.
+speed and fan. While a heater warms up, its tile also shows the temperature it
+heats to right now. If your start macro first heats to 150 and later to 200, it says 150
+first.
 
 Turn the knob for two more pages: the temperatures of the last minutes, and speed, flow,
 height, filament and more. The small number like `+/-0.4°` is the largest distance from the
