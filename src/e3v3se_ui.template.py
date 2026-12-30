@@ -3483,6 +3483,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         status, last = self.pd.status, self.last_status
         if not self.started:
             self.started = True
+            # Idle time counts from now, not from the start of the computer. The
+            # display may still be dark from before a restart of Klipper
+            self.is_dimmed = True
+            self._wake()
             self.last_status = status
             self.Goto_MainMenu()
         elif status != last:

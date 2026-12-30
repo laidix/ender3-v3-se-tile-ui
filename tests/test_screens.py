@@ -82,7 +82,7 @@ SP=[{'id':n+1,'remaining_weight':w,'filament':{'name':a,'material':m,'color_hex'
 hs=http.server.HTTPServer(('127.0.0.1',7199),HS);ht=threading.Thread(target=hs.serve_forever,daemon=True);ht.keep=1;ht.start()
 class Reactor:
     NOW=0.;NEVER=9e15
-    def __init__(s):s.t=0.;s.tm=[]
+    def __init__(s):s.t=9000.;s.tm=[]
     def monotonic(s):return s.t
     def register_timer(s,cb,w=9e15):h=[w,cb];s.tm.append(h);return h
     def update_timer(s,h,w):h[0]=w
@@ -216,7 +216,7 @@ for name,x,y in U.TILES[ui.LAYOUT]:
     w,h=U.SIZES[ui.LAYOUT][name];q=(x+12,y+h//2);want=F[0].getpixel(q);assert max(want)>=36 and all(max(abs(a-b) for a,b in zip(i.getpixel(q),want))<=8 for i in F),(name,want)
 F=[i for i,j in zip(F[1:],F) if i.tobytes()!=j.tobytes()]
 if os.environ.get('FILM'):os.makedirs('/tmp/film',exist_ok=True);[i.save(f'/tmp/film/boot-{"wide" if WIDE else "up"}-{k:03d}.png') for k,i in enumerate(F)]
-snap('Home');same('start')
+RE.run(5);assert ui.screen.kind=='home' and not ui.is_dimmed,(ui.screen.kind,'right after the start');snap('Home');same('start')
 key(CL);snap('Files');same('files');assert top()=='files'
 key(*[D]*10);snap('Files scrolled');key(*['up']*12);key(D,CL);snap('Subfolder');key(CL);assert ui.subdir==''
 names=[r.text for r in ui.screen.rows];key(*[D]*names.index('bracket_v2_PLA_2h22m'));key(CL);snap('Start print')
