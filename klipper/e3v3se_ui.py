@@ -1566,6 +1566,17 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._fill(color, [(x + a, y + b, x + w - 1 - a, y + h - 1 - b)
                            for a, b in ((0, 6), (1, 3), (2, 2), (3, 1), (5, 0))])
 
+    def _bar(self, key, x, y, width, part):
+        """A progress bar with round ends, 8 high. Growing, it never blinks."""
+        size, old = max(8, int(width * min(1., part))), self.drawn.get(key)
+        if size == old:
+            return
+        self.drawn[key] = size
+        for color, length in ((PANEL, width), (ORANGE, size)):
+            if color == ORANGE or old is None or size < old:
+                self._fill(color, [(x + a, y + b, x + length - 1 - a, y + 7 - b)
+                                   for a, b in ((2, 0), (1, 1), (0, 2))])
+
     def _buttons(self, labels, sel, off=()):
         """Up to three buttons along the lower edge."""
         gap, y = 7, self.H - 44
@@ -1713,11 +1724,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     s.shown = s.part
                 else:
                     self._again(.05)
-            size = int(width * max(.03, min(1., s.shown)))
-            self._put("part", size, lambda: (
-                self._fill(PANEL, [(x + size, y, x + width - 1, y + 7)]
-                           if size < width else []),
-                self._fill(ORANGE, [(x, y, x + size - 1, y + 7)])))
+            self._bar("part", x, y, width, s.shown)
         if s.rows or "buttons" in self.drawn:
             self._buttons([self._row_text(row) for row in s.rows], s.sel)
 
@@ -2541,20 +2548,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._big_parts(parts, y)
         self._label("note", 12, y + 74, self.W - 24, note, "text", GREY,
                     align="center")
-        size, width = int((self.W - 48) * max(.02, min(1., percent / 100.))), self.W - 48
-        if self._changed("bar", size):
-            self._fill(ORANGE, [(24, y + 110, 23 + size, y + 117)])
-            if size < width:
-                self._fill(PANEL, [(24 + size, y + 110, 23 + width, y + 117)])
+        self._bar("bar", 24, y + 110, self.W - 48, percent / 100.)
         layer = self._layer_text()
         if left is not None:
             self._label("percent", 24, y + 128, 60, "%d%%" % percent, "small", GREY)
         self._label("layer", self.W // 2 - 20, y + 128, self.W // 2 - 4,
                     layer and "Layer " + layer, "small", GREY, align="right")
-
-    def _changed(self, key, value):
-        old, self.drawn[key] = self.drawn.get(key), value
-        return old != value
 
     def _big_parts(self, parts, y):
         """Large digits, each group with a unit; only what changed is drawn."""

@@ -29,7 +29,7 @@ Needs the display file of this version. Nothing here is released yet.
 - Long lists turn a page at the edge instead of moving all rows with every step
 - The module waits for the display to finish drawing. Turning the knob fast in a list
   could fill its memory, and the screen showed garbage
-- Small animations: the frame stretches to the next row and bars grow smoothly. Texts and
+- Small animations: the frame stretches to the next row and the round bars grow smoothly. Texts and
   the model never move, the display is too slow for that
 - Change filament: heat, unload, swap and load on one screen, with one progress bar
 - Calibration menu: bed leveling, Z offset with a sheet of paper, fan test, tuning of both heaters
