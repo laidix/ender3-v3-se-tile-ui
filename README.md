@@ -8,6 +8,11 @@ prints, straight from the G-code.
 > display file first, then run `install.sh`. The display now has a drawing command
 > of our own. With an older file, the model stays invisible.
 
+> **Version 2.0 is in progress** on the branch
+> [2.0](https://github.com/laidix/ender3-v3-se-tile-ui/tree/2.0): every screen in a new,
+> cleaner design, filament change, calibration and more. This page describes the released
+> version 1.0.
+
 ![Printing](docs/printing.png)
 ![Pages and pauses](docs/pages.png)
 ![Close view of small models](docs/zoom.png)
