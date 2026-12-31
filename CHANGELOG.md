@@ -49,6 +49,8 @@ Needs the display file of this version. Nothing here is released yet.
   newest one is shown when many arrive. *Settings*, *Screen*, *Messages* turns them off
 - Emergency stop: hold the knob, or click *Stop*, while the printer is getting ready. It
   stops at once instead of after the start macro, and restarts Klipper by itself
+- "Getting ready" no longer waits for a leveling that is switched off with a `;` in the
+  start macro
 - "Getting ready" shows the temperature that Klipper heats to right now, not the final one
   from the file. "Heating" is only shown while something really heats up
 - "Getting ready" shows the leveling also when there was no old bed mesh, for example right

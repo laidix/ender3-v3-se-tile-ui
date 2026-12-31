@@ -982,11 +982,18 @@ def heater_commands(lines, macros, given=None, depth=0):
                     yield found
 
 
+def without_comments(code):
+    return re.sub(r"\{#.*?#\}|;[^\n]*", "", code, flags=re.S)
+
+
 def plan_start(lines, macros):
     """What happens before a print: steps and final temperatures.
 
     macros: G-code of the printer's macros by upper case name.
     """
+    # Without comments: a step that is switched off with a ; does not count
+    lines = without_comments("\n".join(lines)).splitlines()
+    macros = {name: without_comments(code) for name, code in macros.items()}
     text, settings, todo, seen = [], [], list(lines), set()
     while todo:
         raw = todo.pop(0)
@@ -1021,9 +1028,9 @@ def plan_start(lines, macros):
     steps = []
     if re.search(r"^G28\b", whole, re.M):
         steps.append("homing")
-    if "BED_MESH_CALIBRATE" in whole:
+    if re.search(r"^_*BED_MESH_CALIBRATE", whole, re.M):
         steps.append("mesh")
-    elif "BED_MESH_PROFILE" in whole:
+    elif re.search(r"^BED_MESH_PROFILE\b.*\bLOAD=", whole, re.M):
         steps.append("load")
     return steps, goals
 

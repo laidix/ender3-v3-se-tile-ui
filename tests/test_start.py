@@ -34,6 +34,9 @@ assert G(['LOOP EXTRUDER_TEMP=200'],{'LOOP':'LOOP\nM109 S{params.EXTRUDER_TEMP|d
 # commands inside template tags, and macros that call macros under a condition
 assert P(['GO'],{'GO':"{% if printer.toolhead.homed_axes != 'xyz' %} G28 {% endif %}\n{% if params.MESH %}LEVEL{% endif %}",'LEVEL':'{% set x = 1 %}\n  BED_MESH_CALIBRATE'})==(['homing','mesh'],{})
 assert P(['GO'],{'GO':"{% set G28 = 1 %}\nM118 no G28 here"})==([],{})
+# what is switched off with a comment does not count
+assert P(['GO'],{'GO':"G28 ; Home, no BED_MESH_CALIBRATE\n;BED_MESH_CALIBRATE\n  ; M109 S260\nM109 S190\n{# M190 S99\nBED_MESH_PROFILE LOAD=x #}\nM118 BED_MESH_CALIBRATE is off"})==(['homing'],{'nozzle':190.})
+assert P(['GO'],{'GO':'BED_MESH_PROFILE REMOVE=old'})==([],{}) and P(['GO'],{'GO':'_BED_MESH_CALIBRATE'})==(['mesh'],{})
 # steps the macro leaves out
 def skip(homes,levels):
     s=U.PrintStart(0.,['homing','mesh'],{'bed':60.,'nozzle':200.},{'bed':25.,'nozzle':25.},'old',{});out=[];gone=[]
