@@ -260,6 +260,12 @@
   "round %d of %d": "Runde %d von %d",
   "Z offset, not saved": "Z-Offset, nicht gespeichert",
   "Save the Z offset?": "Z-Offset speichern?",
-  "Let the print cool down before you take it off.": "Lass den Druck abkühlen, bevor du ihn abnimmst."
+  "Let the print cool down before you take it off.": "Lass den Druck abkühlen, bevor du ihn abnimmst.",
+  "On your phone": "Am Handy",
+  "Help": "Hilfe",
+  "Guide, and what errors of Klipper mean": "Anleitung, und was Fehler von Klipper bedeuten",
+  "This printer": "Dieser Drucker",
+  "Your phone has to be in the same Wi-Fi": "Dein Handy muss im selben WLAN sein",
+  "Turn: %s": "Drehen: %s"
  }
 }

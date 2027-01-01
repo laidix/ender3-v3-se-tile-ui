@@ -120,6 +120,10 @@ tile, the first names are shown. Add them to `printer.cfg` as sections
 system. *Sensors* shows the temperatures, how hard the heaters work and every
 `[temperature_sensor]` of your `printer.cfg`.
 
+*On your phone* shows two QR codes, turn the knob to switch: the address of this printer, to
+open Mainsail, and the [help](../README.md#help). Errors show the second one, too, when the
+text leaves room for it.
+
 *Restart Klipper* in *Settings* asks first and is blocked during a print.
 
 ## Colors of the model

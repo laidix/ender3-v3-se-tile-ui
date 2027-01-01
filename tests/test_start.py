@@ -160,6 +160,22 @@ U.report_presses(Knob);U.report_presses(Knob);assert 'reports_presses' not in va
 k=Knob();k.click_callback(1.,1);k.click_callback(1.2,0);assert k.got==['press','release','click'],k.got
 k=Knob();k.click_callback(1.,1);k.long_click_event(1.8);k.click_callback(3.,0);assert k.got==['press','long_click','release'],k.got
 print('knob OK')
+# QR codes: every size against another program, if it is there
+try:import qrcode;from qrcode.util import QRData
+except ImportError:qrcode=None
+for text in('a','http://10.0.0.1','http://192.168.178.50',U.HELP,'x'*17,'x'*18,'y'*32,'y'*53,'z'*54,'z'*78,'Grüße '*13,'w'*106):
+    rows=U.qr_code(text);n=len(rows);assert n in(21,25,29,33,37) and all(len(r)==n for r in rows)
+    back=[[False]*n for _ in range(n)]
+    for a,b,c,d_ in U.merged(rows):
+        for y in range(b,d_+1):
+            for x in range(a,c+1):back[y][x]=True
+    assert back==rows
+    if qrcode:
+        same=[]
+        for m in range(8):
+            q=qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L,border=0,mask_pattern=m);q.add_data(QRData(text.encode(),mode=4));q.make(fit=True);same.append([[bool(v) for v in row] for row in q.get_matrix()])
+        assert rows in same,text
+print('QR codes OK')
 
 class Cf:
     def __init__(s,**v):s.v=v

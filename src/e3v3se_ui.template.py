@@ -59,7 +59,7 @@ LABELS = {
     "level": "Level the bed", "sensors": "Sensors",
     "restart": "Restart Klipper", "purge": "Purge", "gone": "Skip",
     "change": "Change filament", "swap": "Change", "calib": "Calibration",
-    "screen": "Screen", "fantest": "Fan test", "start": "Start", "print": "Print",
+    "phone": "On your phone", "screen": "Screen", "fantest": "Fan test", "start": "Start", "print": "Print",
 }
 
 
@@ -77,6 +77,7 @@ LINE = rgb(60, 60, 60)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
 BLUE = rgb(70, 160, 255)
+HELP = "https://github.com/laidix/ender3-v3-se-tile-ui#help"
 YELLOW = rgb(255, 196, 0)
 LIGHT = rgb(200, 200, 200)
 
@@ -791,6 +792,122 @@ def build_number():
         return ""
 
 
+def qr_code(text):
+    """Rows of a QR code, True is dark. Up to 106 bytes, lowest error correction."""
+    data = text.encode("utf-8")
+    version = next(n for n, room in enumerate((17, 32, 53, 78, 106), 1)
+                   if len(data) <= room)
+    words, extra = ((19, 7), (34, 10), (55, 15), (80, 20), (108, 26))[version - 1]
+    size = 17 + 4 * version
+
+    # Length, text, padding
+    bits = "0100" + format(len(data), "08b") + "".join(format(b, "08b") for b in data)
+    bits += "0000"[:words * 8 - len(bits)]
+    bits += "0" * (-len(bits) % 8)
+    code = [int(bits[n:n + 8], 2) for n in range(0, len(bits), 8)]
+    code += [(0xEC, 0x11)[n % 2] for n in range(words - len(code))]
+
+    # Reed-Solomon
+    power, log = [0] * 512, [0] * 256
+    value = 1
+    for n in range(255):
+        power[n] = power[n + 255] = value
+        log[value] = n
+        value = value << 1 ^ (0x11D if value & 128 else 0)
+    poly = [1]
+    for n in range(extra):
+        longer = poly + [0]
+        for k, factor in enumerate(poly):
+            longer[k + 1] ^= power[log[factor] + n]
+        poly = longer
+    rest = code + [0] * extra
+    for n in range(words):
+        lead = rest[n]
+        if lead:
+            for k, factor in enumerate(poly):
+                rest[n + k] ^= power[log[factor] + log[lead]]
+    code += rest[words:]
+
+    grid = [[None] * size for _ in range(size)]  # None: free for data
+
+    def square(row, column, ring):
+        for y in range(-ring, ring + 1):
+            for x in range(-ring, ring + 1):
+                if 0 <= row + y < size and 0 <= column + x < size:
+                    grid[row + y][column + x] = max(abs(x), abs(y)) not in (
+                        (2, 4) if ring == 4 else (1,))
+    for row, column in ((3, 3), (3, size - 4), (size - 4, 3)):
+        square(row, column, 4)
+    for n in range(8, size - 8):
+        grid[6][n] = grid[n][6] = n % 2 == 0
+    if version > 1:
+        square(size - 7, size - 7, 2)
+    first = [(8, n) for n in (0, 1, 2, 3, 4, 5, 7, 8)] + [
+        (n, 8) for n in (7, 5, 4, 3, 2, 1, 0)]
+    second = [(size - 1 - n, 8) for n in range(7)] + [(8, size - 8 + n) for n in range(8)]
+    for row, column in first + second + [(size - 8, 8)]:
+        grid[row][column] = True
+
+    # Two columns at a time, up and down
+    stream = "".join(format(word, "08b") for word in code)
+    places, column, up = [], size - 1, True
+    while column > 0:
+        column -= column == 6
+        for n in range(size):
+            row = size - 1 - n if up else n
+            places += [(row, x) for x in (column, column - 1) if grid[row][x] is None]
+        column, up = column - 2, not up
+    masks = (lambda y, x: (y + x) % 2, lambda y, x: y % 2, lambda y, x: x % 3,
+             lambda y, x: (y + x) % 3, lambda y, x: (y // 2 + x // 3) % 2,
+             lambda y, x: y * x % 2 + y * x % 3, lambda y, x: (y * x % 2 + y * x % 3) % 2,
+             lambda y, x: ((y + x) % 2 + y * x % 3) % 2)
+    best = None
+    for number, mask in enumerate(masks):
+        rows = [list(row) for row in grid]
+        for n, (y, x) in enumerate(places):
+            rows[y][x] = (n < len(stream) and stream[n] == "1") != (mask(y, x) == 0)
+        form = value = (1 << 3 | number) << 10
+        for n in range(4, -1, -1):
+            if value >> (n + 10) & 1:
+                value ^= 0x537 << n
+        form = (form | value) ^ 0x5412
+        for spots in (first, second):
+            for n, (y, x) in enumerate(spots):
+                rows[y][x] = bool(form >> (14 - n) & 1)
+        score = 0
+        for lines in (rows, list(zip(*rows))):
+            for line in lines:
+                signs = "".join("01"[dark] for dark in line)
+                score += sum(len(run) - 2 for run in re.findall("0{5,}|1{5,}", signs))
+                score += 40 * sum(signs.startswith(("10111010000", "00001011101"), n)
+                                  for n in range(size - 10))
+        score += 3 * sum(rows[y][x] == rows[y][x + 1] == rows[y + 1][x] == rows[y + 1][x + 1]
+                         for y in range(size - 1) for x in range(size - 1))
+        score += 10 * (abs(200 * sum(map(sum, rows)) // size ** 2 - 100) // 10)
+        if best is None or score < best[0]:
+            best = score, rows
+    return best[1]
+
+
+def merged(rows):
+    """Rectangles that cover all dark points, as few as easily possible."""
+    found, open_runs = [], {}
+    for y, row in enumerate(rows + [[]]):
+        runs, x = set(), 0
+        while x < len(row):
+            start = x
+            while x < len(row) and row[x]:
+                x += 1
+            if x > start:
+                runs.add((start, x - 1))
+            x += 1
+        for run in [r for r in open_runs if r not in runs]:
+            found.append((run[0], open_runs.pop(run), run[1], y - 1))
+        for run in runs:
+            open_runs.setdefault(run, y)
+    return sorted(found, key=lambda rect: (rect[1], rect[0]))
+
+
 def network_info():
     address = tr("no connection")
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -872,6 +989,8 @@ class Screen:
         self.facts = self.part = self.previous = None
         self.badge = self.head = self.sub = None  # of a question or message
         self.tiles = None  # returns up to three (name, value)
+        self.help = False  # a QR code with the way to the help
+        self.codes = ()
         self.warn = False  # the first line in yellow
         self.swing = None  # temperatures while a heater is tuned
         self.shown = None  # how far the bar is drawn, on its way to `part`
@@ -1856,6 +1975,35 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 (x + data[n], y + data[n + 1], x + data[n + 2], y + data[n + 3])
                 for n in range(0, len(data), 4)])
 
+    def _qr(self, key, text, x, y, size, scale):
+        """The code in the middle of a white card. Phones need the white around it."""
+        def draw():
+            rows = qr_code(text)
+            self._box(x, y, size, size, WHITE)
+            edge = (size - len(rows) * scale) // 2
+            self._fill(BLACK, [(x + edge + a * scale, y + edge + b * scale,
+                                x + edge + (c + 1) * scale - 1,
+                                y + edge + (d + 1) * scale - 1)
+                               for a, b, c, d in merged(rows)])
+        self._put(key, (text, x, y), draw)
+
+    def _draw_qr(self, s):
+        head, text, note = s.codes[s.sel]
+        wide, size = self.W > 240, 196
+        x, y = (10, 22) if wide else (22, 14)
+        scale = (size - 20) // len(qr_code(text))
+        self._qr("qr", text, x, y, size, scale)
+        left, top, width = (214, 26, self.W - 220) if wide else (16, 218, self.W - 32)
+        align = "left" if wide else "center"
+        font = "text" if text_width(head, "text") <= width else "small"
+        self._label("head", left, top, width, head, font, align=align)
+        lines = [part for line in note.split("\n") for part in wrap(line, "small", width)]
+        if len(s.codes) > 1:
+            lines += [""] * wide + wrap(tr("Turn: %s") % s.codes[1 - s.sel][0], "small", width)
+        for n in range(9 if wide else 4):
+            self._label(("note", n), left, top + 26 + 18 * n, width,
+                        lines[n] if n < len(lines) else "", "small", GREY, align=align)
+
     def _header(self, badge, title, sub=""):
         """Sign, title and a small line below it. Returns where the rest begins."""
         x, y = 14, 10 if self.W > 240 else 16
@@ -1911,10 +2059,23 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._fact_tiles(tiles, y)
             y += 52
         y += 4
-        rows = []
-        for line in lines:
-            rows += wrap(line, "text", width) if line else []
         bottom = self.H - (48 if s.rows else 8)
+
+        def wrapped():
+            return [part for line in lines if line for part in wrap(line, "text", width)]
+        rows = wrapped()
+        if s.help and not tiles:
+            # Beside or below the text, if that leaves enough room
+            wide, full, size = self.W > 240, width, 136
+            if wide:
+                width -= size + 6
+                rows = wrapped()
+            if len(rows) * 22 <= bottom - y - (0 if wide else size):
+                self._qr("qr", HELP, self.W - 8 - size if wide else (self.W - size) // 2,
+                         bottom - size, size, 4)
+            else:
+                width = full
+                rows = wrapped()
         room = (bottom - y) // 22
         for n, line in enumerate(rows[:room]):
             self._label(("line", n), x, y + 22 * n, width, line, "text",
@@ -3505,7 +3666,20 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             Row("mesh", "mesh", more=True, action=self._show_mesh),
             Row("stats", "stats", more=True, action=self._show_stats),
             Row("nozzle", "sensors", more=True, action=self._show_sensors),
-            Row("info", "system", more=True, action=self._show_system)]))
+            Row("info", "system", more=True, action=self._show_system),
+            Row("info", "phone", more=True, action=self._show_phone)]))
+
+    def _show_phone(self):
+        """QR codes: Mainsail of this printer, and the help for this screen."""
+        address, _ = network_info()
+        codes = [(tr("Help"), HELP, tr("Guide, and what errors of Klipper mean"))]
+        if re.match(r"[\d.]+$", address):
+            codes.insert(0, (tr("This printer"), "http://" + address, address + "\n" + tr(
+                "Your phone has to be in the same Wi-Fi")))
+        screen = Screen("qr", "phone", "info", [
+            Row("back", action=self._menu_info) for _ in codes])
+        screen.codes = codes
+        self.show(screen)
 
     def _show_sensors(self):
         """Live values, also those of [temperature_sensor] sections."""
@@ -4188,6 +4362,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         screen = Screen("menu", title, "info", [Row("ok", "ok", action=close)],
                         str(message).split("\n"))
         screen.previous, screen.badge = previous, badge
+        screen.help = badge == "error" or title == "halted"
         if badge == "error":
             screen.head = tr("Error")
         if title == "halted":

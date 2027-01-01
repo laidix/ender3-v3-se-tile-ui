@@ -260,6 +260,12 @@
   "round %d of %d": "ronde %d van %d",
   "Z offset, not saved": "Z-offset, niet opgeslagen",
   "Save the Z offset?": "Z-offset opslaan?",
-  "Let the print cool down before you take it off.": "Laat de print afkoelen voor je hem eraf haalt."
+  "Let the print cool down before you take it off.": "Laat de print afkoelen voor je hem eraf haalt.",
+  "On your phone": "Op je telefoon",
+  "Help": "Hulp",
+  "Guide, and what errors of Klipper mean": "Handleiding, en wat fouten van Klipper betekenen",
+  "This printer": "Deze printer",
+  "Your phone has to be in the same Wi-Fi": "Je telefoon moet op dezelfde wifi zitten",
+  "Turn: %s": "Draaien: %s"
  }
 }

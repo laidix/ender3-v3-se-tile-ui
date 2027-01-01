@@ -459,8 +459,9 @@ key(D,D);RE.run(16);ps.s['state']='cancelled';RE.run(2)
 def frame():
     while ui.lcd.running:RE.run(.05)
     return P.i.copy()
+import time as T;real=T.time;now=real();T.time=lambda:now  # 'Ends 14:25' must not change meanwhile
 ps.s.update(filament_used=4210.);job('thumb3',.6);RE.run(6);m1=frame();key(D);assert ui.screen.page==1;RE.run(6);frame();snap('Temperatures while printing');same();key(D);assert ui.screen.page==2;RE.run(2);frame();snap('Numbers');same();key(D);assert ui.screen.page==2
-key('up','up');assert ui.screen.page==0;RE.run(6);m2=frame();assert list(m1.getdata())==list(m2.getdata()),'model page must come back unchanged'
+key('up','up');assert ui.screen.page==0;RE.run(6);m2=frame();assert list(m1.getdata())==list(m2.getdata()),'model page must come back unchanged';T.time=real
 key(D);key(CL);assert ui.screen.kind=='print' and ui.screen.page==0;RE.run(6);snap('Buttons from a page');same();RE.run(20);assert ui.screen.kind=='view'
 ps.s['state']='cancelled';RE.run(2)
 # getting ready, with a macro that heats to 150, homes, levels and heats to the end
@@ -651,6 +652,19 @@ ob['configfile'].s.pop('settings');gm.s['homing_origin']=(0,0,0);ui._ask_restart
 for badge in('error','warn','done','info'):ui.show_popup('Something happened while the printer was busy with something else',badge=badge);RE.run(1);snap('Message '+badge);same();ui.Goto_MainMenu()
 job('thumb3',.42);RE.run(6);ui._menu_stop();RE.run(1);snap('Stop, what is lost');same();ui._run=lambda *a:None;go('stop');RE.run(1);snap('Stopping');same();assert ('fact',1,'value') in ui.drawn;del ui._run
 ps.s['state']='cancelled';RE.run(2);ps.s['state']='standby';RE.run(2);ui.Goto_MainMenu();RE.run(2)
+# QR codes: on the page for the phone and beside errors. A reader has to understand the picture
+def reads(i):
+    try:import cv2,numpy
+    except ImportError:return None
+    return cv2.QRCodeDetector().detectAndDecode(cv2.resize(numpy.array(i.convert('L')),None,fx=3,fy=3,interpolation=0))[0]
+net=U.network_info;U.network_info=lambda:('192.168.178.50','good');ui._show_phone();RE.run(2);snap('QR code of the printer');same();assert reads(rest()) in(None,'http://192.168.178.50'),reads(rest())
+key(D);RE.run(2);snap('QR code of the help');same();assert reads(rest()) in(None,U.HELP),reads(rest());key('up');RE.run(2);same();key(CL);assert top()=='info'
+U.network_info=lambda:(U.tr('no connection'),'');ui._show_phone();RE.run(2);assert len(ui.screen.codes)==1;same();U.network_info=net
+for text,code in(('Must home axis first: 120.000 90.000 5.000 [0.000]',True),('Heater extruder not heating at expected rate. '*5,False)):
+    ui.Goto_MainMenu();ui.show_popup(text,badge='error');RE.run(2);snap('Error with code' if code else 'Long error');same()
+    if code:assert ('qr' in ui.drawn) and reads(rest()) in(None,U.HELP)
+    else:assert 'qr' not in ui.drawn
+ui.Goto_MainMenu();RE.run(1)
 # the emergency stop: at once with Stop or by holding the knob, only while getting ready
 def emergency(how,name=None):
     global ui

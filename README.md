@@ -148,6 +148,30 @@ All are optional and go into `[e3v3se_ui]`.
 | `ui_language` | `en` | `de`, `nl` or `it`. Can also be set on the screen: *Settings*, *Screen*, *Language* |
 | `moonraker_url` | `http://127.0.0.1:7125` | For Spoolman and statistics |
 
+## Help
+
+The QR code on the screen leads here.
+
+What Klipper says, and what usually helps:
+
+| Message | What to do |
+|---|---|
+| Must home axis first | *Control*, *Auto home* |
+| Move out of range | The file is too large for the bed, or the wrong printer is chosen in the slicer |
+| Extrude below minimum temp | Heat the nozzle first, *Preheat* |
+| Extrude only move too long | The slicer or a macro loads more filament at once than `max_extrude_only_distance` allows |
+| Unknown command | A macro is missing in `printer.cfg`, or its name is misspelled |
+| No trigger on probe after full movement | Look at the probe and its cable, and if the nozzle can reach the bed |
+| Probe triggered prior to movement | Something touches the probe, or its pin is bent or dirty |
+| Heater not heating at expected rate | Switch the printer off. Look at the heater and the sensor, if one is loose or has a broken cable |
+| ADC out of range | Switch the printer off. A temperature sensor is broken or not connected |
+| Lost communication with MCU | The USB cable, or the power supply of the Raspberry Pi is too weak |
+
+- **After an emergency stop:** look if the nozzle touches the bed. Home the printer before you
+  do anything else. More in [docs/using.md](docs/using.md#emergency-stop)
+- **Something is wrong with the screen:** [docs/troubleshooting.md](docs/troubleshooting.md)
+- **All functions:** [docs/using.md](docs/using.md)
+
 ## More
 
 - [Using the screen](docs/using.md): printing, filament, calibration and settings
