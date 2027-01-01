@@ -1173,6 +1173,55 @@ def plan_start(lines, macros):
     return steps, goals
 
 
+def circle_rects(x, y, radius):
+    """A filled circle as few rectangles: x, y, width, height."""
+    half = [int((radius ** 2 - (radius - n - .5) ** 2) ** .5 + .5) for n in range(radius)]
+    rects, first = [], 0
+    for n in range(1, radius + 1):
+        if n == radius or half[n] != half[first]:
+            rects.append((x - half[first], y - radius + first, 2 * half[first],
+                          2 * (radius - first)))
+            first = n
+    return rects
+
+
+def circle_frames(rects, color):
+    return [struct.pack(">BBH", 0xAA, 0x09, color) + b"".join(
+        bytes(rect) for rect in rects[n:n + 11]) for n in range(0, len(rects), 11)]
+
+
+def circle_command(code, color, *circles):
+    return struct.pack(">BBH", 0xAA, code, color) + b"".join(
+        struct.pack(">HBB", *circle) for circle in circles)
+
+
+def circle_cases():
+    tail = b"\xcc\x33\xc3\x3c"
+    corners = [(40, 60, 6), (100, 60, 6), (40, 100, 6), (100, 100, 6)]
+    cases = []
+    for name, radius in (("12", 6), ("44", 22), ("80", 40)):
+        cases += [("circle %s wide, command" % name,
+                   circle_command(0x14, ORANGE, (100, 100, radius))),
+                  ("circle %s wide, rectangles" % name,
+                   tail.join(circle_frames(circle_rects(100, 100, radius), ORANGE)))]
+    return cases + [
+        ("4 corners, command", circle_command(0x14, ORANGE, *corners)),
+        ("4 corners, rectangles", tail.join(circle_frames(
+            [r for c in corners for r in circle_rects(*c)], ORANGE))),
+        ("outline 80 wide, command", circle_command(0x15, ORANGE, (100, 100, 40))),
+        ("outline 80 wide, 8 thick, command", circle_command(
+            0x15, ORANGE, *[(100, 100, 40 - n) for n in range(8)]))]
+
+
+def circle_picture():
+    """Left the commands, right rectangles; below rings of both kinds."""
+    return [circle_command(0x14, ORANGE, (60, 60, 44))] + circle_frames(
+        circle_rects(170, 60, 44), ORANGE) + [
+        circle_command(0x15, ORANGE, *[(60, 170, 44 - n) for n in range(8)]),
+        circle_command(0x14, ORANGE, (170, 170, 44)),
+        circle_command(0x14, BLACK, (170, 170, 36))]
+
+
 class Swing:
     """What the screen shows while Klipper tunes a heater."""
 
@@ -4514,6 +4563,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 lib, pic = IMAGES[name]
                 cases.append(("picture " + name[5:], struct.pack(
                     ">BBHHBBH", 0xAA, 0x97, x, y, lib, 1, pic)))
+        circles = gcmd.get_int("CIRCLES", 0)
+        if circles:  # a test for a display file with circles as command 14 and 15
+            cases = circle_cases()
         pause, lines = self.reactor.pause, []
         self.answer = b""
         try:
@@ -4553,6 +4605,13 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 times.sort()
                 times = times[2:-2]
                 lines.append("%s: %.1f ms" % (name, sum(times) / len(times) * 1000.))
+            if circles:
+                self.lcd.draw_rectangle(1, BLACK, 0, 0, self.W - 1, self.H - 1)
+                pause(self._now() + .3)
+                for frame in circle_picture():
+                    self.serial_bridge.write(frame + tail)
+                    pause(self._now() + .1)
+                pause(self._now() + 15.)
         finally:
             self.answer = None
             self.Goto_MainMenu()

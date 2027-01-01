@@ -27,6 +27,7 @@ def needs(f):
     """Seconds that a real display needs, measured on one with SCREEN_TIMING."""
     if f[1]==0x98:font=FONTS[f[8]];t=f[13:];return .002+5.5e-4*len(t)+2.05e-6*font.height*sum(font.glyphs[c-32][1] for c in t)
     if f[1]==0x5B:x0,y0,x1,y1=struct.unpack('>4H',f[2:10]);return .002+2.4e-7*(x1-x0+1)*(y1-y0+1)
+    if f[1] in(0x14,0x15):return .002+.004*((len(f)-4)//4)
     if f[1]==0x09:return .002+3.8e-4*((len(f)-4)//4)+2.4e-7*sum(f[n+2]*f[n+3] for n in range(4,len(f)-3,4))
     return .005 if f[1]==0x97 else .001
 TICK=[0];WAIT=[];DONE=[0.];FULL=[0]
@@ -58,6 +59,9 @@ class Panel:
             v=struct.unpack('>%dH'%((len(f)-1)//2),f[1:]);s.d.line(list(zip(v[::2],v[1::2])),fill=c565(s.fg))
         elif o==0x09:
             for x,y,w,h,c in SCRIPT.run(b'\xaa'+f+b'\xcc\x33\xc3\x3c')[0]:assert x+w<=W and y+h<=min(H,256);s.d.rectangle((x,y,x+w-1,y+h-1),fill=c565(c))
+        elif o in(0x14,0x15):
+            c=c565(struct.unpack('>H',f[1:3])[0]);assert len(f)%4==3
+            for k in range(3,len(f),4):x,y,r=struct.unpack('>HBB',f[k:k+4]);s.d.ellipse((x-r,y-r,x+r,y+r),fill=c if o==0x14 else None,outline=c)
         elif o==0x98:
             x,y=struct.unpack('>HH',f[1:5]);fg,bg=struct.unpack('>HH',f[8:12]);t=f[12:].decode()
             font=FONTS[f[7]];a,b=c565(fg),c565(bg);G=[font.glyphs[ord(ch)-32] for ch in t];assert x+sum(g[1] for g in G)<=W and y+font.height<=H,(x,y,t)
@@ -526,8 +530,13 @@ for how in('art','queue'):
 if not WIDE:
     ui.cmd_COMMAND_TEST(G());RE.run(3);snap('Command test');key(CL);assert ui.screen.kind=='home' and not ui.lcd.plain
 # the display measures itself: the result is what the fake one needs
-TICK[0]=.0513;said=[];gc=G();gc.respond_info=said.append;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
+TICK[0]=.0513;said=[];gc=G();gc.respond_info=said.append;gc.get_int=lambda k,d=0:d;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
 want=1e3*(needs(b'\xaa\x98'+bytes(6)+b'\x03'+bytes(4)+b'Case_PLA_1h27m_butterfly')+.001);assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-10.2)<2 and len(times)==13 and ui.answer is None and ui.screen.kind=='home',(times,want)
+gc.get_int=lambda k,d=0:1;_p=RE.pause
+def look(t):
+    if t-RE.t>10:snap('Circles')
+    _p(t)
+RE.pause=look;ui.cmd_TIMING(gc);print(said.pop());RE.pause=_p;gc.get_int=lambda k,d=0:d
 rep=Br.calls[:];Br.calls.clear();ui.cmd_TIMING(gc);assert 'no answer' in said[-1];Br.calls+=rep;RE.run(1);TICK[0]=0
 ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
 if not WIDE:
