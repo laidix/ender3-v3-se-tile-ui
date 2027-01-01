@@ -12,6 +12,7 @@
 | `tools/make_images.py`, `tools/drawing.py` | Draw the tiles and the start-up picture |
 | `tools/texts.py`, `klipper/languages` | Check the languages, see [Languages](languages.md) |
 | `tools/make_fonts.py`, `tools/make_digits.py` | Fonts for the display, digits of the clock |
+| `tools/make_badges.py` | Signs of questions and messages, the module draws them itself |
 | `design/2.0/` | The design standard for every screen |
 | `tests/` | Simulator and tests |
 

@@ -20,6 +20,12 @@ FONTS = @@FONTS@@
 # Large clock digits: width and rectangles (x0, y0, x1, y1), one byte each
 BIG_DIGITS = @@BIG@@
 
+# Signs of questions and messages, 36 x 36: color and the rectangles that are drawn
+# in full, 2/3 and 1/3 of it, see tools/make_badges.py
+BADGES = @@BADGES@@
+BADGE_OF = {"stop": "stop", "halted": "stop", "restart": "warn", "gone": "warn",
+            "material": "warn", "save": "save", "wait": "wait", "pid": "heat"}
+
 # Signs that take the place of characters we do not need, see tools/make_fonts.py
 MORE = "^"
 
@@ -71,6 +77,8 @@ LINE = rgb(60, 60, 60)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
 BLUE = rgb(70, 160, 255)
+YELLOW = rgb(255, 196, 0)
+LIGHT = rgb(200, 200, 200)
 
 ROW_Y = 38
 ROW_H = 33
@@ -202,6 +210,12 @@ def first_fit(texts, font, width):
     """The first of some texts that is short enough."""
     texts = (texts,) if isinstance(texts, str) else texts
     return next((text for text in texts if text_width(text, font) <= width), texts[-1])
+
+
+def short_time(seconds):
+    """Fits into a tile."""
+    minutes = int(seconds) // 60
+    return "%d min" % minutes if minutes < 60 else "%d:%02d h" % divmod(minutes, 60)
 
 
 def long_time(seconds):
@@ -856,6 +870,10 @@ class Screen:
         self.card = False
         self.moved = 0.
         self.facts = self.part = self.previous = None
+        self.badge = self.head = self.sub = None  # of a question or message
+        self.tiles = None  # returns up to three (name, value)
+        self.warn = False  # the first line in yellow
+        self.swing = None  # temperatures while a heater is tuned
         self.shown = None  # how far the bar is drawn, on its way to `part`
 
 
@@ -1034,6 +1052,29 @@ def plan_start(lines, macros):
     elif re.search(r"^BED_MESH_PROFILE\b.*\bLOAD=", whole, re.M):
         steps.append("load")
     return steps, goals
+
+
+class Swing:
+    """What the screen shows while Klipper tunes a heater."""
+
+    def __init__(self, goal, every):
+        self.goal, self.every = goal, every  # one point every so many seconds
+        self.values, self.first = [], 0
+        self.now, self.close, self.left = 0., False, ""
+        self.ticks = 0
+
+    def add(self, value, peaks):
+        """`peaks` of Klipper's ControlAutoTune: (temperature, time), 12 are needed."""
+        self.now, self.close = value, self.close or len(peaks) > 1
+        if self.ticks % self.every == 0:
+            self.values.append(value)
+        self.ticks += 1
+        self.left = ""
+        if len(peaks) > 3:
+            period = peaks[-1][1] - peaks[-3][1]
+            left = max(0., 12 - len(peaks)) * period / 2.
+            self.left = tr("About %d min") % round(left / 60.) if left >= 60 else (
+                tr("Less than 1 min"))
 
 
 class Popups:
@@ -1356,7 +1397,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 if done is not None:
                     done()
                 if error:
-                    self.show_popup(error)
+                    self.show_popup(error, badge="error")
             except Exception:
                 logging.exception("e3v3se_ui: callback failed")
         self.reactor.register_callback(callback)
@@ -1798,44 +1839,92 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if s.facts is not None:
             self._draw_top(s.title)
             self._facts(s.facts[:7 if self.W > 240 else 10], 14, 43, self.W - 28)
+        elif s.swing is not None:
+            self._draw_tuning(s)
         elif s.lines or s.title == "wait":
             self._draw_question(s)
         else:
             self._draw_top(s.title)
             self._draw_rows(s)
 
+    def _badge(self, name, x, y):
+        color, levels = BADGES[name]
+        color = color or self.accent
+        for part, text in zip((3, 2, 1), levels):
+            data = bytes.fromhex(text)
+            self._fill(rgb(*[v * part // 3 for v in color]), [
+                (x + data[n], y + data[n + 1], x + data[n + 2], y + data[n + 3])
+                for n in range(0, len(data), 4)])
+
+    def _header(self, badge, title, sub=""):
+        """Sign, title and a small line below it. Returns where the rest begins."""
+        x, y = 14, 10 if self.W > 240 else 16
+        if self._put("badge", badge, lambda: self._fill(BLACK, [(x, y, x + 35, y + 35)])):
+            self._badge(badge, x, y)
+        left, width = x + 48, self.W - x - 54
+        font = next((f for f in ("title", "text") if text_width(title, f) <= width),
+                    "small")
+        middle = y + (10 if sub else 18)
+        if self._put("head", bool(sub), lambda: self._fill(
+                BLACK, [(left, y - 4, self.W - 1, y + 40)])):
+            self.drawn.pop("ask", None)
+            self.drawn.pop("sub", None)
+        self._label("ask", left, middle - FONTS[font][1] // 2, width, title, font)
+        if sub:
+            self._label("sub", left, y + 21, width, sub, "small", GREY)
+        return y + 46
+
+    def _fact_tiles(self, facts, y):
+        """Up to three numbers next to each other, 46 high."""
+        size = (self.W - 12 - 4 * (len(facts) - 1)) // max(1, len(facts))
+        for n, (name, value) in enumerate(facts):
+            x = 6 + n * (size + 4)
+            self._put(("fact", n), (len(facts), y), lambda x=x: self._box(
+                x, y, size, 46, PANEL))
+            self._label(("fact", n, "value"), x + 3, y + 3, size - 6, value, "text",
+                        WHITE, PANEL, "center")
+            self._label(("fact", n, "name"), x + 3, y + 25, size - 6, name, "small",
+                        GREY, PANEL, "center")
+
+    def _part_bar(self, s, x, y, width):
+        """The bar glides to its new length."""
+        if s.shown is None or not self.settings["moves"]:
+            s.shown = s.part
+        elif s.shown != s.part:
+            s.shown += (s.part - s.shown) * .3
+            if abs(s.part - s.shown) * width < 1.5:
+                s.shown = s.part
+            else:
+                self._again(.05)
+        self._bar("part", x, y, width, s.shown)
+
     def _draw_question(self, s):
-        """Large title, a few grey lines and buttons."""
+        """A sign and a title, numbers that help, a few lines and buttons."""
         lines = list(s.lines)
-        title = tr(TITLES.get(s.title, s.title))
+        title = tr(s.head or TITLES.get(s.title, s.title))
         if s.title == "wait" and lines:
             title = lines.pop(0).rstrip(".")
         x, width = 16, self.W - 32
-        font = "large" if text_width(title, "large") <= width else "title"
-        y = self.ASK_Y
-        self._label("ask", x, y, width, title, font)
-        y += 44
+        y = self._header(s.badge or BADGE_OF.get(s.title, "info"), title, s.sub or "")
+        tiles = s.tiles() if s.tiles else ()
+        if tiles:
+            self._fact_tiles(tiles, y)
+            y += 52
+        y += 4
         rows = []
         for line in lines:
             rows += wrap(line, "text", width) if line else []
-        bottom = self.H - (50 if s.rows else 8)
-        room = (bottom - y) // 23
+        bottom = self.H - (48 if s.rows else 8)
+        room = (bottom - y) // 22
         for n, line in enumerate(rows[:room]):
-            self._label(("line", n), x, y + 23 * n, width, line, "text", GREY)
+            self._label(("line", n), x, y + 22 * n, width, line, "text",
+                        YELLOW if s.warn and n == 0 else LIGHT)
         for n in range(len(rows), 8):
             if self.drawn.get(("line", n), ("",))[0]:
-                self._label(("line", n), x, y + 23 * n, width, "", "text", GREY)
+                self._label(("line", n), x, y + 22 * n, width, "", "text", LIGHT)
         if s.part is not None:
             # The same place in every step
-            y += 23 * max(len(rows), 4 if self.W == 240 else 3) + 14
-            if s.shown is None or not self.settings["moves"]:
-                s.shown = s.part
-            elif s.shown != s.part:
-                s.shown += (s.part - s.shown) * .3
-                if abs(s.part - s.shown) * width < 1.5:
-                    s.shown = s.part
-                else:
-                    self._again(.05)
+            y += 22 * max(len(rows), 4 if self.W == 240 else 3) + 14
             before = self.drawn.get("part y", y)
             if before != y:  # a longer text needs the place
                 self._fill(BLACK, [(x, before, x + width - 1, before + 7)])
@@ -1844,9 +1933,61 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     self.drawn.pop(("line", n), None)
                 self._again(0.)
             self.drawn["part y"] = y
-            self._bar("part", x, y, width, s.shown)
+            self._part_bar(s, x, y, width)
         if s.rows or "buttons" in self.drawn:
             self._buttons([self._row_text(row) for row in s.rows], s.sel)
+
+    def _draw_tuning(self, s):
+        """The temperature swings around the goal while Klipper tunes a heater.
+
+        The graph grows to the right, so only the newest point is drawn. First it
+        shows the whole way up, then the swings in large.
+        """
+        t, wide = s.swing, self.W > 240
+        y = self._header("heat", tr("Heater tuning"), s.sub) + 4
+        high = 108 if wide else 150
+        x, w, left = 6, self.W - 12, 46
+        columns = (x + w - 8 - left) // 2
+        while len(t.values) - t.first > columns:
+            t.first += columns // 2
+        low, top = (t.goal - 15, t.goal + 15) if t.close else (0, t.goal + 20)
+        marks = ((t.goal - 10, t.goal, t.goal + 10) if t.close else
+                 (100, 200) if t.goal > 120 else (50, t.goal))
+        marks = [v for v in marks if v <= top - 5]
+
+        def y_of(value):
+            share = max(0., min(1., (value - low) / float(top - low)))
+            return y + high - 9 - int((high - 18) * share)
+
+        def card():
+            self.drawn = {key: value for key, value in self.drawn.items()
+                          if not (isinstance(key, tuple) and key[0] in ("swing", "mark"))}
+            self._box(x, y, w, high, PANEL)
+            for value in marks:
+                self._fill(GREY if value == t.goal else TRACK, [
+                    (left, y_of(value), left + 2 * columns - 1, y_of(value))])
+        self._put("swings", (low, top, t.first), card)
+        for n, value in enumerate(marks):
+            self._label(("mark", n), x + 2, y_of(value) - 9, 34, "%d\u00b0" % value, "small",
+                        GREY, PANEL, "right")
+        rects = []
+        for n in range(t.first, len(t.values)):
+            if ("swing", n) in self.drawn:
+                continue
+            self.drawn["swing", n] = 1
+            now, before = t.values[n], t.values[max(t.first, n - 1)]
+            if max(now, before) >= low:
+                a, b = sorted((y_of(now), y_of(before)))
+                column = left + 2 * (n - t.first)
+                rects.append((column, a - 1, column + 1, b))
+        if rects:
+            self._fill(ORANGE, rects)
+        y += high + 6
+        self._label("heat", 16, y, 80, "%d\u00b0" % t.now, "title")
+        self._label("time", 100, y + 4, self.W - 116, t.left, "small", LIGHT,
+                    align="right")
+        self.drawn["part y"] = y + 34
+        self._part_bar(s, 16, y + 34, self.W - 32)
 
     def _row_text(self, row):
         return tr(LABELS.get(row.label, row.label)) if row.label else row.text
@@ -3156,15 +3297,21 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         name = "nozzle" if heater == "extruder" else "bed"
 
         def start():
-            screen = Screen("menu", "pid", name, lines=["", ""])
+            screen = Screen("menu", "pid", name)
+            screen.swing = Swing(target, 2 if name == "nozzle" else 6)
 
             def tick():
                 heat = self._heaters()[name][0]
-                # Klipper takes the values from the last of 12 turning points
-                peaks = len(getattr(self._heater_control(heater), "peaks", ()))
-                screen.lines = [tr("Heating and cooling at %d\u00b0") % target, tr("Now %d\u00b0") % heat]
+                # Klipper takes the values from the last of 12 turning points, the
+                # first one is the start
+                peaks = list(getattr(self._heater_control(heater), "peaks", ()))
+                count = min(12, len(peaks))
+                screen.swing.add(heat, peaks)
+                screen.sub = tr(LABELS[name]) + ", " + (
+                    tr("round %d of %d") % (max(1, count // 2), 6) if count > 1
+                    else tr("to %d\u00b0") % target)
                 screen.part = max(screen.part, .2 * min(1., heat / float(target))
-                                  if not peaks else .2 + .8 * min(12, peaks) / 12.)
+                                  if count < 2 else .2 + .8 * (count - 1) / 11.)
 
             def done():
                 if self.screen is not screen:
@@ -3180,10 +3327,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._run("PID_CALIBRATE HEATER=%s TARGET=%d\nTURN_OFF_HEATERS" % (
                 heater, target), done)
         self._ask_start("pid", (
-            tr("The nozzle heats to %d\u00b0 several times. This takes about 5 minutes and "
-            "cannot be stopped here.") if name == "nozzle" else
-            tr("The bed heats to %d\u00b0 several times. This takes 10 or more minutes and "
-            "cannot be stopped here.")) % target, start)
+            tr("The nozzle heats to %d\u00b0 several times. This takes about 5 minutes.") if name == "nozzle" else
+            tr("The bed heats to %d\u00b0 several times. This takes 10 or more minutes.")) % target, start)
 
     def _heater_control(self, name):
         try:
@@ -3207,7 +3352,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def failed():
             leave()
             self.show_popup(tr("Check the cable of the fan and if something "
-                            "blocks its blades."))
+                            "blocks its blades."), badge="warn")
 
         def tick():
             screen.part = min(1., (self._now() - begun) / 4.)
@@ -3300,7 +3445,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
         def apply(v):
             if not self._homed():
-                self.show_popup(tr("Home the printer first (Auto home)."))
+                self.show_popup(tr("Home the printer first (Auto home)."), badge="warn")
                 return
             self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nG90\nG1 %s%.2f F%d\n"
                       "RESTORE_GCODE_STATE NAME=_e3v3se_ui"
@@ -3315,7 +3460,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not v:
             return
         if not self._status("extruder").get("can_extrude"):
-            self.show_popup(tr("Nozzle is too cold. Preheat it first."))
+            self.show_popup(tr("Nozzle is too cold. Preheat it first."), badge="warn")
             return
         self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nM83\nG1 E%d F300\n"
                   "RESTORE_GCODE_STATE NAME=_e3v3se_ui" % v)
@@ -3392,10 +3537,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def restart():
             self.show(Screen("menu", "wait", "info", lines=[tr("Restarting"), tr("Klipper is back in a moment.")]))
             self._run("FIRMWARE_RESTART")
-        self.show(Screen("menu", "restart", "stop", [
+        screen = Screen("menu", "restart", "stop", [
             Row("back", "back", action=self._menu_settings),
             Row("stop", text=tr("Restart"), action=restart)],
-            [tr("Changes that are not saved, like the Z offset, are lost.")]))
+            [tr("Changes that are not saved, like the Z offset, are lost.")])
+        offset = self._status("gcode_move")["homing_origin"][2]
+        if abs(offset) >= .0005:
+            screen.tiles = lambda: [(tr("Z offset, not saved"), "%+.3f" % offset)]
+        self.show(screen)
 
     def _info_page(self, title, facts, lines=()):
         """Names and values, or a line of text while there are none."""
@@ -3499,8 +3648,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         goal, cold = temp or hot["target"], min(hot["celsius"], 25.)
         screen = Screen("menu", mode, "load")
 
-        def step(lines, rows=(), tick=None):
+        def step(lines, rows=(), tick=None, badge=None):
             screen.lines, screen.rows, screen.sel = lines, list(rows), 0
+            # Something to do for the user, or the printer works
+            screen.badge = badge or ("info" if rows else "wait")
             screen.tick = tick
             self._wake()
             self.refresh()
@@ -3557,7 +3708,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def pulled():
             step([tr("Pull the filament out.")], [
                 Row("load", "load", action=lambda: self._filament_flow("load", back)),
-                Row("ok", "done", action=finish)])
+                Row("ok", "done", action=finish)], badge="done")
 
         def insert():
             step([tr("Pull the old filament out and push the new one in until it stops.")
@@ -3577,7 +3728,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 Row("ok", "done", action=finish), Row("load", "more", action=more)])
 
         screen.part = 0.
-        step([tr("Heating the nozzle")], [Row("back", "cancel", action=cancel)], heating)
+        step([tr("Heating the nozzle")], [Row("back", "cancel", action=cancel)], heating, "heat")
         if temp is not None:
             self.filament_heat = True
             self._run("M104 S%d" % temp)
@@ -3626,16 +3777,20 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     # ---- saving ----
 
-    def _ask_save(self, lines, script, back):
+    def _ask_save(self, lines, script, back, head=None, tiles=None):
         self._wake()
 
         def save():
-            self.show(Screen("menu", "wait", "save", lines=[
-                tr("Saving"), tr("Klipper restarts now.")]))
+            waiting = Screen("menu", "wait", "save", lines=[
+                tr("Saving"), tr("Klipper restarts now.")])
+            waiting.badge = "save"
+            self.show(waiting)
             self._run(script)
-        self.show(Screen("menu", "save", "save", [
+        screen = Screen("menu", "save", "save", [
             Row("back", "later", action=back),
-            Row("save", "savenow", action=save)], lines))
+            Row("save", "savenow", action=save)], lines)
+        screen.head, screen.tiles = head, tiles and (lambda: tiles)
+        self.show(screen)
 
     def _save_z(self):
         offset = self._status("gcode_move")["homing_origin"][2]
@@ -3654,10 +3809,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         apply = "Z_OFFSET_APPLY_PROBE"
         if apply not in commands and "Z_OFFSET_APPLY_ENDSTOP" in commands:
             apply = "Z_OFFSET_APPLY_ENDSTOP"
-        self._ask_save([tr("The Z offset changes by %+.3f mm.") % offset,
-                        tr("Klipper restarts to save it.")],
+        tiles, settings = [(tr("change"), "%+.3f" % offset)], (
+            self._status("configfile").get("settings") or {})
+        for name in ("probe", "bltouch", "cr_touch"):
+            before = (settings.get(name) or {}).get("z_offset")
+            if before is not None and apply.endswith("PROBE"):
+                before = float(before)
+                tiles = [(tr("before"), "%.3f" % before)] + tiles + [
+                    (tr("new"), "%.3f" % (before - offset))]
+                break
+        self._ask_save([tr("Klipper restarts to save it.")],
                        "SET_GCODE_OFFSET Z=%.3f\n%s\nSAVE_CONFIG" % (offset, apply),
-                       self.Goto_MainMenu)
+                       self.Goto_MainMenu, tr("Save the Z offset?"), tiles)
 
     # ---- pausing at a layer ----
 
@@ -3983,15 +4146,33 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._emergency_stop()
             return
 
+        def temperatures():
+            heat = self._heaters()
+            return [(tr(LABELS[name]), "%d\u00b0" % heat[name][0]) for name in ("nozzle", "bed")]
+
+        def progress():
+            percent, elapsed = self._job()
+            left, layer = self._seconds_left(elapsed), self._layer_text("%d/%d")
+            return [(tr("printed"), "%d%%" % percent)] + (
+                [(tr("Layer"), layer)] if layer else []) + (
+                [(tr("left"), short_time(left))] if left is not None else [])
+
         def stop():
             self._run("CANCEL_PRINT")
-            self.show(Screen("menu", "wait", "stop", lines=[tr("Stopping"), tr("The printer finishes its last moves.")]))
-        self.show(Screen("menu", "stop", "stop", [
+            waiting = Screen("menu", "wait", "stop", lines=[
+                tr("Stopping"), tr("The printer finishes its last moves."),
+                tr("Let the print cool down before you take it off.")])
+            waiting.tiles = temperatures
+            self.show(waiting)
+        screen = Screen("menu", "stop", "stop", [
             Row("back", "keep", action=self.Goto_MainMenu),
             Row("stop", "stop", action=stop)],
-            [tr("This cannot be undone.")]))
+            [tr("This cannot be undone.")])
+        screen.tiles, screen.warn = progress, True
+        screen.sub = self._job_name(self.pd.file_name)
+        self.show(screen)
 
-    def show_popup(self, message="", title="message"):
+    def show_popup(self, message="", title="message", badge="info"):
         if not message:
             return
         previous = self.screen
@@ -4006,7 +4187,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.show(previous)
         screen = Screen("menu", title, "info", [Row("ok", "ok", action=close)],
                         str(message).split("\n"))
-        screen.previous = previous
+        screen.previous, screen.badge = previous, badge
+        if badge == "error":
+            screen.head = tr("Error")
+        if title == "halted":
+            screen.badge = None
         self._wake()
         self.show(screen)
 
@@ -4302,7 +4487,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             elif key in ("down", "fast_down"):
                 self._turn(1, key == "fast_down")
         except self.printer.command_error as e:
-            self.show_popup(str(e))
+            self.show_popup(str(e), badge="error")
         except Exception:
             logging.exception("e3v3se_ui: input failed")
 
@@ -4450,7 +4635,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             elif status == "error":
                 self.Goto_MainMenu()
                 self.show_popup(self._status("print_stats").get("message")
-                                or tr("Print failed."))
+                                or tr("Print failed."), badge="error")
             elif status in ("cancelled", "standby"):
                 self.Goto_MainMenu()
         if status not in ("printing", "paused"):

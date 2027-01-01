@@ -50,7 +50,13 @@ def module():
             ", ".join(map(str, row)), 78, initial_indent="        ",
             subsequent_indent="        "))
         for name, (number, height, row) in fonts.items()) + "}"
-    source = source.replace("@@FONTS@@", letters).replace("@@TILES@@", places).replace("@@SIZES@@", sizes).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
+    with open(ROOT + "/src/badges.json") as f:
+        badges = "{\n" + "".join('    "%s": (%r, (\n%s    )),\n' % (
+            name, color and tuple(color), "".join("".join(
+                "        %s%s\n" % (json.dumps(text[n:n + 76]), "," if n + 76 >= len(text) else "")
+                for n in range(0, max(1, len(text)), 76)) for text in levels))
+            for name, (color, levels) in json.load(f).items()) + "}"
+    source = source.replace("@@BADGES@@", badges).replace("@@FONTS@@", letters).replace("@@TILES@@", places).replace("@@SIZES@@", sizes).replace("@@MAP@@", table).replace("@@BIG@@", clock + "}")
     with open(ROOT + "/klipper/e3v3se_ui.py", "w") as f:
         f.write(source)
 

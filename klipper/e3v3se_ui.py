@@ -164,6 +164,123 @@ BIG_DIGITS = {
         "082f112f073012300631133607371238093910390b3a0e3a"),
 }
 
+# Signs of questions and messages, 36 x 36: color and the rectangles that are drawn
+# in full, 2/3 and 1/3 of it, see tools/make_badges.py
+BADGES = {
+    "stop": ((232, 56, 48), (
+        "05001e0003012001020221020103220400052309000a0b0a180a230a000b0a0b1a0b2318000c"
+        "091700180a1919192319001a231e011f2220022121210322202205231e23",
+        "040004001f001f000201020121012101010201022202220200040004230423040c0a170a190b"
+        "190b0a0c0a17191819180b190b1918191819001f001f231f231f012101212221222102220222"
+        "21222122042304231f231f23",
+        "03000300200020000003000323032303190c19170c1917190020002023202320032303232023"
+        "2023",
+    )),
+    "error": ((232, 56, 48), (
+        "05001e0003012001020221020103220400052308000909090d0916091a092309000a080c0e0a"
+        "150a1b0a230c0f0b140b100c130c000d090d110d120d1a0d230d000e0a0e190e230e000f0b0f"
+        "180f230f00100c101710231000110d121611231200130c131713231300140b14181423140015"
+        "0a151915231500160916111612161a16231600170819101713171b1723190f1814180e191519"
+        "001a091a0d1a161a1a1a231a001b231e011f2220022121210322202205231e23",
+        "040004001f001f000201020121012101010201022202220200040004230423040c090c091709"
+        "17090d0a0d0a160a160a0e0b0e0b150b150b090c090c0f0c0f0c140c140c1a0c1a0c0a0d0a0d"
+        "100d100d130d130d190d190d0b0e0b0e110e120e180e180e0c0f0c0f170f170f0d100d101610"
+        "16100e110e12151115120d130d13161316130c140c14171417140b150b151115121518151815"
+        "0a160a16101610161316131619161916091709170f170f17141714171a171a170e180e181518"
+        "15180d190d19161916190c1a0c1a171a171a001f001f231f231f012101212221222102220222"
+        "21222122042304231f231f23",
+        "030003002000200000030003230323030a090a0919091909090a090a1a0a1a0a091909191a19"
+        "1a190a1a0a1a191a191a00200020232023200323032320232023",
+    )),
+    "warn": ((255, 196, 0), (
+        "11031303100413040f0514060e0715070d0816090c0a170a0c0b100b130b170b0b0c0f0c140c"
+        "180c0a0d0f0e140d190e090f0f10140f1a1008110f1214111b1114121c1307130f1306140f15"
+        "14141d1505160f1614161e1605171e170418101813181f1803190f1914192019031a0e1a151a"
+        "201a021b0e1b151b211b021c0f1c141c211c011d101d131d221d011e2220",
+        "100310030f040f04140414040e060e06150615060c090c09170917090b0b0b0b110b120b180b"
+        "180b1a0e1a0e081008101b101b1007120712051505151e151e15101610161316131604170417"
+        "1f171f1711181218021a021a0f1a0f1b141a141b211a211a011c011c221c221c111d121d001e"
+        "001f231e231f",
+        "110212020e050e05150515050d070d0716071607180a180a0a0c0a0c100c100c130c130c190c"
+        "190c090e090e071107111c111c11061306131d131d13041604161f161f160318031820182018"
+        "1019101913191319221b221b101c101c131c131c001d001d231d231d02212121",
+    )),
+    "done": ((56, 190, 96), (
+        "05001e0003012001020221020103220400052309000a180a1d0a230d000b170b000c160d000e"
+        "150e1c0e230e000f140f1b0f230f001008100b1013101a102310001107110c11121119112312"
+        "001206130d1211120e13101318132313001407140f140f141714231400150815161523150016"
+        "09161516231600170a171417231700180b181318231800190c1912192319001a0d1a111a231a"
+        "001b231e011f2220022121210322202205231e23",
+        "040004001f001f00020102012101210101020102220222020004000423042304190a190a1c0a"
+        "1c0a180b180b170c170c09100a100b110b11071207130c120c1212121212181218120d130d13"
+        "1113111317131713081408140e140e14101410141614161409150915151515150a160a160b17"
+        "0b170c180c180d190d190e1a0e1a001f001f231f231f01210121222122210222022221222122"
+        "042304231f231f23",
+        "030003002000200000030003230323031c0d1c0d1b0e1b0e150f150f1a0f1a0f141014101910"
+        "1910131113110f150f15141614161317131712181218101a101a002000202320232003230323"
+        "20232023",
+    )),
+    "info": ((56, 140, 240), (
+        "05001e0003012001020221020103220400052306000710071307230700080f08140823080009"
+        "0e0a1509230a000b0f0c140b230c000d230e000f0f1c140f231c001d231e011f222002212121"
+        "0322202205231e23",
+        "040004001f001f00020102012101210101020102220222020004000423042304110712070f09"
+        "0f0914091409100c100c130c130c100f100f130f130f101c101c131c131c001f001f231f231f"
+        "01210121222122210222022221222122042304231f231f23",
+        "030003002000200000030003230323030f0a0f0a140a140a110c120c110f120f002000202320"
+        "23200323032320232023",
+    )),
+    "save": ((56, 140, 240), (
+        "05001e00030120010202210201032204000510051305230500060f0c1406230c000d0a100e0d"
+        "0f0d140d150d190d23100f0e0f0e140e140e00110b111811231100120c121712231200130d13"
+        "1613231300140e14151423140015061c0b150f15141518151d15231c0b161819001d071d1c1d"
+        "231d001e231e011f2220022121210322202205231e23",
+        "040004001f001f00020102012101210101020102220222020004000423042304110512050b0d"
+        "0b0d180d180d0b100b10181018100c110c11171117110d120d12161216120e130e1315131513"
+        "0f140f1414141414071507150a150a151015101513151315191519151c151c15081d1b1d001f"
+        "001f231f231f01210121222122210222022221222122042304231f231f23",
+        "0300030020002000000300032303230310061006130613061008100e0c0d0d0d160d160d0e0e"
+        "0e0e150e150e0f0f0f0f140f140f0716071c0a160a19191619191c161c1c0020002023202320"
+        "0323032320232023",
+    )),
+    "wait": (None, (
+        "05001e0003012001020221020103220400052305000609061a062306000708091b072309000a"
+        "0a0c0f0a150a190a230c0f0b140c000d0b0d100d130d180d230d000e0c0e110e120e170e230e"
+        "000f0d10160f231000110e121511231200130d141613231400150c1511151215171523150016"
+        "0b16101613161816231600170a190f171418191723190f191519001a081c1b1a231c001d091d"
+        "1a1d231d001e231e011f2220022121210322202205231e23",
+        "040004001f001f000201020121012101010201022202220200040004230423040a0619060e0a"
+        "0e0b150b150b0e100e10151015100f110f12141114120e130e13151315130e180e1915181518"
+        "0a1d191d001f001f231f231f01210121222122210222022221222122042304231f231f23",
+        "03000300200020000003000323032303090909091a091a090b0a0b0c180a180c0c0d0c0d140d"
+        "140d170d170d100e100e130e130e110f120f111412140d150d1510151015131513150c160c16"
+        "171617160b170b1918171819091a091a0f1a141a1a1a1a1a0020002023202320032303232023"
+        "2023",
+    )),
+    "heat": (None, (
+        "05001e00030120010202210201032204000508070c051005130517051b0523050d060f071406"
+        "17061c06230715071707000809090e081008150818081d08230c0e09110b16091809000a0a0a"
+        "160a190a000b090c160b180b0e0c100c150c180c000d080d0d0d0f0e150d170d1c0d230e000e"
+        "070e140e160e000f06140c0f0e0f130f15101b0f230f0b100e101a1023130b110d1312111512"
+        "131315140c140e141b142316001507150c150f16141516150016081614161716001709170b17"
+        "1017131718171a1723170018231a001b051d1e1b231d001e061e1d1e231e011f222002212121"
+        "0322202205231e23",
+        "040004001f001f00020102012101210101020102220222020004000423042304090509050b05"
+        "0b05180518051a051a050c060c06100610071b061b06140714070d080d081c081c080a090a09"
+        "1509150b190919090a0b0a0b190b190b100d100d140d140d0c0e0c0e1b0e1b0e070f070f0b0f"
+        "0b0f160f160f1a0f1a0f121012100a110a120e110e131911191212131213071407140b140b14"
+        "161416141a141a1410161016131613160a170a171117121719171917071e1c1e001f001f231f"
+        "231f01210121222122210222022221222122042304231f231f23",
+        "030003002000200000030003230323030a050a05110512051905190513061306090709071807"
+        "180711081108120a120a0d0c0d0c110c110c1c0c1c0c090d090d180d180d080e080e130e130e"
+        "170e170e0f0f0f0f071007100a100a10161016101910191011111112071307130a130a131613"
+        "1613191319130f140f14081508151315131517151715091609160b160b16181618161a161a16"
+        "061b061b1d1b1d1b061d061d1d1d1d1d00200020232023200323032320232023",
+    )),
+}
+BADGE_OF = {"stop": "stop", "halted": "stop", "restart": "warn", "gone": "warn",
+            "material": "warn", "save": "save", "wait": "wait", "pid": "heat"}
+
 # Signs that take the place of characters we do not need, see tools/make_fonts.py
 MORE = "^"
 
@@ -215,6 +332,8 @@ LINE = rgb(60, 60, 60)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
 BLUE = rgb(70, 160, 255)
+YELLOW = rgb(255, 196, 0)
+LIGHT = rgb(200, 200, 200)
 
 ROW_Y = 38
 ROW_H = 33
@@ -346,6 +465,12 @@ def first_fit(texts, font, width):
     """The first of some texts that is short enough."""
     texts = (texts,) if isinstance(texts, str) else texts
     return next((text for text in texts if text_width(text, font) <= width), texts[-1])
+
+
+def short_time(seconds):
+    """Fits into a tile."""
+    minutes = int(seconds) // 60
+    return "%d min" % minutes if minutes < 60 else "%d:%02d h" % divmod(minutes, 60)
 
 
 def long_time(seconds):
@@ -1000,6 +1125,10 @@ class Screen:
         self.card = False
         self.moved = 0.
         self.facts = self.part = self.previous = None
+        self.badge = self.head = self.sub = None  # of a question or message
+        self.tiles = None  # returns up to three (name, value)
+        self.warn = False  # the first line in yellow
+        self.swing = None  # temperatures while a heater is tuned
         self.shown = None  # how far the bar is drawn, on its way to `part`
 
 
@@ -1178,6 +1307,29 @@ def plan_start(lines, macros):
     elif re.search(r"^BED_MESH_PROFILE\b.*\bLOAD=", whole, re.M):
         steps.append("load")
     return steps, goals
+
+
+class Swing:
+    """What the screen shows while Klipper tunes a heater."""
+
+    def __init__(self, goal, every):
+        self.goal, self.every = goal, every  # one point every so many seconds
+        self.values, self.first = [], 0
+        self.now, self.close, self.left = 0., False, ""
+        self.ticks = 0
+
+    def add(self, value, peaks):
+        """`peaks` of Klipper's ControlAutoTune: (temperature, time), 12 are needed."""
+        self.now, self.close = value, self.close or len(peaks) > 1
+        if self.ticks % self.every == 0:
+            self.values.append(value)
+        self.ticks += 1
+        self.left = ""
+        if len(peaks) > 3:
+            period = peaks[-1][1] - peaks[-3][1]
+            left = max(0., 12 - len(peaks)) * period / 2.
+            self.left = tr("About %d min") % round(left / 60.) if left >= 60 else (
+                tr("Less than 1 min"))
 
 
 class Popups:
@@ -1500,7 +1652,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 if done is not None:
                     done()
                 if error:
-                    self.show_popup(error)
+                    self.show_popup(error, badge="error")
             except Exception:
                 logging.exception("e3v3se_ui: callback failed")
         self.reactor.register_callback(callback)
@@ -1942,44 +2094,92 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if s.facts is not None:
             self._draw_top(s.title)
             self._facts(s.facts[:7 if self.W > 240 else 10], 14, 43, self.W - 28)
+        elif s.swing is not None:
+            self._draw_tuning(s)
         elif s.lines or s.title == "wait":
             self._draw_question(s)
         else:
             self._draw_top(s.title)
             self._draw_rows(s)
 
+    def _badge(self, name, x, y):
+        color, levels = BADGES[name]
+        color = color or self.accent
+        for part, text in zip((3, 2, 1), levels):
+            data = bytes.fromhex(text)
+            self._fill(rgb(*[v * part // 3 for v in color]), [
+                (x + data[n], y + data[n + 1], x + data[n + 2], y + data[n + 3])
+                for n in range(0, len(data), 4)])
+
+    def _header(self, badge, title, sub=""):
+        """Sign, title and a small line below it. Returns where the rest begins."""
+        x, y = 14, 10 if self.W > 240 else 16
+        if self._put("badge", badge, lambda: self._fill(BLACK, [(x, y, x + 35, y + 35)])):
+            self._badge(badge, x, y)
+        left, width = x + 48, self.W - x - 54
+        font = next((f for f in ("title", "text") if text_width(title, f) <= width),
+                    "small")
+        middle = y + (10 if sub else 18)
+        if self._put("head", bool(sub), lambda: self._fill(
+                BLACK, [(left, y - 4, self.W - 1, y + 40)])):
+            self.drawn.pop("ask", None)
+            self.drawn.pop("sub", None)
+        self._label("ask", left, middle - FONTS[font][1] // 2, width, title, font)
+        if sub:
+            self._label("sub", left, y + 21, width, sub, "small", GREY)
+        return y + 46
+
+    def _fact_tiles(self, facts, y):
+        """Up to three numbers next to each other, 46 high."""
+        size = (self.W - 12 - 4 * (len(facts) - 1)) // max(1, len(facts))
+        for n, (name, value) in enumerate(facts):
+            x = 6 + n * (size + 4)
+            self._put(("fact", n), (len(facts), y), lambda x=x: self._box(
+                x, y, size, 46, PANEL))
+            self._label(("fact", n, "value"), x + 3, y + 3, size - 6, value, "text",
+                        WHITE, PANEL, "center")
+            self._label(("fact", n, "name"), x + 3, y + 25, size - 6, name, "small",
+                        GREY, PANEL, "center")
+
+    def _part_bar(self, s, x, y, width):
+        """The bar glides to its new length."""
+        if s.shown is None or not self.settings["moves"]:
+            s.shown = s.part
+        elif s.shown != s.part:
+            s.shown += (s.part - s.shown) * .3
+            if abs(s.part - s.shown) * width < 1.5:
+                s.shown = s.part
+            else:
+                self._again(.05)
+        self._bar("part", x, y, width, s.shown)
+
     def _draw_question(self, s):
-        """Large title, a few grey lines and buttons."""
+        """A sign and a title, numbers that help, a few lines and buttons."""
         lines = list(s.lines)
-        title = tr(TITLES.get(s.title, s.title))
+        title = tr(s.head or TITLES.get(s.title, s.title))
         if s.title == "wait" and lines:
             title = lines.pop(0).rstrip(".")
         x, width = 16, self.W - 32
-        font = "large" if text_width(title, "large") <= width else "title"
-        y = self.ASK_Y
-        self._label("ask", x, y, width, title, font)
-        y += 44
+        y = self._header(s.badge or BADGE_OF.get(s.title, "info"), title, s.sub or "")
+        tiles = s.tiles() if s.tiles else ()
+        if tiles:
+            self._fact_tiles(tiles, y)
+            y += 52
+        y += 4
         rows = []
         for line in lines:
             rows += wrap(line, "text", width) if line else []
-        bottom = self.H - (50 if s.rows else 8)
-        room = (bottom - y) // 23
+        bottom = self.H - (48 if s.rows else 8)
+        room = (bottom - y) // 22
         for n, line in enumerate(rows[:room]):
-            self._label(("line", n), x, y + 23 * n, width, line, "text", GREY)
+            self._label(("line", n), x, y + 22 * n, width, line, "text",
+                        YELLOW if s.warn and n == 0 else LIGHT)
         for n in range(len(rows), 8):
             if self.drawn.get(("line", n), ("",))[0]:
-                self._label(("line", n), x, y + 23 * n, width, "", "text", GREY)
+                self._label(("line", n), x, y + 22 * n, width, "", "text", LIGHT)
         if s.part is not None:
             # The same place in every step
-            y += 23 * max(len(rows), 4 if self.W == 240 else 3) + 14
-            if s.shown is None or not self.settings["moves"]:
-                s.shown = s.part
-            elif s.shown != s.part:
-                s.shown += (s.part - s.shown) * .3
-                if abs(s.part - s.shown) * width < 1.5:
-                    s.shown = s.part
-                else:
-                    self._again(.05)
+            y += 22 * max(len(rows), 4 if self.W == 240 else 3) + 14
             before = self.drawn.get("part y", y)
             if before != y:  # a longer text needs the place
                 self._fill(BLACK, [(x, before, x + width - 1, before + 7)])
@@ -1988,9 +2188,61 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     self.drawn.pop(("line", n), None)
                 self._again(0.)
             self.drawn["part y"] = y
-            self._bar("part", x, y, width, s.shown)
+            self._part_bar(s, x, y, width)
         if s.rows or "buttons" in self.drawn:
             self._buttons([self._row_text(row) for row in s.rows], s.sel)
+
+    def _draw_tuning(self, s):
+        """The temperature swings around the goal while Klipper tunes a heater.
+
+        The graph grows to the right, so only the newest point is drawn. First it
+        shows the whole way up, then the swings in large.
+        """
+        t, wide = s.swing, self.W > 240
+        y = self._header("heat", tr("Heater tuning"), s.sub) + 4
+        high = 108 if wide else 150
+        x, w, left = 6, self.W - 12, 46
+        columns = (x + w - 8 - left) // 2
+        while len(t.values) - t.first > columns:
+            t.first += columns // 2
+        low, top = (t.goal - 15, t.goal + 15) if t.close else (0, t.goal + 20)
+        marks = ((t.goal - 10, t.goal, t.goal + 10) if t.close else
+                 (100, 200) if t.goal > 120 else (50, t.goal))
+        marks = [v for v in marks if v <= top - 5]
+
+        def y_of(value):
+            share = max(0., min(1., (value - low) / float(top - low)))
+            return y + high - 9 - int((high - 18) * share)
+
+        def card():
+            self.drawn = {key: value for key, value in self.drawn.items()
+                          if not (isinstance(key, tuple) and key[0] in ("swing", "mark"))}
+            self._box(x, y, w, high, PANEL)
+            for value in marks:
+                self._fill(GREY if value == t.goal else TRACK, [
+                    (left, y_of(value), left + 2 * columns - 1, y_of(value))])
+        self._put("swings", (low, top, t.first), card)
+        for n, value in enumerate(marks):
+            self._label(("mark", n), x + 2, y_of(value) - 9, 34, "%d\u00b0" % value, "small",
+                        GREY, PANEL, "right")
+        rects = []
+        for n in range(t.first, len(t.values)):
+            if ("swing", n) in self.drawn:
+                continue
+            self.drawn["swing", n] = 1
+            now, before = t.values[n], t.values[max(t.first, n - 1)]
+            if max(now, before) >= low:
+                a, b = sorted((y_of(now), y_of(before)))
+                column = left + 2 * (n - t.first)
+                rects.append((column, a - 1, column + 1, b))
+        if rects:
+            self._fill(ORANGE, rects)
+        y += high + 6
+        self._label("heat", 16, y, 80, "%d\u00b0" % t.now, "title")
+        self._label("time", 100, y + 4, self.W - 116, t.left, "small", LIGHT,
+                    align="right")
+        self.drawn["part y"] = y + 34
+        self._part_bar(s, 16, y + 34, self.W - 32)
 
     def _row_text(self, row):
         return tr(LABELS.get(row.label, row.label)) if row.label else row.text
@@ -3300,15 +3552,21 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         name = "nozzle" if heater == "extruder" else "bed"
 
         def start():
-            screen = Screen("menu", "pid", name, lines=["", ""])
+            screen = Screen("menu", "pid", name)
+            screen.swing = Swing(target, 2 if name == "nozzle" else 6)
 
             def tick():
                 heat = self._heaters()[name][0]
-                # Klipper takes the values from the last of 12 turning points
-                peaks = len(getattr(self._heater_control(heater), "peaks", ()))
-                screen.lines = [tr("Heating and cooling at %d\u00b0") % target, tr("Now %d\u00b0") % heat]
+                # Klipper takes the values from the last of 12 turning points, the
+                # first one is the start
+                peaks = list(getattr(self._heater_control(heater), "peaks", ()))
+                count = min(12, len(peaks))
+                screen.swing.add(heat, peaks)
+                screen.sub = tr(LABELS[name]) + ", " + (
+                    tr("round %d of %d") % (max(1, count // 2), 6) if count > 1
+                    else tr("to %d\u00b0") % target)
                 screen.part = max(screen.part, .2 * min(1., heat / float(target))
-                                  if not peaks else .2 + .8 * min(12, peaks) / 12.)
+                                  if count < 2 else .2 + .8 * (count - 1) / 11.)
 
             def done():
                 if self.screen is not screen:
@@ -3324,10 +3582,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._run("PID_CALIBRATE HEATER=%s TARGET=%d\nTURN_OFF_HEATERS" % (
                 heater, target), done)
         self._ask_start("pid", (
-            tr("The nozzle heats to %d\u00b0 several times. This takes about 5 minutes and "
-            "cannot be stopped here.") if name == "nozzle" else
-            tr("The bed heats to %d\u00b0 several times. This takes 10 or more minutes and "
-            "cannot be stopped here.")) % target, start)
+            tr("The nozzle heats to %d\u00b0 several times. This takes about 5 minutes.") if name == "nozzle" else
+            tr("The bed heats to %d\u00b0 several times. This takes 10 or more minutes.")) % target, start)
 
     def _heater_control(self, name):
         try:
@@ -3351,7 +3607,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def failed():
             leave()
             self.show_popup(tr("Check the cable of the fan and if something "
-                            "blocks its blades."))
+                            "blocks its blades."), badge="warn")
 
         def tick():
             screen.part = min(1., (self._now() - begun) / 4.)
@@ -3444,7 +3700,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
         def apply(v):
             if not self._homed():
-                self.show_popup(tr("Home the printer first (Auto home)."))
+                self.show_popup(tr("Home the printer first (Auto home)."), badge="warn")
                 return
             self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nG90\nG1 %s%.2f F%d\n"
                       "RESTORE_GCODE_STATE NAME=_e3v3se_ui"
@@ -3459,7 +3715,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if not v:
             return
         if not self._status("extruder").get("can_extrude"):
-            self.show_popup(tr("Nozzle is too cold. Preheat it first."))
+            self.show_popup(tr("Nozzle is too cold. Preheat it first."), badge="warn")
             return
         self._run("SAVE_GCODE_STATE NAME=_e3v3se_ui\nM83\nG1 E%d F300\n"
                   "RESTORE_GCODE_STATE NAME=_e3v3se_ui" % v)
@@ -3536,10 +3792,14 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def restart():
             self.show(Screen("menu", "wait", "info", lines=[tr("Restarting"), tr("Klipper is back in a moment.")]))
             self._run("FIRMWARE_RESTART")
-        self.show(Screen("menu", "restart", "stop", [
+        screen = Screen("menu", "restart", "stop", [
             Row("back", "back", action=self._menu_settings),
             Row("stop", text=tr("Restart"), action=restart)],
-            [tr("Changes that are not saved, like the Z offset, are lost.")]))
+            [tr("Changes that are not saved, like the Z offset, are lost.")])
+        offset = self._status("gcode_move")["homing_origin"][2]
+        if abs(offset) >= .0005:
+            screen.tiles = lambda: [(tr("Z offset, not saved"), "%+.3f" % offset)]
+        self.show(screen)
 
     def _info_page(self, title, facts, lines=()):
         """Names and values, or a line of text while there are none."""
@@ -3643,8 +3903,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         goal, cold = temp or hot["target"], min(hot["celsius"], 25.)
         screen = Screen("menu", mode, "load")
 
-        def step(lines, rows=(), tick=None):
+        def step(lines, rows=(), tick=None, badge=None):
             screen.lines, screen.rows, screen.sel = lines, list(rows), 0
+            # Something to do for the user, or the printer works
+            screen.badge = badge or ("info" if rows else "wait")
             screen.tick = tick
             self._wake()
             self.refresh()
@@ -3701,7 +3963,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         def pulled():
             step([tr("Pull the filament out.")], [
                 Row("load", "load", action=lambda: self._filament_flow("load", back)),
-                Row("ok", "done", action=finish)])
+                Row("ok", "done", action=finish)], badge="done")
 
         def insert():
             step([tr("Pull the old filament out and push the new one in until it stops.")
@@ -3721,7 +3983,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 Row("ok", "done", action=finish), Row("load", "more", action=more)])
 
         screen.part = 0.
-        step([tr("Heating the nozzle")], [Row("back", "cancel", action=cancel)], heating)
+        step([tr("Heating the nozzle")], [Row("back", "cancel", action=cancel)], heating, "heat")
         if temp is not None:
             self.filament_heat = True
             self._run("M104 S%d" % temp)
@@ -3770,16 +4032,20 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
 
     # ---- saving ----
 
-    def _ask_save(self, lines, script, back):
+    def _ask_save(self, lines, script, back, head=None, tiles=None):
         self._wake()
 
         def save():
-            self.show(Screen("menu", "wait", "save", lines=[
-                tr("Saving"), tr("Klipper restarts now.")]))
+            waiting = Screen("menu", "wait", "save", lines=[
+                tr("Saving"), tr("Klipper restarts now.")])
+            waiting.badge = "save"
+            self.show(waiting)
             self._run(script)
-        self.show(Screen("menu", "save", "save", [
+        screen = Screen("menu", "save", "save", [
             Row("back", "later", action=back),
-            Row("save", "savenow", action=save)], lines))
+            Row("save", "savenow", action=save)], lines)
+        screen.head, screen.tiles = head, tiles and (lambda: tiles)
+        self.show(screen)
 
     def _save_z(self):
         offset = self._status("gcode_move")["homing_origin"][2]
@@ -3798,10 +4064,18 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         apply = "Z_OFFSET_APPLY_PROBE"
         if apply not in commands and "Z_OFFSET_APPLY_ENDSTOP" in commands:
             apply = "Z_OFFSET_APPLY_ENDSTOP"
-        self._ask_save([tr("The Z offset changes by %+.3f mm.") % offset,
-                        tr("Klipper restarts to save it.")],
+        tiles, settings = [(tr("change"), "%+.3f" % offset)], (
+            self._status("configfile").get("settings") or {})
+        for name in ("probe", "bltouch", "cr_touch"):
+            before = (settings.get(name) or {}).get("z_offset")
+            if before is not None and apply.endswith("PROBE"):
+                before = float(before)
+                tiles = [(tr("before"), "%.3f" % before)] + tiles + [
+                    (tr("new"), "%.3f" % (before - offset))]
+                break
+        self._ask_save([tr("Klipper restarts to save it.")],
                        "SET_GCODE_OFFSET Z=%.3f\n%s\nSAVE_CONFIG" % (offset, apply),
-                       self.Goto_MainMenu)
+                       self.Goto_MainMenu, tr("Save the Z offset?"), tiles)
 
     # ---- pausing at a layer ----
 
@@ -4127,15 +4401,33 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self._emergency_stop()
             return
 
+        def temperatures():
+            heat = self._heaters()
+            return [(tr(LABELS[name]), "%d\u00b0" % heat[name][0]) for name in ("nozzle", "bed")]
+
+        def progress():
+            percent, elapsed = self._job()
+            left, layer = self._seconds_left(elapsed), self._layer_text("%d/%d")
+            return [(tr("printed"), "%d%%" % percent)] + (
+                [(tr("Layer"), layer)] if layer else []) + (
+                [(tr("left"), short_time(left))] if left is not None else [])
+
         def stop():
             self._run("CANCEL_PRINT")
-            self.show(Screen("menu", "wait", "stop", lines=[tr("Stopping"), tr("The printer finishes its last moves.")]))
-        self.show(Screen("menu", "stop", "stop", [
+            waiting = Screen("menu", "wait", "stop", lines=[
+                tr("Stopping"), tr("The printer finishes its last moves."),
+                tr("Let the print cool down before you take it off.")])
+            waiting.tiles = temperatures
+            self.show(waiting)
+        screen = Screen("menu", "stop", "stop", [
             Row("back", "keep", action=self.Goto_MainMenu),
             Row("stop", "stop", action=stop)],
-            [tr("This cannot be undone.")]))
+            [tr("This cannot be undone.")])
+        screen.tiles, screen.warn = progress, True
+        screen.sub = self._job_name(self.pd.file_name)
+        self.show(screen)
 
-    def show_popup(self, message="", title="message"):
+    def show_popup(self, message="", title="message", badge="info"):
         if not message:
             return
         previous = self.screen
@@ -4150,7 +4442,11 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 self.show(previous)
         screen = Screen("menu", title, "info", [Row("ok", "ok", action=close)],
                         str(message).split("\n"))
-        screen.previous = previous
+        screen.previous, screen.badge = previous, badge
+        if badge == "error":
+            screen.head = tr("Error")
+        if title == "halted":
+            screen.badge = None
         self._wake()
         self.show(screen)
 
@@ -4446,7 +4742,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             elif key in ("down", "fast_down"):
                 self._turn(1, key == "fast_down")
         except self.printer.command_error as e:
-            self.show_popup(str(e))
+            self.show_popup(str(e), badge="error")
         except Exception:
             logging.exception("e3v3se_ui: input failed")
 
@@ -4594,7 +4890,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             elif status == "error":
                 self.Goto_MainMenu()
                 self.show_popup(self._status("print_stats").get("message")
-                                or tr("Print failed."))
+                                or tr("Print failed."), badge="error")
             elif status in ("cancelled", "standby"):
                 self.Goto_MainMenu()
         if status not in ("printing", "paused"):

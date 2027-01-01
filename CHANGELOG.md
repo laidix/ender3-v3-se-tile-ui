@@ -45,6 +45,9 @@ Needs the display file of this version. Nothing here is released yet.
 - German, Dutch and Italian: *Settings*, *Screen*, *Language*, or `ui_language` in
   `printer.cfg`. Each language is a file in `klipper/languages`
 - The fonts have ä ö ü ß à è é ì ò ù, also for file names. This needs the display file of 2.0
+- Questions, warnings and messages have a colored sign, and numbers that help to decide:
+  what is lost when a print is stopped, the old and the new Z offset
+- Heater tuning shows the temperature as a graph, the round and the time left
 - Messages of `M117` and `M118` pop up at the lower edge and close by themselves. Only the
   newest one is shown when many arrive. *Settings*, *Screen*, *Messages* turns them off
 - Emergency stop: hold the knob for three seconds, a card counts down and letting go

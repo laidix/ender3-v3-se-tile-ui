@@ -377,7 +377,7 @@ ex.s.update(target=200.);RE.run(1.2);go('unload');RE.run(1.5);s=log[-1];assert s
 # change of the filament: one bar for all steps, that never goes back
 def bar():
     rest()
-    x=16;y=ui.ASK_Y+44+23*(3 if WIDE else 4)+17;return sum(P.i.getpixel((k,y))==c565(U.ORANGE) for k in range(x,W-16))
+    x=16;y=ui.drawn['part y']+3;return sum(P.i.getpixel((k,y))==c565(U.ORANGE) for k in range(x,W-16))
 BUSY=[0.];_run=G.run_script
 def slow_run(s,x):
     if BUSY[0] and x.endswith('M400'):
@@ -405,9 +405,17 @@ G.ready_gcode_handlers.update(PROBE_CALIBRATE=1,PID_CALIBRATE=1);ob['configfile'
 home(3);go('calib');RE.run(1);snap('Calibration');same()
 go('fantest');assert log[-1]=='M106 S255';RE.run(2);snap('Fan test');same('fan');RE.run(3);snap('Fan test: question');same('fan?');go('Yes');assert log[-1]=='M106 S0' and top()=='calib'
 go('fantest');RE.run(5);go('No');RE.run(.5);assert top()=='message';snap('Fan test: failed');key(CL);assert top()=='calib'
-PEAKS=O(peaks=[]);ob['heaters']=O(lookup_heater=lambda n:O(control=PEAKS));go('Tune nozzle heater');snap('Heater tuning');same('pid?');LATER=[];ui._run=lambda script,done=None:(log.append(script),LATER.append(done));go('start');assert log[-1].startswith('PID_CALIBRATE HEATER=extruder TARGET=200');b_=[]
-ex.s['temperature']=100.;RE.run(1);b_.append(bar());PEAKS.peaks+=[1]*6;ex.s['temperature']=201.;RE.run(1);b_.append(bar());snap('Heater tuning: running');same('pid');RE.run(400);assert top()=='pid' and not ui.is_dimmed
-ob['configfile'].s['save_config_pending']=True;PEAKS.peaks+=[1]*7;RE.run(1);b_.append(bar());assert b_==sorted(set(b_)) and b_[-1]==W-32,b_;del ui._run;LATER[0]();RE.run(.5);assert top()=='save',(top(),ui.screen.lines);RE.run(400);assert ui.screen.kind=='saver';key(D);assert top()=='save','question lost';same();go('later');assert top()=='calib';ex.s.update(temperature=24.)
+PEAKS=O(peaks=[]);ob['heaters']=O(lookup_heater=lambda n:O(control=PEAKS));go('Tune nozzle heater');snap('Heater tuning');same('pid?');ex.s['temperature']=25.;RE.run(1);LATER=[];ui._run=lambda script,done=None:(log.append(script),LATER.append(done));go('start');assert log[-1].startswith('PID_CALIBRATE HEATER=extruder TARGET=200');b_=[]
+t0=RE.t;PEAKS.peaks.append((0.,0.))
+for n in range(60):ex.s['temperature']=25.+n*2.95;RE.run(1)
+b_.append(bar());snap('Heater tuning: heating');same('pid way up');assert 0<b_[0]<(W-32)*.3 and not ui.screen.swing.left
+for n in range(140):
+    ex.s['temperature']=200+(7 if n else 0)*math.sin(n/40*2*math.pi);RE.run(1)
+    if n%20==10:PEAKS.peaks.append((ex.s['temperature'],RE.t-t0))
+b_.append(bar());snap('Heater tuning: running');same('pid');sw=ui.screen.swing;assert sw.close and 'min' in sw.left and ui.screen.sub==U.tr('Nozzle')+', '+U.tr('round %d of %d')%(4,6),(sw.left,ui.screen.sub)
+n=len(Br.calls) if hasattr(Br,'calls') else 0
+RE.run(400);assert top()=='pid' and not ui.is_dimmed
+ob['configfile'].s['save_config_pending']=True;PEAKS.peaks+=[(207.,RE.t-t0+k) for k in range(7)];RE.run(1);b_.append(bar());assert b_==sorted(set(b_)) and b_[-1]==W-32,b_;del ui._run;LATER[0]();RE.run(.5);assert top()=='save',(top(),ui.screen.lines);RE.run(400);assert ui.screen.kind=='saver';key(D);assert top()=='save','question lost';same();go('later');assert top()=='calib';ex.s.update(temperature=24.)
 go('zoff');snap('Z offset: paper');go('start');assert log[-1]=='G28\nPROBE_CALIBRATE';mp.status={'is_active':True,'z_position':5.};RE.run(2);snap('Z offset: probe');key('long_click');mp.status={'is_active':False};RE.run(2);assert top()=='save',top();snap('Z offset: save');go('later');assert ui.screen.kind=='home';ob['configfile'].s['save_config_pending']=False
 # settings of the screen are kept
 home(4);go('screen');RE.run(1);snap('Screen settings');assert [x.text for x in ui.screen.rows][-1]==TR('Animations');go('Sort files');assert ui.settings['sort']=='name' and json.load(open(U.SETTINGS))=={'sort':'name'};RE.run(.5);snap('Screen: by name');same('settings')
@@ -635,6 +643,13 @@ assert free>60,('a flood must leave the tiles visible',free)
 RE.run(30);key(CL);assert ui.screen.kind=='print';say('Not over the buttons','M118');assert not popup();RE.run(17);assert ui.screen.kind=='view' and popup()=='Not over the buttons';RE.run(7)
 RE.run(ui.settings['dim']+5);assert ui.screen.kind=='timeleft';say('Still there?','M118');RE.run(1.5);assert ui.screen.kind=='view' and popup()=='Still there?';RE.run(8);assert ui.screen.kind=='timeleft';key(CL)
 ui.settings['popups']=False;say('Silence','M118');RE.run(2);assert not popup();ui.settings['popups']=True
+ps.s['state']='cancelled';RE.run(2);ps.s['state']='standby';RE.run(2);ui.Goto_MainMenu();RE.run(2)
+# questions show what it is about
+gm.s['homing_origin']=(0,0,-.045);ob['configfile'].s['settings']={'bltouch':{'z_offset':1.52}};ui._ask_restart();RE.run(1);snap('Restart, something is not saved');same();assert ui.drawn['fact',0,'value'][0]=='-0.045'
+ui.Goto_MainMenu();ui._ask_save_z(-.045);RE.run(1);snap('Save Z offset, old and new');same();assert [ui.drawn['fact',k,'value'][0] for k in range(3)]==['1.520','-0.045','1.565']
+ob['configfile'].s.pop('settings');gm.s['homing_origin']=(0,0,0);ui._ask_restart();RE.run(1);assert ('fact',0) not in ui.drawn;ui.Goto_MainMenu()
+for badge in('error','warn','done','info'):ui.show_popup('Something happened while the printer was busy with something else',badge=badge);RE.run(1);snap('Message '+badge);same();ui.Goto_MainMenu()
+job('thumb3',.42);RE.run(6);ui._menu_stop();RE.run(1);snap('Stop, what is lost');same();ui._run=lambda *a:None;go('stop');RE.run(1);snap('Stopping');same();assert ('fact',1,'value') in ui.drawn;del ui._run
 ps.s['state']='cancelled';RE.run(2);ps.s['state']='standby';RE.run(2);ui.Goto_MainMenu();RE.run(2)
 # the emergency stop: at once with Stop or by holding the knob, only while getting ready
 def emergency(how,name=None):
