@@ -4046,11 +4046,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         return self.start is not None and self.pd.status == "printing"
 
     def _can_stop(self):
-        """Something moves or heats that one may have to stop."""
-        if self.checkkey == self.ManualProbeProcess:
-            return False  # holding the knob saves the position there
-        return self.pd.status in ("printing", "paused") or (
-            self.screen.title == "wait" and self.screen.kind in ("menu", "begin"))
+        """Always the same, whoever started what: a macro or Mainsail, too."""
+        # Holding the knob saves the position while the Z offset is measured
+        return self.started and self.checkkey != self.ManualProbeProcess and (
+            self.screen.kind not in ("rotate", "link", "commands", "speed"))
 
     def _begin_hold(self):
         """Count down while the knob is held, then stop."""

@@ -673,8 +673,11 @@ for page in range(1,U.PAGES):key(D);RE.run(2);letgo();assert ui.screen.page==pag
 key(*['up']*(U.PAGES-1));key(CL);assert ui.screen.kind=='print';letgo();key(CL) if 0 else None
 RE.run(20);n=len(log);ui.key_event('press',RE.t);RE.run(.2);ui.key_event('release',RE.t);ui.key_event(CL,RE.t);RE.run(1);assert ui.screen.kind=='print' and not ui.hold
 RE.run(20);emergency('hold','Emergency stop while printing')
-# nothing moves: holding does nothing; homing from the menu can be stopped
-DOWN.clear();ui.key_event('press',RE.t);RE.run(.8);ui.key_event('long_click',RE.t);RE.run(5);assert not ui.hold and not DOWN;ui.key_event('release',RE.t)
+# on the main screen, in menus and when it is dark, too, but not while the Z offset is measured
+RE.run(3);letgo();snap('After letting go');assert ui.screen.kind=='home'
+for menu in(ui._menu_control,ui._menu_settings):menu();RE.run(1);letgo();letgo(.2)
+ui.Goto_MainMenu();RE.run(ui.settings['dim']+5);letgo();emergency('hold')
+ui.checkkey=ui.ManualProbeProcess;ui._begin_hold=lambda:1/0;assert not ui._can_stop();ui.checkkey=None;del ui._begin_hold
 ui.show(U.Screen('menu','wait','home',lines=[U.tr('Homing'),U.tr('All axes move to their end.')]));RE.run(1);letgo();emergency('hold')
 ps.s['state']='cancelled';RE.run(2)
 assert not errs,errs

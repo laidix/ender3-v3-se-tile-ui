@@ -48,8 +48,9 @@ print is paused.
 ## Emergency stop
 
 **Hold the knob** for about three seconds. An orange card counts 3, 2, 1, then the printer
-stops. Let go before that, and nothing happens. It works while a print is starting,
-running or paused, and while the printer homes, levels or tunes a heater from the menu.
+stops. Let go before that, and nothing happens. It works on every
+screen and at any time, also for something that was started in Mainsail. The only exception
+is measuring the Z offset, where holding the knob saves the position.
 
 While the screen says that the printer is getting ready, there is a faster way: **click**,
 then *Stop*. It stops **at once**, without a question. Klipper would only cancel the print
