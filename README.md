@@ -1,4 +1,12 @@
-# Tile UI for the Ender-3 V3 SE display (Klipper)
+<h1 align="center"><img src="docs/banner.png" alt="Tile UI, a clean screen for the Ender-3 V3 SE with Klipper"></h1>
+
+<p align="center">
+<a href="#you-need"><b>Install</b></a> ·
+<a href="https://laidix.github.io/ender3-v3-se-tile-ui/display/tile-ui-display.html"><b>Display file</b></a> ·
+<a href="docs/using.md"><b>Using it</b></a> ·
+<a href="#help"><b>Help</b></a> ·
+<a href="CHANGELOG.md"><b>Changelog</b></a>
+</p>
 
 A clean, modern interface for the stock Creality Ender-3 V3 SE screen. The model you
 print is the progress bar: it fills with color layer by layer, straight from the G-code.
@@ -14,14 +22,26 @@ print is the progress bar: it fills with color layer by layer, straight from the
 > The new screens are tested in a simulator. On a real printer, the menus have been
 > tested, but not a whole print yet.
 
-![Main screen, start of a print, printing, done](docs/printing.png)
-![Menus](docs/menus.png)
-![Changing filament](docs/filament.png)
-![Green](docs/green.png)
-
-These pictures come from the simulator in `tests/`.
+![Main screen, getting ready, printing, temperature graph, pause, time left, message, done](docs/printing.png)
 
 ## Features
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/icons/print.png" width="56" alt=""><br><b>The model fills with color</b><br>layer by layer</td>
+<td align="center" width="33%"><img src="docs/icons/pause.png" width="56" alt=""><br><b>Pause at any layer</b><br>before or while printing</td>
+<td align="center" width="33%"><img src="docs/icons/stop.png" width="56" alt=""><br><b>Emergency stop</b><br>hold the knob</td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="docs/icons/preheat.png" width="56" alt=""><br><b>Temperature graph</b><br>nozzle and bed</td>
+<td align="center" width="33%"><img src="docs/icons/macro.png" width="56" alt=""><br><b>Your macros</b><br>on their own tile</td>
+<td align="center" width="33%"><img src="docs/icons/settings.png" width="56" alt=""><br><b>Your setup</b><br>two layouts, four languages</td>
+</tr>
+</table>
+
+<details>
+<summary><b>All features</b></summary>
+<br>
 
 **Printing**
 
@@ -53,6 +73,22 @@ These pictures come from the simulator in `tests/`.
 - Upright or sideways, orange or green
 - Start-up picture with the version, the time left in large digits while printing
 - Clock when idle; order of the files, dimming, language and animations can be set on the screen
+- QR codes for Mainsail and the help, errors show the way to it
+
+</details>
+
+![Files, tune, heater tuning, bed mesh, stop, emergency stop, error, QR code](docs/menus.png)
+
+<details>
+<summary><b>More pictures</b>: filament, green</summary>
+<br>
+
+![Changing filament](docs/filament.png)
+![Green](docs/green.png)
+
+</details>
+
+These pictures come from the simulator in `tests/`.
 
 ## You need
 
@@ -150,7 +186,8 @@ All are optional and go into `[e3v3se_ui]`.
 
 ## Help
 
-The QR code on the screen leads here.
+The QR code on the screen leads to the same list on the
+[start page](https://laidix.github.io/ender3-v3-se-tile-ui/#help).
 
 What Klipper says, and what usually helps:
 

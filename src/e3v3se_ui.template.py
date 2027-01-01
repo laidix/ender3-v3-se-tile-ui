@@ -77,7 +77,7 @@ LINE = rgb(60, 60, 60)
 
 ACCENTS = {"orange": (255, 110, 16), "green": (112, 196, 48)}
 BLUE = rgb(70, 160, 255)
-HELP = "https://github.com/laidix/ender3-v3-se-tile-ui#help"
+HELP = "https://laidix.github.io/ender3-v3-se-tile-ui/#help"
 YELLOW = rgb(255, 196, 0)
 LIGHT = rgb(200, 200, 200)
 

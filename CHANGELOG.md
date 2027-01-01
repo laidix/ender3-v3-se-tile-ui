@@ -45,6 +45,7 @@ Needs the display file of this version. Nothing here is released yet.
 - German, Dutch and Italian: *Settings*, *Screen*, *Language*, or `ui_language` in
   `printer.cfg`. Each language is a file in `klipper/languages`
 - The fonts have ä ö ü ß à è é ì ò ù, also for file names. This needs the display file of 2.0
+- A start page with help for errors: https://laidix.github.io/ender3-v3-se-tile-ui/
 - QR codes: *Info*, *On your phone* opens Mainsail of this printer or the help, and errors
   show the way to the help
 - Questions, warnings and messages have a colored sign, and numbers that help to decide:
