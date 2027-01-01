@@ -253,6 +253,7 @@
   "Look at the nozzle before you start again.": "Controlla l'ugello prima di ricominciare.",
   "Emergency stop": "Stop di emergenza",
   "The heaters are off.": "Il riscaldamento è spento.",
-  "Messages": "Messaggi"
+  "Messages": "Messaggi",
+  "Release to cancel": "Rilascia per annullare"
  }
 }

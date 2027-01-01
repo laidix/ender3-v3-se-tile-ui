@@ -47,8 +47,9 @@ Needs the display file of this version. Nothing here is released yet.
 - The fonts have ä ö ü ß à è é ì ò ù, also for file names. This needs the display file of 2.0
 - Messages of `M117` and `M118` pop up at the lower edge and close by themselves. Only the
   newest one is shown when many arrive. *Settings*, *Screen*, *Messages* turns them off
-- Emergency stop: hold the knob, or click *Stop*, while the printer is getting ready. It
-  stops at once instead of after the start macro, and restarts Klipper by itself
+- Emergency stop: hold the knob for three seconds, a card counts down and letting go
+  cancels it. While the printer is getting ready, *Stop* works at once, too, instead of
+  after the start macro. Klipper restarts by itself
 - "Getting ready" no longer waits for a leveling that is switched off with a `;` in the
   start macro
 - "Getting ready" shows the temperature that Klipper heats to right now, not the final one

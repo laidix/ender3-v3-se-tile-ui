@@ -47,13 +47,13 @@ print is paused.
 
 ## Emergency stop
 
-While the screen says that the printer is getting ready, your start macro is running.
-Klipper would only cancel the print once the macro has finished, too late if the nozzle
-digs into the bed. So in this time there are two ways to stop **at once**, without a
-question:
+**Hold the knob** for about three seconds. An orange card counts 3, 2, 1, then the printer
+stops. Let go before that, and nothing happens. It works while a print is starting,
+running or paused, and while the printer homes, levels or tunes a heater from the menu.
 
-- **Hold the knob** for a second, on any screen
-- **Click**, then *Stop*
+While the screen says that the printer is getting ready, there is a faster way: **click**,
+then *Stop*. It stops **at once**, without a question. Klipper would only cancel the print
+once your start macro has finished, too late if the nozzle digs into the bed.
 
 It does the same as the emergency stop of Mainsail: motors and heaters are switched off
 immediately. The knob does not work after that, because the mainboard ignores everything
@@ -61,8 +61,8 @@ until it is restarted. So Klipper restarts by itself after a second, and the scr
 back with a message. The printer has to be homed again, and changes that were not saved,
 like the Z offset, are lost.
 
-Once the first plastic is extruded, *Stop* asks first and runs `CANCEL_PRINT` as usual, and
-holding the knob does nothing.
+Once the first plastic is extruded, *Stop* asks first and runs `CANCEL_PRINT` as usual. Use
+that one to end a normal print.
 
 This does not replace the power switch. If Klipper itself hangs, switch the printer off.
 

@@ -217,6 +217,7 @@ INTRO_STEP = .11  # between two tiles when the main screen appears after a start
 PREVIEW_WAIT = .3  # the knob has to rest that long before a preview is drawn
 LOADING_WAIT = .8
 SETTLE_TIME = 1.5
+HOLD_STEP = .8  # of the countdown 3, 2, 1, it begins after the .8 s of a long click
 STOP_LIMIT = .08  # the emergency stop waits no longer for the display
 PAGES = 3  # the model, the temperatures, more numbers
 VERSION = "2.0"  # also on the start-up picture of the display file
@@ -1207,6 +1208,18 @@ LESSONS = "~/.cache/e3v3se_ui.json"
 STOPPED = False
 
 
+def report_presses(keys):
+    """Let the knob also say when it is pressed and released."""
+    original = getattr(keys, "click_callback", None)
+    if original is None or getattr(keys, "reports_presses", False):
+        return
+
+    def click_callback(self, eventtime, state):
+        self.callback("press" if state else "release", eventtime)
+        original(self, eventtime, state)
+    keys.click_callback, keys.reports_presses = click_callback, True
+
+
 class E3v3seUI(e3v3se_display.E3v3seDisplay):
     # Sizes that differ between the layouts
     LAYOUT, W, H, COLS, ROWS = "upright", 240, 320, 28, 8
@@ -1222,6 +1235,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     CARD, CARD_ROWS = (6, 38, 228, 110), (6, 152, 5)
 
     def __init__(self, config):
+        report_presses(e3v3se_display.E3V3SEMenuKeys)
         super().__init__(config)
         global ORANGE
         self.accent = ACCENTS[config.getchoice(
@@ -1296,6 +1310,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.moonraker = config.get("moonraker_url", "http://127.0.0.1:7125")
         self.start = None
         self.stopping = False
+        self.hold = None  # [3, 2 or 1] while the knob is held for a stop
         self.popups = Popups()
         self.homed_at = []
         self.home_command = self.level_command = None
@@ -1695,6 +1710,9 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             return
         s = self.screen
         if s.kind in ("rotate", "link", "commands", "speed"):
+            return
+        if self.hold:
+            self._put("hold", self.hold[0], self._draw_hold)
             return
         if s.kind in ("view", "print"):
             s.title = "paused" if self.pd.status == "paused" else "printing"
@@ -3883,6 +3901,54 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _getting_ready(self):
         return self.start is not None and self.pd.status == "printing"
 
+    def _can_stop(self):
+        """Something moves or heats that one may have to stop."""
+        if self.checkkey == self.ManualProbeProcess:
+            return False  # holding the knob saves the position there
+        return self.pd.status in ("printing", "paused") or (
+            self.screen.title == "wait" and self.screen.kind in ("menu", "begin"))
+
+    def _begin_hold(self):
+        """Count down while the knob is held, then stop."""
+        self._wake()
+        self.popups.dismiss()
+        self.hold = hold = [3]
+
+        def count(eventtime):
+            if self.hold is not hold:
+                return
+            if not self._can_stop():
+                self._release()
+                return
+            hold[0] -= 1
+            if hold[0]:
+                self.reactor.register_callback(count, eventtime + HOLD_STEP)
+                self.refresh()
+            else:
+                self.hold = None
+                self._emergency_stop()
+        self.reactor.register_callback(count, self._now() + HOLD_STEP)
+        self.refresh()
+
+    def _release(self):
+        if not self.hold:
+            return
+        self.hold = None
+        self.drawn.pop("hold", None)
+        if self.screen.kind == "print" or self.screen.kind == "view" and self.screen.page < 2:
+            self.drawn["row", "mode"] = "hold"
+            self.refresh()
+        else:
+            self.show(self.screen)
+
+    def _draw_hold(self):
+        x, y, w, h = self.ROW
+        self._box(x, y, w, h, ORANGE)
+        self._print_text(x + 14, y + (h - 48) // 2, str(self.hold[0]), "huge", BLACK, ORANGE)
+        for dy, text, font in ((10, tr("Emergency stop"), "text"),
+                               (38, tr("Release to cancel"), "small")):
+            self._print_text(x + 60, y + dy, fit(text, font, w - 68), font, BLACK, ORANGE)
+
     def _emergency_stop(self):
         """Stop at once, for the time when the start macro runs.
 
@@ -4205,8 +4271,12 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def key_event(self, key, eventtime):
         if self.stopping:
             return
-        if key == "long_click" and self._getting_ready():
-            self._emergency_stop()
+        if key == "release":
+            self._release()
+        if key in ("press", "release") or self.hold:
+            return
+        if key == "long_click" and self._can_stop():
+            self._begin_hold()
             return
         self.marquee = 0
         if self.popups.text is not None:

@@ -640,10 +640,17 @@ ps.s['state']='cancelled';RE.run(2);ps.s['state']='standby';RE.run(2);ui.Goto_Ma
 def emergency(how,name=None):
     global ui
     n=len(log);DOWN.clear();begin=RE.t
-    if how=='hold':ui.key_event('long_click',RE.t)
+    if how=='hold':
+        ui.key_event('press',RE.t);RE.run(.8);ui.key_event('long_click',RE.t);seen=[]
+        for k in range(3):
+            RE.run(.4);seen.append(ui.hold and ui.hold[0]);assert not DOWN
+            if k==0 and name is None:snap('Hold for the emergency stop')
+            if k<2:RE.run(.4)
+        assert seen==[3,2,1],seen
+        RE.run(.38);begin=RE.t;RE.run(.02)
     else:
         key(CL);assert ui.screen.kind=='print' and ui.screen.sel<2;key(*[D]*(2-ui.screen.sel));frame();begin=RE.t;ui.key_event(CL,RE.t)
-    RE.run(.12);assert [d[0] for d in DOWN]==['shutdown'] and DOWN[0][1]-begin<=.09 and log[n:]==[],(DOWN,begin,log[n:])
+    RE.run(.12);assert [d[0] for d in DOWN]==['shutdown'] and DOWN[0][1]-begin<=.13 and log[n:]==[],(DOWN,begin,log[n:])
     done=P.n;i=P.i.copy();ui.key_event(CL,RE.t);ui.key_event(D,RE.t);RE.run(5);assert P.n==done,'the mainboard takes nothing after a stop'
     if name:snap(name)
     assert [d[0] for d in DOWN]==['shutdown','firmware_restart'] and 1<=DOWN[1][1]-DOWN[0][1]<1.1 and U.STOPPED,DOWN
@@ -656,7 +663,19 @@ def emergency(how,name=None):
 def getting():
     MESH[0]=None;ex.s.update(temperature=30.,target=150.);ps.s.update(state='printing',filename='begin.gcode',print_duration=0.);sd.s.update(file_size=9,file_position=0,progress=0.);RE.run(4);assert ui.start is not None
 getting();emergency('click','Emergency stop');getting();key(CL);emergency('hold');getting();emergency('hold')
-getting();ps.s['print_duration']=2.;RE.run(3);DOWN.clear();ui.key_event('long_click',RE.t);RE.run(2);assert ui.start is None and not DOWN
+# letting go cancels it and leaves nothing behind, on every kind of screen
+def letgo(wait=1.5):
+    DOWN.clear();ui.key_event('press',RE.t);RE.run(.8);ui.key_event('long_click',RE.t);RE.run(wait);assert ui.hold
+    ui.key_event(D,RE.t);ui.key_event('release',RE.t);assert not ui.hold;RE.run(4);assert not DOWN;frame();same()
+getting();letgo();ps.s['print_duration']=2.;RE.run(3);assert ui.start is None
+k=ui.screen;letgo();letgo(.2);letgo(2.2);assert ui.screen is k
+for page in range(1,U.PAGES):key(D);RE.run(2);letgo();assert ui.screen.page==page
+key(*['up']*(U.PAGES-1));key(CL);assert ui.screen.kind=='print';letgo();key(CL) if 0 else None
+RE.run(20);n=len(log);ui.key_event('press',RE.t);RE.run(.2);ui.key_event('release',RE.t);ui.key_event(CL,RE.t);RE.run(1);assert ui.screen.kind=='print' and not ui.hold
+RE.run(20);emergency('hold','Emergency stop while printing')
+# nothing moves: holding does nothing; homing from the menu can be stopped
+DOWN.clear();ui.key_event('press',RE.t);RE.run(.8);ui.key_event('long_click',RE.t);RE.run(5);assert not ui.hold and not DOWN;ui.key_event('release',RE.t)
+ui.show(U.Screen('menu','wait','home',lines=[U.tr('Homing'),U.tr('All axes move to their end.')]));RE.run(1);letgo();emergency('hold')
 ps.s['state']='cancelled';RE.run(2)
 assert not errs,errs
 OUT=f'build/screens-{ACC}'+'-sideways'*WIDE+(LANG!='en')*('-'+LANG);shutil.rmtree(OUT,ignore_errors=True);os.makedirs(OUT)

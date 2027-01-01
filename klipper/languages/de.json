@@ -253,6 +253,7 @@
   "Look at the nozzle before you start again.": "Prüfe die Düse, bevor du neu startest.",
   "Emergency stop": "Not-Stopp",
   "The heaters are off.": "Die Heizungen sind aus.",
-  "Messages": "Meldungen"
+  "Messages": "Meldungen",
+  "Release to cancel": "Loslassen: abbrechen"
  }
 }

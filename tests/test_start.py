@@ -150,6 +150,16 @@ g2._process_commands(['M117 Insert the "blue" filament'],need_ack=False);assert 
 g2._process_commands(['M118 Door is open'],need_ack=False);assert said==['echo: Door is open'] and ui2.popups.show(52.)=='Door is open',said
 g2._process_commands(['M117'],need_ack=False);assert status.message is None and ui2.popups.show(58.) is None
 print('messages OK')
+# Klipper's own knob code also tells when it is pressed and let go
+from extras.display.menu_keys import MenuKeys
+class Knob(MenuKeys):
+    def __init__(s):
+        s.got=[];s.callback=lambda k,t:s.got.append(k);s.is_short_click=False;s.click_timer=None
+        s.reactor=type('R',(),{'NEVER':9e9,'update_timer':lambda *a:None})()
+U.report_presses(Knob);U.report_presses(Knob);assert 'reports_presses' not in vars(MenuKeys)
+k=Knob();k.click_callback(1.,1);k.click_callback(1.2,0);assert k.got==['press','release','click'],k.got
+k=Knob();k.click_callback(1.,1);k.long_click_event(1.8);k.click_callback(3.,0);assert k.got==['press','long_click','release'],k.got
+print('knob OK')
 
 class Cf:
     def __init__(s,**v):s.v=v
