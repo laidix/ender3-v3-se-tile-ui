@@ -11,17 +11,6 @@
 A clean, modern interface for the stock Creality Ender-3 V3 SE screen. The model you
 print is the progress bar: it fills with color layer by layer, straight from the G-code.
 
-> **This is the 2.0 branch, still in progress.** The released version 1.0 is on
-> [main](https://github.com/laidix/ender3-v3-se-tile-ui). 2.0 needs its own display file:
->
-> - Use [tile-ui-display.html](display/tile-ui-display.html) **from this branch** in step 1
->   (download it and open it in the browser). The page on the web makes files for 1.0,
->   and 2.0 would show wrong pictures with them.
-> - Add `-b 2.0` to `git clone` in step 2, or run `git checkout 2.0` in the folder you have.
->
-> The new screens are tested in a simulator. On a real printer, the menus have been
-> tested, but not a whole print yet.
-
 ![Main screen, getting ready, printing, temperature graph, pause, time left, message, done](docs/printing.png)
 
 ## Features
@@ -163,6 +152,18 @@ update, run `install.sh` again: the restart button of the web interface does not
 load new code.
 
 To go back to the original menu, rename the section again and restart.
+
+### Updating from 1.0
+
+2.0 needs a **new display file** and the new module, one without the other shows wrong
+pictures. Make and flash the file as in [step 1](#1-display-firmware), then on the
+Raspberry Pi, while nothing is printing:
+
+```
+cd ~/ender3-v3-se-tile-ui && git checkout main && git pull && ./install.sh
+```
+
+Your `printer.cfg` stays as it is.
 
 ## Settings
 

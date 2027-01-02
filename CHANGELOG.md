@@ -1,8 +1,16 @@
 # Changelog
 
-## 2.0 (in progress)
+## 2.0
 
-Needs the display file of this version. Nothing here is released yet.
+Every screen is new: cleaner, faster, and with help when something goes wrong.
+
+**Updating from 1.0:** flash the new
+[display file](https://laidix.github.io/ender3-v3-se-tile-ui/display/tile-ui-display.html)
+and update the module, one without the other shows wrong pictures. Your `printer.cfg` stays
+as it is. [How to update](https://github.com/laidix/ender3-v3-se-tile-ui#updating-from-10)
+
+Tested on one printer: an Ender-3 V3 SE with jpcurti's Klipper fork on a Raspberry Pi 4B,
+sideways. The upright screens of this version are only tested in the simulator.
 
 - The display looks for commands every 10 instead of 50 ms, and the module waits only as
   long as the display really needs, measured with the new command `SCREEN_TIMING`

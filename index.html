@@ -18,7 +18,9 @@ a { color: #ff8a43; }
 h1 { font-size: clamp(44px, 12vw, 84px); font-weight: 700; line-height: 1; letter-spacing: -.03em; margin: 28px 0 16px; }
 h1 i { font-style: normal; color: #f86c10; }
 h2 { font-size: 26px; margin: 56px 0 16px; scroll-margin-top: 16px; }
+h3 { font-size: 18px; margin: 32px 0 12px; }
 p { margin: 0 0 16px; }
+.more { margin-top: 16px; }
 .grey, .tile p, details p, details li { color: #b4b4b4; }
 .icons, .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .icons img { width: 52px; border-radius: 10px; }
@@ -76,7 +78,15 @@ footer { margin-top: 72px; font-size: 14px; }
 <details class="warn"><summary>Probe triggered prior to movement</summary><p>Something touches the probe, or its pin is bent or dirty.</p></details>
 <details class="warn"><summary>Lost communication with MCU</summary><p>Check the USB cable. The power supply of the Raspberry Pi can also be too weak.</p></details>
 <details><summary>Unknown command</summary><p>A macro is missing in printer.cfg, or its name is misspelled.</p></details>
-<details><summary>Something is wrong with the screen itself</summary><p>See <a href="https://github.com/laidix/ender3-v3-se-tile-ui/blob/main/docs/troubleshooting.md">Troubleshooting</a>.</p></details>
+
+<h3>Problems with the screen</h3>
+<details class="warn"><summary>Wrong pictures or labels</summary><p>The display file and the Klipper part are from different versions. Make a <a href="display/tile-ui-display.html">new display file</a>, flash it, then run <code>install.sh</code> again.</p></details>
+<details class="warn"><summary>The new version does not show up</summary><p>Klipper has to start again completely: <code>sudo systemctl restart klipper</code>. The restart button of Mainsail is not enough.</p></details>
+<details class="warn"><summary>The display does not take the file</summary><ul><li>The card has to be FAT32 with 4096 byte clusters, best 32 GB or less.</li><li>Put the file into a folder: <code>TJC_SET/tjc.tft</code></li><li>Power off, card into the slot on the side of the screen, power on.</li></ul></details>
+<details><summary>Lines or patches in the wrong color</summary><p>They go away by themselves and do not change the print. If they come often, look at the display cable and run <code>SCREEN_LINK_TEST</code> while nothing is printing.</p></details>
+<details><summary>"Reading file..." takes long</summary><p>Large files need time on a small Raspberry Pi. You can start the print anyway.</p></details>
+<details><summary>No Spoolman, no statistics</summary><p>Check <code>moonraker_url</code> in the settings of Tile UI.</p></details>
+<p class="grey more">More in <a href="https://github.com/laidix/ender3-v3-se-tile-ui/blob/main/docs/troubleshooting.md">Troubleshooting</a>. Still broken? <a href="https://github.com/laidix/ender3-v3-se-tile-ui/issues">Tell us</a>, best with a photo.</p>
 
 <h2>What it does</h2>
 <div class="tiles">

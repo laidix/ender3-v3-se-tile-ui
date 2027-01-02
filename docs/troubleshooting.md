@@ -15,7 +15,7 @@ Klipper loads Python code only when its service starts. Use `install.sh` or
 - Power off, card into the slot on the side of the screen, power on.
 - The card must be FAT32 with 4096 byte clusters. A card of 32 GB or less
   is the safest choice.
-- The path must be exactly `TJC_SET/tjc.tft`.
+- Put the file into a folder: `TJC_SET/tjc.tft`.
 - To go back, flash the stock file in the same way.
 
 ## Lines or patches in the wrong color
