@@ -134,8 +134,11 @@ The display can also be used turned by 90 degrees, with the knob on the right:
 
 ![Sideways](docs/sideways.png)
 
-Choose **Sideways** on the page and add `layout: sideways` to `[e3v3se_ui]`. You need a
-holder for it. Both have to match: with the wrong setting the screen is cut off.
+Choose **Sideways** on the page and add `layout: sideways` to `[e3v3se_ui]`. Both have to
+match: with the wrong setting the screen is cut off.
+
+The display needs a holder for it, you can print
+**[this mount](https://www.printables.com/model/1997029-ender-3-v3-se-horizontal-screen-mount-for-tile-ui)**.
 
 ## 2. Klipper module
 
