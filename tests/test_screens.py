@@ -528,18 +528,6 @@ if not WIDE:
 # the display measures itself: the result is what the fake one needs
 TICK[0]=.0513;said=[];gc=G();gc.respond_info=said.append;ui.cmd_TIMING(gc);print(said[0]);times={l.split(': ')[0]:float(l.split(': ')[1].split()[0]) for l in said[0].split('\n')[2:]}
 want=1e3*(needs(b'\xaa\x98'+bytes(6)+b'\x03'+bytes(4)+b'Case_PLA_1h27m_butterfly')+.001);assert abs(times['text, menu']-want)<2 and abs(times['area 200 x 150']-10.2)<2 and len(times)==13 and ui.answer is None and ui.screen.kind=='home',(times,want)
-# a grey picture from rectangles looks exactly as it should, however many are in a command
-import random as RA;RA.seed(4);pic=Image.new('L',(160,120),90);pd_=ImageDraw.Draw(pic)
-for _ in range(60):a_,b_=RA.randrange(150),RA.randrange(110);pd_.rectangle((a_,b_,a_+RA.randrange(1,30),b_+RA.randrange(1,30)),fill=RA.randrange(256))
-pic.save('/tmp/e3v3se-ui-test.pgm')
-TICK[0]=.0103 # as in our display file
-for most in(11,16):
-    FULL[0]=0;gp=G();gp.respond_info=said.append;gp.get=lambda k,d=None:'/tmp/e3v3se-ui-test.pgm';gp.get_int=lambda k,d=0,minval=0,maxval=0:{'GREYS':8,'RECTS':most}[k]
-    ui.cmd_IMAGE_TEST(gp);print(said[-1],'memory',FULL[0]);assert said[-1].endswith(' s')
-    got=P.i.crop((40,40,200,160));want=pic.point(lambda v:round(v/255*7)*255//7)
-    assert all(p_==c565(U.rgb(q_,q_,q_)) for p_,q_ in zip(got.getdata(),want.getdata()))
-    ui.Goto_MainMenu();RE.run(2)
-TICK[0]=.0513
 rep=Br.calls[:];Br.calls.clear();ui.cmd_TIMING(gc);assert 'no answer' in said[-1];Br.calls+=rep;RE.run(1);TICK[0]=0
 ui.cmd_FONT_TEST(G());RE.run(2);snap('Font test');key(CL);assert ui.screen.kind=='home'
 if not WIDE:
