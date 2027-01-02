@@ -122,6 +122,10 @@ only one tone, so the sounds differ in length and number:
 | Error | Three long beeps |
 | Countdown of the emergency stop | One beep for each number |
 
+**"pin PB0 used multiple times in config":** many configs for this printer already have an
+`[output_pin beeper]`. Delete that section, and replace `SET_PIN PIN=beeper VALUE=1`, the
+pause and `SET_PIN PIN=beeper VALUE=0` in your macros with `M300 P200`.
+
 *Settings*, *Screen*, *Sounds*: all, no clicks, or off. `SCREEN_SOUND_TEST` plays every
 sound, `SCREEN_SOUND_TEST CLICK=8` ten clicks of 8 ms to compare lengths.
 
