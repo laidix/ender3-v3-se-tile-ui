@@ -601,6 +601,31 @@ def find_rects(rows, top):
             for rect in rects]
 
 
+def read_pgm(data, levels):
+    """Rows of a grey picture (P5), with only a few greys."""
+    found = re.match(rb"P5\s+(?:#.*\n\s*)*(\d+)\s+(\d+)\s+255\s", data)
+    if not found:
+        raise ValueError("not a grey PGM picture")
+    width, height = int(found[1]), int(found[2])
+    data = data[found.end():found.end() + width * height]
+    if width > 200 or height > 180 or len(data) < width * height:
+        raise ValueError("the picture has to be 200 x 180 or smaller")
+    table = bytes(round(v / 255. * (levels - 1)) for v in range(256))
+    data = data.translate(table)
+    return [list(data[n:n + width]) for n in range(0, width * height, width)]
+
+
+def picture_rects(rows):
+    """The most common grey, and {grey: rectangles} of everything else."""
+    count = collections.Counter(v for row in rows for v in row)
+    base = count.most_common(1)[0][0]
+    found = {}
+    for value, rect in find_rects(
+            [[None if v == base else v for v in row] for row in rows], 0):
+        found.setdefault(value, []).append(rect)
+    return base, found
+
+
 def without_time(name):
     """Slicers add the print time to the name, the screens show it anyway."""
     return re.sub(r"(?<=.)[_ ](?:\d+[dhms])+$", "", name)
@@ -687,12 +712,18 @@ class PacedLCD(TJC3224_LCD):
             self.art.popleft()
         return frame
 
-    def fast_fill(self, color, rects):
+    def fast_fill(self, color, rects, most=11):
         """Rectangles of one color, for the changed display program only."""
-        for n in range(0, len(rects), 11):
+        waiting = [rects[n:n + most] for n in range(0, len(rects), most)][::-1]
+        while waiting:
+            part = waiting.pop()
             frame = struct.pack(">BBH", 0xAA, 0x09, color)
-            for x0, y0, x1, y1 in rects[n:n + 11]:
+            for x0, y0, x1, y1 in part:
                 frame += bytes((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+            if bytes(self.data_frame_tail) in frame and len(part) > 1:
+                half = len(part) // 2  # it would end in the middle
+                waiting += [part[half:], part[:half]]
+                continue
             self.queue.append(frame)
         self.kick()
 
@@ -1531,6 +1562,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                     desc="Let the display measure its own speed")
         self.gcode.register_command("SCREEN_SPEED_TEST", self.cmd_SPEED_TEST,
                                     desc="Compare the fast fill with the normal one")
+        self.gcode.register_command("SCREEN_IMAGE_TEST", self.cmd_IMAGE_TEST,
+                                    desc="Draw a grey PGM picture and measure it")
         self.gcode.register_command("SCREEN_LINK_TEST", self.cmd_LINK_TEST,
                                     desc="Look for errors on the way to the display")
         self.gcode.register_command("SCREEN_FONT_TEST", self.cmd_FONT_TEST,
@@ -4652,6 +4685,47 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.answer = None
             self.Goto_MainMenu()
         gcmd.respond_info("Speed of the display\n" + "\n".join(lines))
+
+    def cmd_IMAGE_TEST(self, gcmd):
+        """Draw a grey picture with rectangles and measure the time."""
+        if self._job_active():
+            raise gcmd.error("Not while printing")
+        levels = gcmd.get_int("GREYS", 8, minval=2, maxval=16)
+        # More than 16 would fill the memory of the display in a large picture
+        most = gcmd.get_int("RECTS", 11, minval=1, maxval=16)
+        path = os.path.expanduser(gcmd.get("FILE", "~/picture.pgm"))
+        try:
+            with open(path, "rb") as f:
+                rows = read_pgm(f.read(100000), levels)
+        except (OSError, ValueError) as e:
+            raise gcmd.error("%s: %s" % (path, e))
+        base, parts = picture_rects(rows)
+        self._wake()
+        self.show(Screen("speed", "wait", "info"))
+        self.lcd.dirty = False
+        pause, x, y = self.reactor.pause, 40, 40
+
+        def grey(level):
+            value = level * 255 // (levels - 1)
+            return rgb(value, value, value)
+        try:
+            while self.lcd.running:
+                pause(self._now() + .05)
+            pause(self._now() + .3)
+            self.answer, self.answers, begun = b"", [], self._now()
+            self.lcd.fast_fill(grey(base), [
+                (x, y, x + len(rows[0]) - 1, y + len(rows) - 1)])
+            for level, rects in sorted(parts.items()):
+                self.lcd.fast_fill(grey(level), [
+                    (x + a, y + b, x + c, y + d) for a, b, c, d in rects], most)
+            self.lcd.raw(0)  # the display answers when it gets there
+            while not self.answers and self._now() < begun + 15.:
+                pause(self._now() + .005)
+            took = "%.2f s" % (self.answers[0] - begun) if self.answers else "no answer"
+        finally:
+            self.answer = None
+        gcmd.respond_info("%d rectangles, %d greys, %d in one command: %s" % (
+            sum(map(len, parts.values())), levels, most, took))
 
     def cmd_SPEED_TEST(self, gcmd):
         """Fill an area with 3000 small squares, first normally, then fast."""
