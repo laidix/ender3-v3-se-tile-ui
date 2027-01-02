@@ -215,7 +215,7 @@ def question(s,q):
     lines=[U.tr(l) for l in(q.lines[1:] if q.title=='wait' else q.lines)];want=''.join(U.ui_text(l) for l in lines)
     if shown.replace(' ','')!=want.replace(' ',''):CUTS[want]=shown
 U.fit=fit;U.E3v3seUI._draw_question=question
-U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);MAKE=lambda c=C:U.load_config(c());ui=MAKE();shots=[]
+U.SETTINGS='/tmp/e3v3se-ui-test-settings.json';os.path.exists(U.SETTINGS) and os.unlink(U.SETTINGS);MAKE=lambda c=C:U.load_config(c());ui=MAKE();shots=[];ui.beeper=O(play=lambda lengths,wait=True:None)
 def snap(n):shots.append((n,P.i.copy()))
 def film(name,seconds,each=.03):
     out=[]

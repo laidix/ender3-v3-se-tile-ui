@@ -104,7 +104,7 @@ def g28(c):
     axes[0]+=''.join(which).lower()
 g.register_command('G28',g28);ui=U.E3v3seUI.__new__(U.E3v3seUI);ui.gcode=g;ui.home_command=ui.level_command=None;ui.homed_at=[];ui.start=None;ui._now=lambda:1.;ui._homed=lambda a:a in axes[0]
 ready=U.e3v3se_display.E3v3seDisplay.handle_ready;U.e3v3se_display.E3v3seDisplay.handle_ready=lambda s:None
-ui.handle_ready();ui.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
+ui.beeper=None;ui.handle_ready();ui.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
 g.is_printer_ready=True;g.gcode_handlers=g.ready_gcode_handlers;done=lambda:[f for _,f in ui.homed_at]
 g._process_commands(['G28 X Y'],need_ack=False);assert done()==[False],done()
 g._process_commands(['G28 Z0 ; probe'],need_ack=False);assert done()==[False,False,True] and seen==[{'G':'28','X':'','Y':''},{'G':'28','Z':'0'}],(done(),seen)
@@ -143,12 +143,16 @@ class Cs:
     def get(s,k,d):return d
 g2=gcode.GCodeDispatch(Pr());Pr.lookup_object=lambda s,n,*a:g2;said=[];g2.register_output_handler(said.append)
 status=display_status.DisplayStatus(Cs(Pr()));respond.HostResponder(Cs(Pr()))
-ui2=U.E3v3seUI.__new__(U.E3v3seUI);ui2.gcode=g2;ui2.popups=U.Popups();ui2.settings={'popups':True};ui2._now=lambda:50.;ui2.refresh=lambda:None;ui2.home_command=ui2.level_command=len
+ui2=U.E3v3seUI.__new__(U.E3v3seUI);ui2.gcode=g2;ui2.popups=U.Popups();ui2.settings={'popups':True};ui2._now=lambda:50.;ui2.refresh=lambda:None;ui2.home_command=ui2.level_command=len;beeps=[];ui2.beeper=type('B',(),{'play':lambda s,l,wait=True:beeps.append(l)})();ui2.settings['sounds']='all'
 U.e3v3se_display.E3v3seDisplay.handle_ready=lambda s:None;ui2.handle_ready();ui2.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
 g2.is_printer_ready=True;g2.gcode_handlers=g2.ready_gcode_handlers
 g2._process_commands(['M117 Insert the "blue" filament'],need_ack=False);assert status.message=='Insert the "blue" filament'==ui2.popups.show(50.),(status.message,ui2.popups.text)
 g2._process_commands(['M118 Door is open'],need_ack=False);assert said==['echo: Door is open'] and ui2.popups.show(52.)=='Door is open',said
 g2._process_commands(['M117'],need_ack=False);assert status.message is None and ui2.popups.show(58.) is None
+# M300 beeps, a macro with that name is kept
+g2._process_commands(['M300 S880 P200','M300'],need_ack=False);assert beeps==[(200,),(100,)],beeps
+g2.register_command('M300',None);mine=[];g2.register_command('M300',lambda c:mine.append(1));U.e3v3se_display.E3v3seDisplay.handle_ready=lambda s:None;ui2.handle_ready();U.e3v3se_display.E3v3seDisplay.handle_ready=ready
+g2._process_commands(['M300 P200'],need_ack=False);assert mine==[1] and len(beeps)==2
 print('messages OK')
 # Klipper's own knob code also tells when it is pressed and let go
 from extras.display.menu_keys import MenuKeys

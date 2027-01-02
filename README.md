@@ -185,6 +185,7 @@ All are optional and go into `[e3v3se_ui]`.
 | `fast_drawing` | `True` | Uses our own command in the display file. `False` if the model stays invisible with an older file |
 | `dim_after` | `300` | Seconds until the screen dims, `0` for never |
 | `screensaver` | `True` | Show a clock when idle |
+| `beeper_pin` | none | Turns the sounds on. `PB0` for the mainboard of the Ender-3 V3 SE. Remove other sections that use this pin |
 | `ui_language` | `en` | `de`, `nl` or `it`. Can also be set on the screen: *Settings*, *Screen*, *Language* |
 | `moonraker_url` | `http://127.0.0.1:7125` | For Spoolman and statistics |
 

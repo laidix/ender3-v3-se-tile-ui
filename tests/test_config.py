@@ -17,5 +17,6 @@ assert ui.movie_options[1:]==['220','220','240','164']
 ui,un=load('[e3v3se_ui]\n[stepper_x]\nposition_max: 230\n[stepper_y]\nposition_max: 232.5\n'+Z);assert ui.movie_options[1:]==['230','232','240','164'],ui.movie_options
 ui,un=load('[e3v3se_ui]\nlayout: sideways\n'+Z);assert not un and type(ui).__name__=='WideUI' and ui.movie_options[-2:]==['164','164'] and ui.lcd.screen_width==320
 ui,un=load('[e3v3se_ui]\nlanguage: english\nlogging: False\naccent: green\ndim_after: 600\nfast_drawing: False\nanimations: False\nscreensaver: False\nspool_color: False\nbed_size: 230, 230\nmodel_zoom: 1.5\npreheat_petg: 235, 75\nload_length: 80\nunload_length: 70\nmoonraker_url: http://127.0.0.1:7125\n'+Z);assert not un,un
+assert ui.beeper is None
 try: load('[e3v3se_ui]\naccent: pink\n'+Z);raise SystemExit('accepted a wrong value')
 except configparser.Error:print('config OK')

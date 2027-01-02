@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1 (in progress)
+
+- Sounds: clicks of the knob, print done, pause, filament, warnings and errors. They need
+  `beeper_pin: PB0` in `[e3v3se_ui]`. *Settings*, *Screen*, *Sounds* turns them off
+- `M300 P200` beeps from a macro
+
 ## 2.0
 
 Every screen is new: cleaner, faster, and with help when something goes wrong.

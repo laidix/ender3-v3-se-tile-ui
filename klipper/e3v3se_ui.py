@@ -509,7 +509,13 @@ CHOICES = (
     ("clock", "Idle clock", ((True, "On"), (False, "Off"))),
     ("left", "Big time left", ((True, "On"), (False, "Off"))),
     ("popups", "Messages", ((True, "On"), (False, "Off"))),
+    ("sounds", "Sounds", (("all", "All"), ("events", "No clicks"), ("off", "Off"))),
     ("moves", "Animations", ((True, "On"), (False, "Off"))))
+# The beeper has only one tone, so a sound is on, off, on ... in milliseconds
+SOUNDS = {"turn": (4,), "click": (12,), "hold": (40,), "ask": (60, 80, 60),
+          "warn": (120, 100, 120), "pause": (200, 150, 200),
+          "done": (80, 80, 80, 80, 300), "error": (400, 200, 400, 200, 400)}
+CLICKS = ("turn", "click")
 MATERIALS = (("pla", (200, 60)), ("petg", (230, 80)), ("abs", (240, 90)),
              ("asa", (250, 95)), ("tpu", (220, 50)))
 
@@ -1499,6 +1505,46 @@ class Popups:
         return self.text
 
 
+class Beeper:
+    """Switches the beeper on and off without a planned time.
+
+    Klipper's own pins are planned ahead, and a command that arrives too late
+    stops the print with "Timer too close". These commands work whenever they
+    arrive, in the worst case a beep is a little longer.
+    """
+
+    def __init__(self, printer, pin):
+        self.reactor = printer.get_reactor()
+        params = printer.lookup_object("pins").lookup_pin(pin, can_invert=True)
+        self.mcu, self.invert = params["chip"], int(params["invert"])
+        self.oid, self.command = self.mcu.create_oid(), None
+        self.until = 0.
+        self.mcu.add_config_cmd(
+            "config_digital_out oid=%d pin=%s value=%d default_value=%d max_duration=0"
+            % (self.oid, params["pin"], self.invert, self.invert))
+        self.mcu.add_config_cmd("update_digital_out oid=%d value=%d"
+                                % (self.oid, self.invert), on_restart=True)
+        self.mcu.register_config_callback(self._build)
+
+    def _build(self):
+        self.command = self.mcu.lookup_command(
+            "update_digital_out oid=%c value=%c", cq=self.mcu.alloc_command_queue())
+
+    def play(self, lengths, wait=True):
+        """Play after the sound before it, or not at all if that still runs."""
+        now = self.reactor.monotonic()
+        if self.command is None or now < self.until and not wait or self.until > now + 3.:
+            return
+        when = max(now, self.until + .1) if now < self.until else now
+        for index, length in enumerate(tuple(lengths) + (0,)):
+            clock = self.mcu.print_time_to_clock(self.mcu.estimated_print_time(when))
+            on = index % 2 == 0 and length > 0
+            self.command.send([self.oid, int(on) ^ self.invert],
+                              minclock=clock, reqclock=clock)
+            self.until = when
+            when += length / 1000.
+
+
 class PrintStart:
     """Progress of heating, homing and leveling before the first line."""
 
@@ -1680,6 +1726,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     option, count=2)))
         self.settings = {"language": config.get("ui_language", "en"), "sort": "time", "close": 0, "dim": self.dim_after,
                          "clock": self.screensaver, "left": True, "popups": True,
+                         "sounds": "all",
                          "moves": config.getboolean("animations", True)}
         self.changed = {}
         self._read_settings()
@@ -1727,6 +1774,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self.stopping = False
         self.hold = None  # [3, 2 or 1] while the knob is held for a stop
         self.popups = Popups()
+        pin = config.get("beeper_pin", None)
+        self.beeper = Beeper(self.printer, pin) if pin else None
         self.homed_at = []
         self.home_command = self.level_command = None
         self.printer.register_event_handler("homing:homing_move_end",
@@ -1743,6 +1792,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                                     desc="Show the new fonts of the display file")
         self.gcode.register_command("SCREEN_ROTATE_TEST", self.cmd_ROTATE_TEST,
                                     desc="Try to rotate the display")
+
+        if self.beeper:
+            self.gcode.register_command("SCREEN_SOUND_TEST", self.cmd_SOUND_TEST,
+                                        desc="Play all sounds of the screen")
 
     # ---- helpers ----
 
@@ -3454,6 +3507,10 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.level_command = self.gcode.register_command("BED_MESH_CALIBRATE", None)
             if self.level_command is not None:
                 self.gcode.register_command("BED_MESH_CALIBRATE", self._cmd_level)
+        # M300 may be a macro already
+        if self.beeper:
+            own = self.gcode.register_command("M300", None)
+            self.gcode.register_command("M300", own or self.cmd_M300)
         super().handle_ready()
         if self.message_commands is None:
             self.message_commands = []
@@ -3823,6 +3880,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
     def _menu_screen(self, sel=0):
         rows = [Row("back", "back", action=self._menu_settings)]
         for key, name, choices in CHOICES:
+            if key == "sounds" and self.beeper is None:
+                continue
             rows.append(Row("info", text=tr(name),
                             note=lambda k=key, c=choices: self._setting_name(k, c),
                             action=lambda k=key, c=choices: self._next_setting(k, c)
@@ -4140,6 +4199,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 Row("ok", "done", action=finish)], badge="done")
 
         def insert():
+            self._sound("ask")
             step([tr("Pull the old filament out and push the new one in until it stops.")
                   if mode == "change" else
                   tr("Push the filament in until it stops, then continue.")], [
@@ -4504,6 +4564,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         self._wake()
         self.popups.dismiss()
         self.hold = hold = [3]
+        self._sound("hold")
 
         def count(eventtime):
             if self.hold is not hold:
@@ -4513,6 +4574,7 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                 return
             hold[0] -= 1
             if hold[0]:
+                self._sound("hold")
                 self.reactor.register_callback(count, eventtime + HOLD_STEP)
                 self.refresh()
             else:
@@ -4623,7 +4685,40 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         if title == "halted":
             screen.badge = None
         self._wake()
+        if badge in ("error", "warn"):
+            self._sound(badge)
         self.show(screen)
+
+    def _sound(self, name):
+        level = self.settings["sounds"]
+        if self.beeper is None or level == "off" or level != "all" and name in CLICKS:
+            return
+        try:
+            self.beeper.play(SOUNDS[name], name not in CLICKS)
+        except Exception:
+            logging.exception("e3v3se_ui: no sound")
+
+    def cmd_M300(self, gcmd):
+        """A beep for macros: M300 P<milliseconds>, the tone S is always the same."""
+        length = min(2000, gcmd.get_int("P", 100, minval=0))
+        if length and gcmd.get_float("S", 1.) and self.settings["sounds"] != "off":
+            self.beeper.play((length,))
+
+    def cmd_SOUND_TEST(self, gcmd):
+        """Every sound, or ten times a click with a length of your choice."""
+        length = gcmd.get_int("CLICK", 0, minval=0, maxval=100)
+        sounds = [("click", (length,))] * 10 if length else list(SOUNDS.items())
+        sounds.reverse()
+
+        def step(eventtime):
+            name, lengths = sounds.pop()
+            if not length:
+                gcmd.respond_info(name)
+            self.beeper.play(lengths)
+            if sounds:
+                self.reactor.register_callback(
+                    step, self._now() + sum(lengths) / 1000. + (.15 if length else .8))
+        self.reactor.register_callback(step)
 
     def _wake(self):
         self.last_input = self._now()
@@ -4897,6 +4992,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
             self.popups.dismiss()
         asleep = self.is_dimmed or self.screen.kind == "timeleft"
         self._wake()
+        if key == "click":
+            self._sound("click")
         try:
             if asleep:
                 if self.screen.kind == "saver":
@@ -4909,17 +5006,25 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
                     self.Goto_MainMenu()
                 return
             if self.checkkey in (self.ManualProbeProcess, self.IconFinder):
+                if key != "click":
+                    self._sound("turn")
                 super().key_event(key, eventtime)
             elif key == "click":
                 self._click()
-            elif key in ("up", "fast_up"):
-                self._turn(-1, key == "fast_up")
-            elif key in ("down", "fast_down"):
-                self._turn(1, key == "fast_down")
+            elif key in ("up", "fast_up", "down", "fast_down"):
+                place = self._place()
+                self._turn(-1 if key.endswith("up") else 1, key.startswith("fast"))
+                if self._place() != place:
+                    self._sound("turn")
         except self.printer.command_error as e:
             self.show_popup(str(e), badge="error")
         except Exception:
             logging.exception("e3v3se_ui: input failed")
+
+    def _place(self):
+        """Where the knob is, it makes no sound at the end of a list."""
+        s = self.screen
+        return s.kind, s.page, s.sel, s.edit, s.scrub
 
     def _turn(self, direction, fast):
         s = self.screen
@@ -5049,6 +5154,8 @@ class E3v3seUI(e3v3se_display.E3v3seDisplay):
         elif status != last:
             self.last_status = status
             self._wake()
+            if status in ("paused", "complete"):
+                self._sound("pause" if status == "paused" else "done")
             if status != "paused":
                 self.paused_at = None
             if status in ("complete", "cancelled", "error") and self.gate:

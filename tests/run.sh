@@ -13,6 +13,7 @@ python3 -W ignore tests/test_config.py
 python3 tests/test_layers.py
 python3 tests/test_start.py
 python3 tests/test_pause.py
+python3 tests/test_sound.py
 python3 tools/texts.py
 for accent in orange green; do
     [ -f "build/$accent/TJC_SET/tjc.tft" ] || continue

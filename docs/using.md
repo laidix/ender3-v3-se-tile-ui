@@ -107,6 +107,27 @@ Klipper restarts to save the result, the screen asks first.
 `~/.config/e3v3se_ui.json` and win over `dim_after`, `screensaver` and `ui_language` in
 `printer.cfg`.
 
+## Sounds
+
+Add `beeper_pin: PB0` to `[e3v3se_ui]` and restart Klipper. The beeper of the printer has
+only one tone, so the sounds differ in length and number:
+
+| When | Sound |
+|---|---|
+| Turn or click the knob | A very short click |
+| Print done | Two short beeps and a long one |
+| Print paused, by you or a macro | Two beeps |
+| Insert the new filament | Two short beeps |
+| Warning | Two beeps |
+| Error | Three long beeps |
+| Countdown of the emergency stop | One beep for each number |
+
+*Settings*, *Screen*, *Sounds*: all, no clicks, or off. `SCREEN_SOUND_TEST` plays every
+sound, `SCREEN_SOUND_TEST CLICK=8` ten clicks of 8 ms to compare lengths.
+
+Macros can beep with `M300 P200`, the number is the length in milliseconds. A macro
+of your own with the name `M300` is kept.
+
 ## Macros
 
 The **Macros** tile on the main screen lists your macros, a click runs one. Below the
